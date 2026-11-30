@@ -110,7 +110,11 @@ async function fetchPageOnce(cursor) {
     try {
       const idx = Math.floor(cursor / cfg.pageSize);
       const body = await fetchJsonOnce(
-        `/browse-pages/${cfg.fp}/page-${String(idx).padStart(4, "0")}.json`
+        // Direct from R2 (2026-11-29, CPU fix #6) — mirrors the
+        // main-thread change in catalog.js; the same-origin
+        // /browse-pages proxy function is no longer called, and CORS
+        // for this origin is set by a zone transform rule.
+        `https://search-index.antarctic-labs.com/meta/${cfg.fp}/browse/page-${String(idx).padStart(4, "0")}.json`
       );
       if (body && Array.isArray(body.results)) return body;
     } catch {

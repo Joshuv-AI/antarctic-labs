@@ -1127,7 +1127,12 @@ function loadBrowseOrders(fp, total) {
   browseOrders = null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 180000);
-  fetch(`/browse-pages/${fp}/orders.bin`, { signal: ctrl.signal })
+  // Direct from the R2 public domain (2026-11-29, CPU fix #6): the
+  // bytes are immutable and fingerprint-addressed; the same-origin
+  // /browse-pages proxy function cost one function invocation per
+  // fetch against the free-plan cap. CORS for this origin is set by
+  // a zone response-header transform rule on the storage domain.
+  fetch(`https://search-index.antarctic-labs.com/meta/${fp}/orders.bin`, { signal: ctrl.signal })
     .then((r) => {
       if (!r.ok) throw new Error(`orders fetch ${r.status}`);
       return r.arrayBuffer();
@@ -1542,7 +1547,9 @@ async function browseFetchPageOnce(cursor, st) {
     try {
       const idx = Math.floor(cursor / st.pageSize);
       const body = await fetchJsonOnce(
-        `/browse-pages/${st.fp}/page-${String(idx).padStart(4, "0")}.json`
+        // Direct from R2 (2026-11-29, CPU fix #6) — see the orders.bin
+        // fetch above; the /browse-pages proxy is no longer called.
+        `https://search-index.antarctic-labs.com/meta/${st.fp}/browse/page-${String(idx).padStart(4, "0")}.json`
       );
       if (body && Array.isArray(body.results)) return body;
     } catch {

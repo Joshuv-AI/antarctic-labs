@@ -54,7 +54,22 @@ const DST = "public/api-search-shards";
 // keeps the parse at the original design norm; per-file size is then
 // capped at ~16% of the GitHub limit no matter how the catalog grows —
 // growth only adds shards, and the count travels in manifest.json.
-const SHARD_BUDGET_BYTES = 16 * 1024 * 1024;
+//
+// 2026-11-29 (CPU-escalation fix #5): the 16 MiB norm was calibrated
+// against the isolate MEMORY limit, but the binding limit is the
+// free plan's 10 ms CPU per invocation — a 16 MiB JSON.parse costs
+// ~50–150 ms of CPU, so every cold-isolate search was structurally
+// over the limit and survived only on isolate warmth (diagnosis:
+// research_notes/cloudflare-cpu-escalation-2026-11-29/DIAGNOSIS.md
+// §4). The scan reads at most MAX_SHARDS_PER_REQUEST (2) shards per
+// request, so a 512 KiB budget caps the cold parse at ~1 MiB
+// (~2–6 ms) — under the limit with margin. The shard count grows to
+// ~1,800; it travels in manifest.json and the handler resolves it at
+// request time, so no handler change is needed. PIPELINE RULE: the
+// regenerated shard set and its manifest must land in ONE push — a
+// manifest naming shards that are not yet published (or vice versa)
+// breaks search for the gap window.
+const SHARD_BUDGET_BYTES = 512 * 1024;
 
 const srcFiles = readdirSync(SRC)
   .filter((f) => /^catalog-index-\d+\.json$/.test(f))

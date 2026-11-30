@@ -55,6 +55,28 @@ export function descShardKey(artifactId) {
 export const descShardUrl = (artifactId) =>
   `${RAW}/tower-descriptions/${descShardKey(artifactId)}.json`;
 
+// Description buckets (2026-11-29, CPU-escalation fix #1): the sidecar
+// re-split by scripts/build-description-buckets.mjs into per-bucket
+// files keyed by an FNV-1a hash of the artifact id (mod 2048, base36) —
+// the same construction as the entry-record buckets below, sized for
+// the sidecar's ~449 MB: ~218 KB average buckets instead of the
+// last-2-chars shards above, whose digit-keyed files run to ~4 MB and
+// are the largest single body read on the entry cold path. Every
+// possible bucket file is published (empty object when unused), like
+// work-locate. The key function MUST stay byte-identical to the one in
+// scripts/build-description-buckets.mjs.
+export function descBucketKey(artifactId) {
+  const s = String(artifactId || "");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h % 2048).toString(36).padStart(3, "0");
+}
+export const descBucketUrl = (artifactId) =>
+  `${RAW}/tower-description-buckets/${descBucketKey(artifactId)}.json`;
+
 // Entry-record buckets (2026-11-13, residual-503 fix #2): the catalog
 // records themselves, split by scripts/build-entry-records.mjs into
 // small per-bucket files keyed by an FNV-1a hash of the artifact id
@@ -646,6 +668,19 @@ function extractDescriptionFromText(text, artifactId) {
 // from it. The full parse survives only as a per-call fallback for ids
 // extraction cannot trust, and its result is never retained.
 export async function getDescriptionOverride(artifactId) {
+  // Bucket layer first (2026-11-29, CPU-escalation fix #1): fetch the
+  // id's ~55 KB hash bucket (parsed JSON, never retained beyond the
+  // call) instead of the up-to-~4 MB last-2-chars shard text. A
+  // fetched bucket is authoritative — an id absent from it has no
+  // override. Only a bucket-layer FAILURE (fetch error, or the bucket
+  // files not yet published) falls back to the legacy shard-text path
+  // below, so behavior before the buckets publish is exactly the old
+  // behavior, and a bucket outage degrades to slow, never to wrong.
+  const bucket = await fetchJsonCached(descBucketUrl(artifactId), 3600);
+  if (bucket && typeof bucket === "object" && !Array.isArray(bucket)) {
+    const d = bucket[artifactId];
+    return typeof d === "string" && d.trim() ? d : null;
+  }
   const text = await fetchTextCoalesced(descShardUrl(artifactId), 3600);
   if (!text) return null;
   let d = extractDescriptionFromText(text, artifactId);

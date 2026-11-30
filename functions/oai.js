@@ -577,7 +577,48 @@ async function listResponse(params, verbAttrs, withMetadata) {
   return okResponse(envelope(verbAttrs, inner));
 }
 
+// Cache API layer (2026-11-29, CPU-escalation fix #4): OAI responses
+// are pure functions of the catalog state — the same (verb, params)
+// request returns the same bytes until the next catalog push — but a
+// ListRecords/ListIdentifiers page costs a full ~19 MB shard fetch +
+// parse in getShardRecords. On a harvest day (2026-11-27: 2,953
+// requests from one harvester) that made /oai thousands of the
+// heaviest invocations on the site. Successful GET responses are
+// therefore memoized in the Cache API for 24h — the freshness
+// contract the record layer in tower-catalog.js already uses — keyed
+// by the full request URL: verb, set, metadata format, from/until
+// and resumptionToken all travel in the query string, so the key is
+// exact. Only successful responses are stored: OAI error payloads
+// ride HTTP 200, so the body is checked for the <error> element
+// first, and the 503 serviceUnavailable response is never stored.
+// The served response is untouched (still no-store); only the stored
+// copy carries the 24h Cache-Control. POST is not cached —
+// harvesters use GET, and POST parameters are not in the URL key.
 export async function onRequest(context) {
+  if (context.request.method !== "GET") return handleOai(context);
+  const cache =
+    typeof caches !== "undefined" && caches.default ? caches.default : null;
+  if (!cache) return handleOai(context);
+  const cacheKey = new Request(context.request.url, { method: "GET" });
+  const hit = await cache.match(cacheKey).catch(() => null);
+  if (hit) return hit;
+  const res = await handleOai(context);
+  if (res.status === 200) {
+    const body = await res
+      .clone()
+      .text()
+      .catch(() => null);
+    if (body !== null && !body.includes("<error code=")) {
+      const headers = new Headers(res.headers);
+      headers.set("Cache-Control", "public, max-age=86400");
+      const stored = new Response(body, { status: 200, headers });
+      context.waitUntil(cache.put(cacheKey, stored).catch(() => {}));
+    }
+  }
+  return res;
+}
+
+async function handleOai(context) {
   const url = new URL(context.request.url);
   const params = url.searchParams;
   if (context.request.method !== "GET" && context.request.method !== "POST") {
