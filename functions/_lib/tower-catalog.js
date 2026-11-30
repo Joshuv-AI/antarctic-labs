@@ -669,7 +669,7 @@ function extractDescriptionFromText(text, artifactId) {
 // extraction cannot trust, and its result is never retained.
 export async function getDescriptionOverride(artifactId) {
   // Bucket layer first (2026-11-29, CPU-escalation fix #1): fetch the
-  // id's ~55 KB hash bucket (parsed JSON, never retained beyond the
+  // id's ~218 KB hash bucket (parsed JSON, never retained beyond the
   // call) instead of the up-to-~4 MB last-2-chars shard text. A
   // fetched bucket is authoritative — an id absent from it has no
   // override. Only a bucket-layer FAILURE (fetch error, or the bucket

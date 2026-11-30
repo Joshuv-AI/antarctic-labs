@@ -2948,11 +2948,19 @@ export function getFullArtifact(artifactId) {
   });
 }
 
-// Rewritten entry descriptions (2026-10-18 description revamp).
-// Sidecar sharded by artifact_id prefix: /tower-descriptions/<xx>.json,
-// each a {artifact_id: description} map. Loaded lazily per entry view and
-// cached per shard; a failed shard fetch resolves null (callers fall back
-// to the catalog record's own description).
+// Rewritten entry descriptions (2026-10-18 description revamp;
+// re-bucketed 2026-11-29, Cloudflare CPU fix #1). Sidecar split by
+// scripts/build-description-buckets.mjs into hash buckets:
+// /tower-description-buckets/<key>.json, each a {artifact_id:
+// description} map — FNV-1a of the id, mod 2048, base36 (the key
+// function below MUST stay byte-identical to the one in
+// functions/_lib/tower-catalog.js and the generator). Loaded lazily
+// per entry view and cached per bucket; a failed fetch resolves null
+// (callers fall back to the catalog record's own description). The
+// legacy last-2-chars shards (public/tower-descriptions/) were
+// retired with the re-bucket: the bucket files carry byte-identical
+// values (verified over all 597,601 ids) at ~218 KB average instead
+// of up to ~4 MB per digit-keyed shard.
 // Shard caches are LRU-capped (2026-11-10 scroll-crash fix): the
 // cover/description sidecars shard by id suffix, and a long scroll
 // session touches shard after shard — uncapped, every parsed shard
@@ -3011,8 +3019,17 @@ export function getCover(artifactId) {
   return coverShardPending[key].then((shard) => shard[artifactId] || null);
 }
 
+function descBucketKey(artifactId) {
+  const s = String(artifactId || "");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h % 2048).toString(36).padStart(3, "0");
+}
 export function getDescription(artifactId) {
-  const key = descShardKey(artifactId);
+  const key = descBucketKey(artifactId);
   const hit = descShardCache.get(key);
   if (hit) {
     descShardCache.delete(key);
@@ -3020,7 +3037,7 @@ export function getDescription(artifactId) {
     return Promise.resolve(hit[artifactId] || null);
   }
   if (!descShardPending[key]) {
-    descShardPending[key] = fetchJsonOnce(`/tower-descriptions/${key}.json`)
+    descShardPending[key] = fetchJsonOnce(`/tower-description-buckets/${key}.json`)
       .then(
         (data) => {
           shardCacheSet(descShardCache, key, data || {});
