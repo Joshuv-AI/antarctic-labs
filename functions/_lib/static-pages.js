@@ -454,13 +454,13 @@ const PAGES = {
 <h2>The library</h2>
 <p>Everything here is here to be used. Read any work in your browser, search the full text, listen to it read aloud, or download a copy to keep. There is nothing to pay and nothing to sign.</p>
 <p>The library is organised into seven collections, so you can go straight to the kind of text you need. Alongside them sit reading collections gathered by hand for particular readers, starting with students.</p>
-<p><strong>Law — 1,277,197.</strong> Statutes, court decisions, and legal texts from around the world, from 1994 to today.</p>
-<p><strong>Papers — 1,130,210.</strong> Research papers across every field of study, from medicine and physics to economics and history.</p>
-<p><strong>Books — 81,631.</strong> Whole books worth keeping: the classics, histories, philosophy, and the foundational works of each field.</p>
-<p><strong>Reference — 41,138.</strong> Encyclopedias, dictionaries, and handbooks — the works you open to settle a fact.</p>
-<p><strong>Declassified — 26,294.</strong> Government documents once kept secret, now released and free for anyone to read.</p>
-<p><strong>Podcasts — 1,091.</strong> Long-form conversations and interviews, kept as full written transcripts you can read and search.</p>
-<p><strong>Documents — 363.</strong> Standalone records and primary documents that belong to no single collection.</p>
+<p><strong><a href="/tower-of-babel/collections/law">Law</a> — 1,277,197.</strong> Statutes, court decisions, and legal texts from around the world, from 1994 to today.</p>
+<p><strong><a href="/tower-of-babel/collections/papers">Papers</a> — 1,130,210.</strong> Research papers across every field of study, from medicine and physics to economics and history.</p>
+<p><strong><a href="/tower-of-babel/collections/books">Books</a> — 81,631.</strong> Whole books worth keeping: the classics, histories, philosophy, and the foundational works of each field.</p>
+<p><strong><a href="/tower-of-babel/collections/reference">Reference</a> — 41,138.</strong> Encyclopedias, dictionaries, and handbooks — the works you open to settle a fact.</p>
+<p><strong><a href="/tower-of-babel/collections/declassified">Declassified</a> — 26,294.</strong> Government documents once kept secret, now released and free for anyone to read.</p>
+<p><strong><a href="/tower-of-babel/collections/podcasts">Podcasts</a> — 1,091.</strong> Long-form conversations and interviews, kept as full written transcripts you can read and search.</p>
+<p><strong><a href="/tower-of-babel/collections/documents">Documents</a> — 363.</strong> Standalone records and primary documents that belong to no single collection.</p>
 <p><strong>Reading collections, gathered by hand</strong> — shelves built for particular readers, including For Law Students and For Med Students, drawn from across the seven collections.</p>
 ${curationStreamHtml(esc)}
 <h2>Who runs this library</h2>
@@ -667,6 +667,17 @@ PAGES["/tower-of-babel/library"] = {
 <li><a href="/tower-of-babel/library/holy-bible-king-james-version">The Holy Bible — King James Version</a></li>
 <li><a href="/tower-of-babel/library/darwin-origin-of-species-1st-ed-1859">On the Origin of Species — Charles Darwin</a></li>
 </ul>
+<h2>The collections</h2>
+<ul>
+<li><a href="/tower-of-babel/collections/law">Law</a> — 1,277,197 works</li>
+<li><a href="/tower-of-babel/collections/papers">Papers</a> — 1,130,210 works</li>
+<li><a href="/tower-of-babel/collections/books">Books</a> — 81,631 works</li>
+<li><a href="/tower-of-babel/collections/reference">Reference</a> — 41,138 works</li>
+<li><a href="/tower-of-babel/collections/declassified">Declassified</a> — 26,294 works</li>
+<li><a href="/tower-of-babel/collections/podcasts">Podcasts</a> — 1,091 works</li>
+<li><a href="/tower-of-babel/collections/documents">Documents</a> — 363 works</li>
+</ul>
+<p><a href="/tower-of-babel/collections">All collections</a> · <a href="/tower-of-babel/authors">Authors</a> · <a href="/tower-of-babel/guides">Guides</a> · <a href="/text-of-the-day">Text of the Day</a></p>
 <p><a href="/tower-of-babel/library/suggest">Suggest an entry</a> · <a href="/tower-of-babel/library/research">API access and keys</a></p>`,
 };
 
