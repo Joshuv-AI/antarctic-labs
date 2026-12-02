@@ -210,6 +210,216 @@ export function matchRoute(path) {
 // Falls back to a generic Antarctic Labs title.
 // Legacy metadata is retained so an old URL can still be understood
 // before the runtime redirect completes.
+// --- Entry title / description hygiene (2026-12-02) ----------------------
+// Mirror of the render-layer hygiene in
+// functions/tower-of-babel/library/[id].js (full-library SEO tightening,
+// census 2026-12-02): served entry titles/descriptions are cleaned
+// (HTML entities, raw LaTeX, U+FFFD), placeholder titles are replaced
+// from the record's own fields, duplicate titles are disambiguated with
+// the record's creator/year (Federal Register documents with their FR
+// Doc number + date), and records with no description get a blurb built
+// from their own fields instead of one generic sentence. Keep the two
+// implementations in step.
+const NAMED_ENTITIES = {
+  amp: "&", quot: '"', lt: "<", gt: ">", nbsp: " ", apos: "'",
+  rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“",
+  mdash: "—", ndash: "–", hellip: "…", copy: "©", reg: "®",
+  deg: "°", middot: "·", laquo: "«", raquo: "»",
+};
+function decodeEntities(s) {
+  return String(s || "").replace(
+    /&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g,
+    (m, body) => {
+      if (body[0] === "#") {
+        const hex = body[1] === "x" || body[1] === "X";
+        const n = parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+        return Number.isFinite(n) && n > 0 && n < 0x110000
+          ? String.fromCodePoint(n)
+          : m;
+      }
+      return body in NAMED_ENTITIES ? NAMED_ENTITIES[body] : m;
+    }
+  );
+}
+function cleanLatex(s) {
+  let out = String(s || "").replace(/�/g, "");
+  out = out.replace(
+    /\\mathchoice\{([^{}]*)\}\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/g,
+    "$1"
+  );
+  for (let i = 0; i < 6; i++) {
+    const next = out.replace(/\\[a-zA-Z]+\{([^{}]*)\}/g, "$1");
+    if (next === out) break;
+    out = next;
+  }
+  out = out.replace(/\\[a-zA-Z]+/g, " ");
+  out = out.replace(/\\/g, " ");
+  out = out.replace(/[{}$]/g, " ");
+  return out;
+}
+function cleanTitleText(raw) {
+  let t = decodeEntities(raw ?? "");
+  if (t.includes("\\") || t.includes("�")) t = cleanLatex(t);
+  return t.replace(/\s+/g, " ").trim();
+}
+function cleanMetaText(raw, record) {
+  let t = decodeEntities(raw ?? "");
+  if (t.includes("\\") || t.includes("�")) t = cleanLatex(t);
+  t = t.replace(/\s+/g, " ").trim();
+  if (record && record.collection === "PAPERS") {
+    t = t.replace(/^Abstract[.\s]+/i, "");
+  }
+  return t;
+}
+const CREDENTIAL_SEGMENT =
+  /^(member|senior member|fellow|life member|life fellow|student member|ieee|acm|siam|aaas|ph\.d\.|m\.d\.|d\.sc\.|sc\.d\.|dr\.|prof\.)$/i;
+function cleanCreator(raw) {
+  if (Array.isArray(raw)) {
+    const parts = raw.map((v) => cleanCreator(v)).filter(Boolean);
+    return parts.length ? parts.join(", ") : raw.join(", ");
+  }
+  if (raw === undefined || raw === null || raw === "") return raw;
+  const s = String(raw);
+  const parts = s.split(/(\s*[,;]\s*)/);
+  let out = "";
+  for (let i = 0; i < parts.length; i += 2) {
+    const seg = (parts[i] || "").trim();
+    if (seg && CREDENTIAL_SEGMENT.test(seg)) continue;
+    out += parts[i] + (parts[i + 1] || "");
+  }
+  out = out.replace(/^[\s,;]+/, "").replace(/[\s,;]+$/, "").trim();
+  return out || s;
+}
+function scholarAuthors(record) {
+  const cleaned = cleanCreator(record.creator);
+  if (!cleaned) return [];
+  if (record.collection !== "PAPERS") return [cleaned];
+  return String(cleaned)
+    .split(/\s*;\s*|\s*,\s*/)
+    .map((seg) => seg.replace(/^and\s+/i, "").trim())
+    .filter(
+      (seg) =>
+        seg && !/^et\.?\s?al\.?$/i.test(seg) && !CREDENTIAL_SEGMENT.test(seg)
+    );
+}
+const TITLE_TEXT_CAP = 120;
+function cappedTitle(title) {
+  const t = String(title ?? "");
+  if (t.length <= TITLE_TEXT_CAP) return { text: t, capped: false };
+  const cut = t.slice(0, TITLE_TEXT_CAP - 1);
+  const at = cut.lastIndexOf(" ");
+  return {
+    text: (at > 40 ? cut.slice(0, at) : cut).trimEnd() + "…",
+    capped: true,
+  };
+}
+function truncateAtWord(t, max) {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const at = cut.lastIndexOf(" ");
+  return (at > 20 ? cut.slice(0, at) : cut).trimEnd();
+}
+function composeTitle(base, segment) {
+  if (!segment) return cappedTitle(base);
+  const full = `${base} — ${segment}`;
+  if (full.length <= TITLE_TEXT_CAP) return { text: full, capped: false };
+  const room = TITLE_TEXT_CAP - segment.length - 3;
+  if (room < 20) return cappedTitle(full);
+  return { text: `${truncateAtWord(base, room)} — ${segment}`, capped: true };
+}
+function truncateBlurb(blurb, max) {
+  if (blurb.length <= max) return blurb;
+  const cut = blurb.slice(0, max - 3);
+  const at = cut.lastIndexOf(" ");
+  return (at > 40 ? cut.slice(0, at) : cut).trimEnd() + "...";
+}
+function isFederalRegister(record) {
+  return (
+    !!record &&
+    (record.source === "Federal Register" ||
+      /^uslaw-fr-/.test(String(record.artifact_id || "")))
+  );
+}
+function federalRegisterBlurb(record) {
+  const m = String(record.description || "").match(
+    /published in the Federal Register on (\d{4}-\d{2}-\d{2})/
+  );
+  const when = m ? m[1] : record.year ? String(record.year) : "";
+  const agency = cleanCreator(record.creator);
+  let s = "Federal Register document";
+  if (when) s += ` published ${when}`;
+  s += `: ${cleanTitleText(record.title)}`;
+  if (agency) s += ` (${agency})`;
+  return s + ".";
+}
+function federalRegisterTitle(record, base) {
+  const desc = String(record.description || "");
+  const dateM = desc.match(/published in the Federal Register on (\d{4}-\d{2}-\d{2})/);
+  const docM = desc.match(/\[FR Doc No: ([^\]]+)\]/);
+  const docNo = docM
+    ? docM[1]
+    : String(record.artifact_id || "").replace(/^uslaw-fr-/, "");
+  const agencyFull = cleanCreator(record.creator);
+  const agency = agencyFull ? String(agencyFull).split(";")[0].trim() : "";
+  const when = dateM ? dateM[1] : record.year ? String(record.year) : "";
+  let seg = "Federal Register";
+  if (when) seg += ` ${when}`;
+  if (docNo) seg += ` · FR Doc ${docNo}`;
+  if (agency && `${base} — ${agency} · ${seg}`.length <= TITLE_TEXT_CAP - 20) {
+    seg = `${agency} · ${seg}`;
+  }
+  return composeTitle(base, seg);
+}
+const PLACEHOLDER_TITLE = /^(untitled|unknown|no title|title|n\/?a|none|\?+|\.+|-+)$/i;
+function fieldBlurb(record, baseTitle) {
+  const creator = cleanCreator(record.creator);
+  let s = baseTitle || "Untitled work";
+  if (creator) s += ` by ${creator}`;
+  if (record.year) s += ` (${record.year})`;
+  const coll = String(record.collection || "").toLowerCase();
+  s += coll
+    ? ` — a ${coll} work preserved in full text in the Tower of Babel.`
+    : " — preserved in full text in the Tower of Babel.";
+  return s;
+}
+function displayTitleFor(record) {
+  let base = cleanTitleText(record.title);
+  if (!base || PLACEHOLDER_TITLE.test(base)) {
+    const coll = String(record.collection || "library").toLowerCase();
+    base = `Untitled ${coll} work`;
+    const creator = cleanCreator(record.creator);
+    const seg = creator
+      ? record.year
+        ? `${creator} (${record.year})`
+        : String(creator)
+      : record.year
+        ? String(record.year)
+        : "";
+    const composed = composeTitle(base, seg);
+    return { ...composed, base };
+  }
+  if (isFederalRegister(record)) {
+    const composed = federalRegisterTitle(record, base);
+    return { ...composed, base };
+  }
+  let seg = "";
+  const creator = cleanCreator(record.creator);
+  if (creator) {
+    if (record.collection === "PAPERS") {
+      const authors = scholarAuthors(record);
+      if (authors.length > 2) seg = `${authors[0]} et al.`;
+      else if (authors.length) seg = authors.join(", ");
+      else seg = String(creator);
+    } else {
+      seg = String(creator);
+    }
+  } else if (record.year) {
+    seg = String(record.year);
+  }
+  const composed = composeTitle(base, seg);
+  return { ...composed, base };
+}
+
 export function metaFor(path) {
   if (routeMeta[path]) {
     return routeMeta[path];
@@ -230,11 +440,19 @@ export function metaFor(path) {
       if (art) {
         const suffix = " — free in the Tower of Babel online library.";
         const maxBlurb = 160 - suffix.length;
-        let blurb = art.description || "Preserved in clean, searchable text.";
-        if (blurb.length > maxBlurb) blurb = blurb.slice(0, maxBlurb - 3).trimEnd() + "...";
+        const cap = displayTitleFor(art);
+        let blurb;
+        if (isFederalRegister(art)) {
+          blurb = federalRegisterBlurb(art);
+        } else {
+          blurb = cleanMetaText(art.description || "", art);
+          if (!blurb) blurb = fieldBlurb(art, cleanTitleText(art.title));
+        }
         return {
-          title: `${art.title} — Read Free | Tower of Babel`,
-          description: blurb + suffix,
+          title: cap.capped
+            ? `${cap.text} | Tower of Babel`
+            : `${cap.text} — Read Free | Tower of Babel`,
+          description: truncateBlurb(blurb, maxBlurb) + suffix,
         };
       }
       return {
