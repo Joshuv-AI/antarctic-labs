@@ -50,6 +50,101 @@ function truncateBlurb(blurb, max) {
   return (at > 40 ? cut.slice(0, at) : cut).trimEnd() + "...";
 }
 
+// --- Title / description hygiene (2026-12-02, full-library SEO tightening) --
+// A census over the full 2,557,924-record catalog (2026-12-02) found the
+// served <title> and meta description inherit defects from the harvested
+// record fields themselves: raw LaTeX and U+FFFD replacement characters
+// in arXiv titles, HTML entities that double-escape on render,
+// placeholder titles ("Title"), generic boilerplate where a record has
+// no description, and — the largest class — duplicate titles (the
+// Federal Register bulk class alone repeats "Submission for OMB Review;
+// Comment Request" thousands of times). The render layer cleans and
+// disambiguates from the record's own fields only; the catalog data
+// itself is untouched (same pattern as cleanCreator below and the
+// Federal Register meta template). Mirrored in src/content/routes.js
+// for the client-rendered path.
+
+const NAMED_ENTITIES = {
+  amp: "&", quot: '"', lt: "<", gt: ">", nbsp: " ", apos: "'",
+  rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“",
+  mdash: "—", ndash: "–", hellip: "…", copy: "©", reg: "®",
+  deg: "°", middot: "·", laquo: "«", raquo: "»",
+};
+
+function decodeEntities(s) {
+  return String(s || "").replace(
+    /&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g,
+    (m, body) => {
+      if (body[0] === "#") {
+        const hex = body[1] === "x" || body[1] === "X";
+        const n = parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+        return Number.isFinite(n) && n > 0 && n < 0x110000
+          ? String.fromCodePoint(n)
+          : m;
+      }
+      return body in NAMED_ENTITIES ? NAMED_ENTITIES[body] : m;
+    }
+  );
+}
+
+// Mechanical cleanup for titles/descriptions carrying raw LaTeX (arXiv
+// source metadata whose math never rendered). Only invoked when the
+// string actually contains a backslash or U+FFFD, so clean records are
+// never touched. \mathchoice keeps its first (display-style) argument;
+// other commands unwrap to their argument text; remaining commands,
+// braces and math delimiters are dropped.
+function cleanLatex(s) {
+  let out = String(s || "").replace(/�/g, "");
+  out = out.replace(
+    /\\mathchoice\{([^{}]*)\}\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/g,
+    "$1"
+  );
+  for (let i = 0; i < 6; i++) {
+    const next = out.replace(/\\[a-zA-Z]+\{([^{}]*)\}/g, "$1");
+    if (next === out) break;
+    out = next;
+  }
+  out = out.replace(/\\[a-zA-Z]+/g, " ");
+  out = out.replace(/\\/g, " ");
+  out = out.replace(/[{}$]/g, " ");
+  return out;
+}
+
+function cleanTitleText(raw) {
+  let t = decodeEntities(raw ?? "");
+  if (t.includes("\\") || t.includes("�")) t = cleanLatex(t);
+  return t.replace(/\s+/g, " ").trim();
+}
+
+function cleanMetaText(raw, record) {
+  let t = decodeEntities(raw ?? "");
+  if (t.includes("\\") || t.includes("�")) t = cleanLatex(t);
+  t = t.replace(/\s+/g, " ").trim();
+  // arXiv abstracts begin with the word "Abstract" — a label, not
+  // content; the meta blurb reads as body text without it.
+  if (record && record.collection === "PAPERS") {
+    t = t.replace(/^Abstract[.\s]+/i, "");
+  }
+  return t;
+}
+
+const PLACEHOLDER_TITLE = /^(untitled|unknown|no title|title|n\/?a|none|\?+|\.+|-+)$/i;
+
+// A descriptive blurb built only from the record's own fields, for
+// records carrying no usable description text at all (the old fallback
+// served the same generic sentence for every such entry).
+function fieldBlurb(record, baseTitle) {
+  const creator = cleanCreator(record.creator);
+  let s = baseTitle || "Untitled work";
+  if (creator) s += ` by ${creator}`;
+  if (record.year) s += ` (${record.year})`;
+  const coll = String(record.collection || "").toLowerCase();
+  s += coll
+    ? ` — a ${coll} work preserved in full text in the Tower of Babel.`
+    : " — preserved in full text in the Tower of Babel.";
+  return s;
+}
+
 function metaDescriptionFor(record, description, hasOverride = false) {
   // Mirrors metaFor() in src/content/routes.js for the entry route.
   const suffix = " — free in the Tower of Babel online library.";
@@ -57,10 +152,15 @@ function metaDescriptionFor(record, description, hasOverride = false) {
   // Federal Register entries get a templated meta (below) instead of
   // their record description, which is register body text. An editorial
   // description override, when one exists, always wins.
-  const blurb =
-    !hasOverride && isFederalRegister(record)
-      ? federalRegisterBlurb(record)
-      : description || "Preserved in clean, searchable text.";
+  let blurb;
+  if (!hasOverride && isFederalRegister(record)) {
+    blurb = federalRegisterBlurb(record);
+  } else {
+    blurb = cleanMetaText(description || "", record);
+    if (!blurb) {
+      blurb = fieldBlurb(record, cleanTitleText(record.title));
+    }
+  }
   return truncateBlurb(blurb, maxBlurb) + suffix;
 }
 
@@ -88,7 +188,7 @@ function federalRegisterBlurb(record) {
   const agency = cleanCreator(record.creator);
   let s = "Federal Register document";
   if (when) s += ` published ${when}`;
-  s += `: ${record.title}`;
+  s += `: ${cleanTitleText(record.title)}`;
   if (agency) s += ` (${agency})`;
   return s + ".";
 }
@@ -165,6 +265,134 @@ function cappedTitle(title) {
   };
 }
 
+// Entry -> collection-page linking (2026-12-02 linking audit D1: entry
+// pages printed their collection as unlinked text and linked nowhere
+// into the collection layer, so the 7 collection pages — the library's
+// main crawlable hubs — received no links from the 2.56M entry pages
+// beneath them). Slugs mirror COLLECTIONS in functions/_lib/collections.js.
+const COLLECTION_SLUGS = {
+  LAW: "law",
+  PAPERS: "papers",
+  BOOKS: "books",
+  REFERENCE: "reference",
+  DECLASSIFIED: "declassified",
+  DOCUMENTS: "documents",
+  PODCASTS: "podcasts",
+};
+const COLLECTION_NAMES = {
+  LAW: "Law",
+  PAPERS: "Papers",
+  BOOKS: "Books",
+  REFERENCE: "Reference",
+  DECLASSIFIED: "Declassified",
+  DOCUMENTS: "Documents",
+  PODCASTS: "Podcasts",
+};
+function collectionLink(record) {
+  const slug = COLLECTION_SLUGS[String(record.collection || "")];
+  if (!slug) return null;
+  return {
+    slug,
+    name: COLLECTION_NAMES[String(record.collection || "")],
+    url: `${SITE}/tower-of-babel/collections/${slug}`,
+    path: `/tower-of-babel/collections/${slug}`,
+  };
+}
+
+// Compose a title from its base text plus a disambiguation segment
+// (creator, or the Federal Register suffix), capping the BASE first so
+// the segment — the part that makes the title unique — is never the
+// part truncation eats.
+function truncateAtWord(t, max) {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const at = cut.lastIndexOf(" ");
+  return (at > 20 ? cut.slice(0, at) : cut).trimEnd();
+}
+
+function composeTitle(base, segment) {
+  if (!segment) return cappedTitle(base);
+  const full = `${base} — ${segment}`;
+  if (full.length <= TITLE_TEXT_CAP) return { text: full, capped: false };
+  const room = TITLE_TEXT_CAP - segment.length - 3; // " — " separator
+  if (room < 20) return cappedTitle(full);
+  return { text: `${truncateAtWord(base, room)} — ${segment}`, capped: true };
+}
+
+// Federal Register titles: the record title is the document's generic
+// subject line, repeated across thousands of documents ("Submission
+// for OMB Review; Comment Request" ×2,959 in the 2026-12-02 census).
+// The record's own description head carries the distinguishing facts —
+// agency, publication date, FR document number (unique per document) —
+// so the served title appends them. Mirrors federalRegisterBlurb.
+function federalRegisterTitle(record, base) {
+  const desc = String(record.description || "");
+  const dateM = desc.match(/published in the Federal Register on (\d{4}-\d{2}-\d{2})/);
+  const docM = desc.match(/\[FR Doc No: ([^\]]+)\]/);
+  const docNo = docM
+    ? docM[1]
+    : String(record.artifact_id || "").replace(/^uslaw-fr-/, "");
+  const agencyFull = cleanCreator(record.creator);
+  const agency = agencyFull ? String(agencyFull).split(";")[0].trim() : "";
+  const when = dateM ? dateM[1] : record.year ? String(record.year) : "";
+  let seg = "Federal Register";
+  if (when) seg += ` ${when}`;
+  if (docNo) seg += ` · FR Doc ${docNo}`;
+  // The FR Doc number is the unique identifier — it and the date are
+  // never the part truncation eats. The agency joins only when the
+  // composed title still fits with room for a meaningful base title.
+  if (agency && `${base} — ${agency} · ${seg}`.length <= TITLE_TEXT_CAP - 20) {
+    seg = `${agency} · ${seg}`;
+  }
+  return composeTitle(base, seg);
+}
+
+// The served <title> text for an entry: the record's real title,
+// cleaned, plus the disambiguation the record itself supplies — its
+// creator (first author + "et al." for long PAPERS author lists), or
+// its year when no creator exists, or the Federal Register document
+// identity for the register bulk class. Placeholder titles ("Title",
+// "Untitled", empty) are replaced by an honest constructed label from
+// the record's fields. Returns { text, capped, base } — base is the
+// cleaned title without the segment (H1 / JSON-LD / intro use).
+function displayTitleFor(record) {
+  let base = cleanTitleText(record.title);
+  if (!base || PLACEHOLDER_TITLE.test(base)) {
+    const coll = String(record.collection || "library").toLowerCase();
+    base = `Untitled ${coll} work`;
+    const creator = cleanCreator(record.creator);
+    const seg = creator
+      ? record.year
+        ? `${creator} (${record.year})`
+        : String(creator)
+      : record.year
+        ? String(record.year)
+        : "";
+    const composed = composeTitle(base, seg);
+    return { ...composed, base };
+  }
+  if (isFederalRegister(record)) {
+    const composed = federalRegisterTitle(record, base);
+    return { ...composed, base };
+  }
+  let seg = "";
+  const creator = cleanCreator(record.creator);
+  if (creator) {
+    if (record.collection === "PAPERS") {
+      const authors = scholarAuthors(record);
+      if (authors.length > 2) seg = `${authors[0]} et al.`;
+      else if (authors.length) seg = authors.join(", ");
+      else seg = String(creator);
+    } else {
+      seg = String(creator);
+    }
+  } else if (record.year) {
+    seg = String(record.year);
+  }
+  const composed = composeTitle(base, seg);
+  return { ...composed, base };
+}
+
 function bookJsonLd(record, description, canonical) {
   // Mirrors the Book + BreadcrumbList graph src/seo.js builds client-side,
   // extended only with fields the record itself carries.
@@ -184,18 +412,35 @@ function bookJsonLd(record, description, canonical) {
         name: "LIBRARY",
         item: SITE + "/tower-of-babel/library",
       },
-      {
-        "@type": "ListItem",
-        position: 4,
-        name: String(record.title ?? "ENTRY").toUpperCase(),
-        item: canonical,
-      },
+      ...(collectionLink(record)
+        ? [
+            {
+              "@type": "ListItem",
+              position: 4,
+              name: collectionLink(record).name.toUpperCase(),
+              item: collectionLink(record).url,
+            },
+            {
+              "@type": "ListItem",
+              position: 5,
+              name: String(cleanTitleText(record.title) || "ENTRY").toUpperCase(),
+              item: canonical,
+            },
+          ]
+        : [
+            {
+              "@type": "ListItem",
+              position: 4,
+              name: String(cleanTitleText(record.title) || "ENTRY").toUpperCase(),
+              item: canonical,
+            },
+          ]),
     ],
   };
   const book = {
     "@type": "Book",
     "@id": canonical + "#book",
-    name: record.title,
+    name: cleanTitleText(record.title) || record.title,
     url: canonical,
   };
   if (record.creator) {
@@ -279,7 +524,7 @@ function scholarMetaTags(record) {
       `<meta name="${name}" content="${escapeHtml(String(value))}" />`
     );
   };
-  add("citation_title", record.title);
+  add("citation_title", cleanTitleText(record.title) || record.title);
   for (const a of scholarAuthors(record)) add("citation_author", a);
   add("citation_publication_date", scholarDate(record));
   add("citation_journal_title", record.journal_title ?? record.journal);
@@ -348,10 +593,10 @@ const ENTRY_FOOT = `<footer>
 
 function renderEntryHtml(record, description, opts = {}) {
   const canonical = entryUrl(record.artifact_id);
-  const cap = cappedTitle(record.title);
+  const cap = displayTitleFor(record);
   const title = cap.capped
     ? `${cap.text} | Tower of Babel`
-    : `${record.title} — Read Free | Tower of Babel`;
+    : `${cap.text} — Read Free | Tower of Babel`;
   const metaDesc = metaDescriptionFor(record, description, !!opts.isIntroduction);
   const txt = textFileUrl(record);
   const creator = cleanCreator(record.creator);
@@ -405,12 +650,17 @@ ${scholarMetaTags(record)}<script type="application/ld+json">${JSON.stringify(js
 <nav aria-label="Breadcrumb">
 <a href="/">Antarctic Labs</a> /
 <a href="/tower-of-babel">Tower of Babel</a> /
-<a href="/tower-of-babel/library">Library</a>
+<a href="/tower-of-babel/library">Library</a>${
+    collectionLink(record)
+      ? `
+/ <a href="${collectionLink(record).path}">${collectionLink(record).name}</a>`
+      : ""
+  }
 </nav>
 <main>
-<h1>${escapeHtml(cap.text)}</h1>
+<h1>${escapeHtml(cappedTitle(cap.base).text)}</h1>
 ${byline ? `<p>${escapeHtml(byline)}</p>` : ""}
-<p>Read <em>${escapeHtml(record.title)}</em>${
+<p>Read <em>${escapeHtml(cap.base)}</em>${
     creator ? ` by ${escapeHtml(creator)}` : ""
   }${
     record.year ? ` (${escapeHtml(record.year)})` : ""
@@ -449,7 +699,11 @@ ${
     : ""
 }
 </section>
-<p><a href="/tower-of-babel/library">Browse the full library</a> · <a href="/tower-of-babel">About the Tower of Babel</a></p>
+<p><a href="/tower-of-babel/library">Browse the full library</a>${
+    collectionLink(record)
+      ? ` · <a href="${collectionLink(record).path}">Browse the ${collectionLink(record).name} collection</a>`
+      : ""
+  } · <a href="/tower-of-babel">About the Tower of Babel</a></p>
 ${
   opts.textOpening
     ? `<section>
