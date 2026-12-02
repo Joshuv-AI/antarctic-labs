@@ -386,6 +386,10 @@ function displayTitleFor(record) {
     } else {
       seg = String(creator);
     }
+    // Same title + same creator still repeats across years (journal
+    // issues, diplomatic correspondence, annual editions) — the year
+    // completes the bibliographic identity when the record carries one.
+    if (record.year && Number(record.year) > 0) seg = `${seg} (${record.year})`;
   } else if (record.year) {
     seg = String(record.year);
   }
