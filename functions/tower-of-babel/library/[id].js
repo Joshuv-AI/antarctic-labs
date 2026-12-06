@@ -1,20 +1,28 @@
-// Server-rendered Tower of Babel entry pages for crawlers.
+// Server-rendered Tower of Babel entry pages.
 //
 // Route: /tower-of-babel/library/<artifact_id>
 //
-// Human visitors get the React SPA exactly as before: for any user agent
-// that is not a known search/AI crawler this function immediately returns
-// context.next(), so the browser path gains nothing but one cheap regex
-// test against the user-agent header.
+// EVERY request for an existing entry — crawler or human — receives
+// the entry's real content in the initial HTML: the complete static
+// record (answer-first summary, the bibliographic metadata table, the
+// entry description, a Book JSON-LD node mirroring src/seo.js, Google
+// Scholar citation_* meta tags built from the record's own fields,
+// and a direct link to the plain-text file where the record carries
+// one) composed into the app's own shell page, inside the #root div
+// the React app mounts into. Human browsers boot the app over it
+// exactly as before (createRoot replaces #root's children on mount);
+// readers that never execute JavaScript — most search/AI crawlers —
+// get the full record instead of the empty shell.
 //
-// Crawlers (Googlebot, Bingbot, OAI-SearchBot, PerplexityBot,
-// Claude-SearchBot, CCBot, Meta-WebIndexer, … — see _lib/tower-catalog.js)
-// receive a complete static HTML record: answer-first summary, the
-// bibliographic metadata table, the entry description, a Book JSON-LD node
-// mirroring src/seo.js, Google Scholar citation_* meta tags built from the
-// record's own fields, and a direct link to the plain-text file where the
-// record carries one. Most AI crawlers never execute JavaScript, so
-// without this the 375k+ entries are invisible to them.
+// History: until 2026-12-06 only user agents matching the crawler
+// list in _lib/tower-catalog.js received the rendered record; every
+// other agent got the bare SPA shell at 200 ("shell-at-200"). The
+// shell is a loading screen with the site's generic title, so any
+// fetch outside the UA list — unlisted crawlers, inspection tools,
+// plain HTTP clients — saw 2.56M entry URLs as one identical empty
+// page (measured 2026-12-06: 47 of the first 50 sitemap-core entries
+// shell-at-200 to a browser-UA fetch). The UA gate is gone; the
+// record lookup itself is the only gate now.
 //
 // Copy guardrails (standing): catalog metadata can be stale and
 // download_status is NOT reliable — this page only states what the record
@@ -23,7 +31,7 @@
 // no throttling, or any uptime.
 //
 // Responses are cached in the edge cache for 7 days per entry; the first
-// crawler to ask pays the catalog lookup, everyone after gets the cached
+// requester pays the catalog lookup, everyone after gets the cached
 // page. Unknown ids (verified absent from the shard manifest) get a real
 // 404; any data failure falls back to the SPA rather than erroring.
 
@@ -32,7 +40,6 @@ import {
   escapeHtml,
   getDescriptionOverride,
   getRecordById,
-  isCrawler,
   textFileUrl,
   entryUrl,
 } from "../../_lib/tower-catalog.js";
@@ -630,10 +637,7 @@ function renderEntryHtml(record, description, opts = {}) {
 
   const jsonLd = bookJsonLd(record, description, canonical);
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
+  const headInner = `<meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(metaDesc)}" />
@@ -649,9 +653,8 @@ ${scholarMetaTags(record)}<script type="application/ld+json">${JSON.stringify(js
     /</g,
     "\\u003c"
   )}</script>
-</head>
-<body>
-<nav aria-label="Breadcrumb">
+`;
+  const bodyInner = `<nav aria-label="Breadcrumb">
 <a href="/">Antarctic Labs</a> /
 <a href="/tower-of-babel">Tower of Babel</a> /
 <a href="/tower-of-babel/library">Library</a>${
@@ -721,10 +724,23 @@ ${
     : ""
 }
 </main>
-${ENTRY_FOOT}
+${ENTRY_FOOT}`;
+  return {
+    headInner,
+    bodyInner,
+    title,
+    metaDesc,
+    canonical,
+    page: `<!doctype html>
+<html lang="en">
+<head>
+${headInner}</head>
+<body>
+${bodyInner}
 </body>
 </html>
-`;
+`,
+  };
 }
 
 function notFoundHtml(id) {
@@ -791,30 +807,69 @@ async function aliasRedirect(id) {
   return null;
 }
 
+// --- Shell composition (2026-12-06, shell-at-200 fix) -------------------
+// Compose the rendered entry into the app's own shell page (the HTML
+// context.next() serves for this route): the entry's title, description,
+// canonical and social tags replace the shell's generic ones, the
+// Scholar citation tags + Book JSON-LD join the head, and the rendered
+// record body goes inside the shell's #root div. A browser boots the
+// app over the content (createRoot replaces #root's children on
+// mount); a reader without JavaScript — any crawler, listed or not —
+// meets the real entry. The shell's generic <noscript> fallback block
+// is dropped: the entry content supersedes it. Returns null when the
+// shell does not have the expected shape, so the caller can fall back
+// to the standalone rendered page (the pre-fix crawler response) —
+// real content either way, never the bare shell for a found record.
+function composeEntryPage(shellHtml, parts) {
+  if (!shellHtml || !shellHtml.includes('<div id="root"></div>')) {
+    return null;
+  }
+  let html = shellHtml;
+  const swapAttr = (re, value) => {
+    html = html.replace(re, (m, pre, post) => pre + escapeHtml(value) + post);
+  };
+  if (!/<title>[\s\S]*?<\/title>/.test(html)) return null;
+  html = html.replace(
+    /<title>[\s\S]*?<\/title>/,
+    () => `<title>${escapeHtml(parts.title)}</title>`
+  );
+  swapAttr(/(<meta\s+name="description"\s+content=")[^"]*(")/, parts.metaDesc);
+  swapAttr(/(<link\s+rel="canonical"\s+href=")[^"]*(")/, parts.canonical);
+  swapAttr(/(<meta\s+property="og:type"\s+content=")[^"]*(")/, "article");
+  swapAttr(/(<meta\s+property="og:title"\s+content=")[^"]*(")/, parts.title);
+  swapAttr(
+    /(<meta\s+property="og:description"\s+content=")[^"]*(")/,
+    parts.metaDesc
+  );
+  swapAttr(/(<meta\s+property="og:url"\s+content=")[^"]*(")/, parts.canonical);
+  swapAttr(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, parts.title);
+  swapAttr(
+    /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/,
+    parts.metaDesc
+  );
+  // Scholar citation tags + Book JSON-LD: the tail of the rendered
+  // head, from the first citation tag (or the JSON-LD script when the
+  // record carries no Scholar fields) to the end of the head block.
+  const head = parts.headInner;
+  let at = head.indexOf('<meta name="citation_');
+  if (at === -1) at = head.indexOf('<script type="application/ld+json">');
+  if (at !== -1) {
+    const extras = head.slice(at).trim();
+    if (extras) html = html.replace("</head>", () => `${extras}\n</head>`);
+  }
+  html = html.replace(/<noscript>[\s\S]*?<\/noscript>/, "");
+  html = html.replace(
+    '<div id="root"></div>',
+    () => `<div id="root">${parts.bodyInner}</div>`
+  );
+  return html;
+}
+
 export async function onRequest(context) {
   const { request, params, next } = context;
   const id = params && params.id ? String(params.id) : "";
   // Literal SPA routes under library/ are not entries.
   if (!id || id === "suggest" || id === "research") return next();
-  // Humans (and anything unrecognized) get the SPA, untouched — with one
-  // exception (2026-11-03, AdSense fix): an id verified absent from the
-  // catalog is a real 404 for everyone, not an error screen served at
-  // 200. Any data failure still falls back to the SPA, never an error.
-  if (!isCrawler(request)) {
-    const foundHuman = await getRecordById(id);
-    if (foundHuman.state === "missing") {
-      const redir = await aliasRedirect(id);
-      if (redir) return redir;
-      return new Response(notFoundHtml(id), {
-        status: 404,
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=3600",
-        },
-      });
-    }
-    return next();
-  }
 
   const canonical = entryUrl(id);
   const cache = caches.default;
@@ -831,11 +886,13 @@ export async function onRequest(context) {
 
   const found = await getRecordById(id);
   if (found.state === "error") {
-    // Data unavailable — never error a crawler; the SPA shell is the
+    // Data unavailable — never error the request; the SPA shell is the
     // established fallback for every other failure mode on this site.
     return next();
   }
   if (found.state === "missing") {
+    // An id verified absent from the catalog is a real 404 for
+    // everyone (2026-11-03, AdSense fix), not an error screen at 200.
     const redir = await aliasRedirect(id);
     if (redir) return redir;
     return new Response(notFoundHtml(id), {
@@ -850,12 +907,27 @@ export async function onRequest(context) {
   const override = await getDescriptionOverride(id);
   const description = override || found.record.description || "";
   const textOpening = await fetchTextOpening(found.record);
-  const res = new Response(
-    renderEntryHtml(found.record, description, {
-      isIntroduction: !!override,
-      textOpening,
-    }),
-    {
+  const parts = renderEntryHtml(found.record, description, {
+    isIntroduction: !!override,
+    textOpening,
+  });
+
+  // Compose the record into the app shell so the initial HTML carries
+  // the real entry for every agent (see composeEntryPage above). Any
+  // failure in that step falls back to the standalone rendered page —
+  // the response crawlers received before this fix — never the shell.
+  let body = parts.page;
+  try {
+    const shellRes = await next();
+    if (shellRes && shellRes.ok) {
+      const composed = composeEntryPage(await shellRes.text(), parts);
+      if (composed) body = composed;
+    }
+  } catch {
+    // Shell unavailable — the standalone page still serves the record.
+  }
+
+  const res = new Response(body, {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
