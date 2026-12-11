@@ -52,12 +52,20 @@ export async function onRequestGet({ request, env }) {
     // pack=1, used by the library page's scope loader, which
     // decodes it back to records on arrival. See
     // _lib/packed-records.js for the format and the measurements.
+    // Completeness guard (2026-12-11): a page thinned by a failed or
+    // over-budget record block must never be stored by a shared cache
+    // as if it were the whole page. Expected length is exact for
+    // browse, facet and ranked pages alike (a slice of `total`).
+    const expected = Array.isArray(out.results) && typeof out.total === "number"
+      ? Math.max(0, Math.min(pageSize, out.total - cursor)) : null;
+    const cache = expected !== null && out.results.length < expected
+      ? "no-store" : "public, max-age=300";
     if (url.searchParams.get("pack") === "1" && Array.isArray(out.results)) {
       const body = { ...out, ...packResults(out.results) };
       delete body.results;
-      return json(body);
+      return json(body, 200, cache);
     }
-    return json(out);
+    return json(out, 200, cache);
   } catch (err) {
     return json({ error: "catalog search failed" }, 500, "no-store");
   }

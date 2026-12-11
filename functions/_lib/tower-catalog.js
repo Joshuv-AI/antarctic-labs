@@ -676,9 +676,22 @@ export async function getDescriptionOverride(artifactId) {
   // files not yet published) falls back to the legacy shard-text path
   // below, so behavior before the buckets publish is exactly the old
   // behavior, and a bucket outage degrades to slow, never to wrong.
-  const bucket = await fetchJsonCached(descBucketUrl(artifactId), 3600);
-  if (bucket && typeof bucket === "object" && !Array.isArray(bucket)) {
-    const d = bucket[artifactId];
+  // 2026-12-11 free-tier CPU cut: extract the one string from the
+  // bucket text (the proven legacy-shard extractor) instead of
+  // JSON-parsing the whole ~218 KB bucket on every cold entry.
+  // Extraction is byte-identical by construction; only an id it
+  // cannot trust (undefined) falls back to a full parse of the
+  // same text, and only a failed fetch falls through below.
+  const bucketText = await fetchTextCoalesced(descBucketUrl(artifactId), 3600);
+  if (bucketText) {
+    let d = extractDescriptionFromText(bucketText, artifactId);
+    if (d === undefined) {
+      try {
+        const bucket = JSON.parse(bucketText);
+        d = bucket && typeof bucket === "object" && !Array.isArray(bucket)
+          ? bucket[artifactId] : null;
+      } catch { d = null; }
+    }
     return typeof d === "string" && d.trim() ? d : null;
   }
   const text = await fetchTextCoalesced(descShardUrl(artifactId), 3600);

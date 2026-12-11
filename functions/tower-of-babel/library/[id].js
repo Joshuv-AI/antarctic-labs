@@ -590,7 +590,16 @@ async function fetchTextOpening(record) {
     // the word cap, so the excerpt never ends mid-word.
     const lastNl = text.lastIndexOf("\n");
     if (lastNl > 2000) text = text.slice(0, lastNl);
-    const words = text.split(/\s+/);
+    // 2026-12-11 CPU cut: scan only until the 1,201st word instead
+    // of regex-splitting the whole 40 KB opening. Output is identical:
+    // <=1,200 words returns the untouched text; more returns the
+    // first 1,200 words joined by single spaces. (split(/\s+/) on a
+    // leading-whitespace string yields a leading "" word; preserve it.)
+    const words = [];
+    if (/^\s/.test(text)) words.push("");
+    const re = /\S+/g;
+    let m;
+    while (words.length <= 1200 && (m = re.exec(text))) words.push(m[0]);
     if (words.length > 1200) text = words.slice(0, 1200).join(" ");
     return text;
   } catch {
@@ -895,13 +904,15 @@ export async function onRequest(context) {
     // everyone (2026-11-03, AdSense fix), not an error screen at 200.
     const redir = await aliasRedirect(id);
     if (redir) return redir;
-    return new Response(notFoundHtml(id), {
+    const nf = new Response(notFoundHtml(id), {
       status: 404,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=3600",
       },
     });
+    context.waitUntil(cache.put(cacheKey, nf.clone()).catch(() => {}));
+    return nf;
   }
 
   const override = await getDescriptionOverride(id);

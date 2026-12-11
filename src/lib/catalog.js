@@ -2262,11 +2262,51 @@ async function stepIndicesScope(rec) {
 // completion publish follows in scopeDrain).
 let lastBrowsePublishAt = 0;
 
+// 2026-12-11 free-tier invocation cut: the unfiltered scope fill was
+// the last client path still streaming the catalog through a Pages
+// Function (~508 invocations per full session; catalog-search was
+// ~13k invocations/day). The same records, in the same ordinal order,
+// are baked as R2 browse pages (the legacy streamer already reads
+// them direct, CORS set). One R2 page is buffered and served to the
+// scope in the exact SCOPE_PAGE slices it always stepped in, so
+// append/publish cadence and memory behavior are unchanged. Any
+// doubt — no manifest, malformed/short page, total mismatch — falls
+// back to the function page for that step, exactly as before.
+let scopeR2Page = null; // {fp, idx, start, total, results}
+async function scopeBrowsePage(cursor) {
+  try {
+    const meta = await browseMeta();
+    if (meta && meta.fp && meta.pageSize > 0 && cursor < meta.total) {
+      const idx = Math.floor(cursor / meta.pageSize);
+      if (!scopeR2Page || scopeR2Page.fp !== meta.fp || scopeR2Page.idx !== idx) {
+        const body = await fetchJsonOnce(
+          `https://search-index.antarctic-labs.com/meta/${meta.fp}/browse/page-${String(idx).padStart(4, "0")}.json`
+        );
+        const start = idx * meta.pageSize;
+        const want = Math.min(meta.pageSize, meta.total - start);
+        if (!body || body.total !== meta.total || !Array.isArray(body.results) ||
+            body.results.length !== want) {
+          scopeR2Page = null;
+          throw new Error("r2 browse page mismatch");
+        }
+        scopeR2Page = { fp: meta.fp, idx, start, total: meta.total, results: body.results };
+      }
+      const off = cursor - scopeR2Page.start;
+      const results = scopeR2Page.results.slice(off, off + SCOPE_PAGE);
+      if (results.length) {
+        results.forEach((r, i) => { if (r) r._idx = cursor + i; });
+        const next = cursor + results.length;
+        return { total: scopeR2Page.total, results,
+                 next_cursor: next < scopeR2Page.total ? next : null };
+      }
+    }
+  } catch { /* function fallback below */ }
+  return scopeFetchJson(`/api/catalog-search?cursor=${cursor}&pagesize=${SCOPE_PAGE}`);
+}
+
 async function stepBrowseScope(rec) {
   if (browseScopeDone || browseScopeCursor >= browseRowsWanted) return true;
-  const out = await scopeFetchJson(
-    `/api/catalog-search?cursor=${browseScopeCursor}&pagesize=${SCOPE_PAGE}`
-  );
+  const out = await scopeBrowsePage(browseScopeCursor);
   if (!out || !Array.isArray(out.results)) {
     throw new Error("browse scope page malformed");
   }
