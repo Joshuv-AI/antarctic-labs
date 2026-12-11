@@ -1,52 +1,50 @@
 // Serves /sitemap-index.xml — the sitemap index for the site.
 //
-// Since 2026-11-18 (AdSense plan item 3 — shrink the presented corpus
-// to a strong core) the index advertises exactly two sitemaps:
+// Base set:
+//   1. /sitemap.xml          canonical site routes
+//   2. /sitemap-core.xml     20,000-entry core set
+//   3. /sitemap-priority.xml demand pages and Wave 1 entries
 //
-//   1. /sitemap.xml       the canonical routes (build-generated):
-//                          homepage, curated collection and shelf
-//                          landings, site pages.
-//   2. /sitemap-core.xml  the 20,000-entry core set — the catalog's
-//                          bootstrap prefix, served by
-//                          functions/sitemap-core.xml.js.
-//   3. /sitemap-priority.xml  the demand-pages set (2026-11-21):
-//                          author pages, study guides and the Wave 1
-//                          entry URLs, served by
-//                          functions/sitemap-priority.xml.js.
+// Staged entry re-expansion, batch 1 (2026-12-11, Joshua approved):
+// existing catalog entry shards 1, 2 and 3. Verified before listing:
+// 16,807 + 16,849 + 16,808 = 50,464 unique URLs, no overlap with the
+// 20,000-URL core or 64-URL priority sitemap, valid XML, and sampled
+// first/middle/last entries from every shard returned 200 with exact
+// self-canonicals. Shard 0 is intentionally not listed in this batch
+// because 14,832 of its URLs already appear in the core.
 //
-// The per-shard entry sitemaps at /sitemap-entries/<n>.xml still
-// serve (their function is unchanged) and every entry remains
-// reachable and crawlable through the library itself — but the index
-// no longer presents the full 2.56M undifferentiated catalog as the
-// site's face to crawlers. robots.txt advertises this index alongside
-// /sitemap.xml itself, so crawlers reading either discover the same
-// curated set. The index is a fixed document now (the core function's
-// own data still follows the catalog), edge-cached for 24h.
-//
-// (History: this index previously listed one <sitemap> per catalog
-// shard — 168 shards × 45,000 entry URLs. The Phase 2 /sitemap-hubs.xml
-// entry was removed 2026-10-24 with the hub pages themselves.)
+// This does not restore all 168 shards at once. Later batches are added
+// only after the recorded error/quota gates pass; rollback is removing
+// the most recent shard numbers below. No crawler is blocked or metered.
+// The entry-shard function itself is unchanged and remains edge-cached
+// for 24 hours. This index uses a versioned internal cache key so a
+// rollout or rollback is not masked by the previous cached index.
 
 const SITE = "https://antarctic-labs.com";
-const CACHE_TTL_SECONDS = 24 * 3600;
+const CACHE_TTL_SECONDS = 3600;
+const INDEX_VERSION = "2026-12-11-entry-batch-1-shards-1-3";
+const ENTRY_SHARDS = [1, 2, 3];
+
+const SITEMAPS = [
+  "/sitemap.xml",
+  "/sitemap-core.xml",
+  "/sitemap-priority.xml",
+  ...ENTRY_SHARDS.map((n) => `/sitemap-entries/${n}.xml`),
+];
 
 const BODY =
   `<?xml version="1.0" encoding="UTF-8"?>\n` +
   `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-  `  <sitemap>\n` +
-  `    <loc>${SITE}/sitemap.xml</loc>\n` +
-  `  </sitemap>\n` +
-  `  <sitemap>\n` +
-  `    <loc>${SITE}/sitemap-core.xml</loc>\n` +
-  `  </sitemap>\n` +
-  `  <sitemap>\n` +
-  `    <loc>${SITE}/sitemap-priority.xml</loc>\n` +
-  `  </sitemap>\n` +
-  `</sitemapindex>\n`;
+  SITEMAPS.map(
+    (path) => `  <sitemap>\n    <loc>${SITE}${path}</loc>\n  </sitemap>`,
+  ).join("\n") +
+  `\n</sitemapindex>\n`;
 
 export async function onRequest(context) {
   const cache = caches.default;
-  const cacheKey = new Request(context.request.url, { method: "GET" });
+  const cacheUrl = new URL(context.request.url);
+  cacheUrl.searchParams.set("__sitemap_index_version", INDEX_VERSION);
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
