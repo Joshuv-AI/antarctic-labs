@@ -59,7 +59,8 @@ export async function onRequestGet({ request, env }) {
     const expected = Array.isArray(out.results) && typeof out.total === "number"
       ? Math.max(0, Math.min(pageSize, out.total - cursor)) : null;
     const cache = expected !== null && out.results.length < expected
-      ? "no-store" : "public, max-age=300";
+      ? "no-store"
+      : q.trim() ? "public, max-age=86400" : "public, max-age=604800";
     if (url.searchParams.get("pack") === "1" && Array.isArray(out.results)) {
       const body = { ...out, ...packResults(out.results) };
       delete body.results;
