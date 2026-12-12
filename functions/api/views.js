@@ -64,6 +64,11 @@ const UPSERT_SQL =
   "VALUES (?1, 1, ?2) " +
   "ON CONFLICT(artifact_id) DO UPDATE SET views = views + 1, updated_at = ?2";
 const SELECT_SQL = "SELECT views FROM entry_views WHERE artifact_id = ?1";
+let tableReady = null;
+function ensureTable(env) {
+  if (!tableReady) tableReady = env.TOWER_DB.prepare(CREATE_SQL).run().catch((e) => { tableReady = null; throw e; });
+  return tableReady;
+}
 
 async function readCount(env, id) {
   const row = await env.TOWER_DB.prepare(SELECT_SQL).bind(id).first();
@@ -109,7 +114,7 @@ export async function onRequestGet({ request, env }) {
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!validId(id)) return json({ ok: false, error: "invalid id" }, 400);
   try {
-    await env.TOWER_DB.prepare(CREATE_SQL).run();
+    await ensureTable(env);
     return json({ ok: true, views: await readCount(env, id) });
   } catch (err) {
     console.error("views read failed", err);

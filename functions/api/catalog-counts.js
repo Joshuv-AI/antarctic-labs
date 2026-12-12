@@ -7,7 +7,7 @@
 // OTHER kinds (see catalogCounts in _lib/catalog-search.js).
 import { catalogCounts } from "../_lib/catalog-search.js";
 
-const json = (body, status = 200, cache = "public, max-age=300") =>
+const json = (body, status = 200, cache = "public, max-age=604800") =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": cache },

@@ -101,6 +101,26 @@ function fetchJsonOnce(url) {
     .finally(() => clearTimeout(timer));
 }
 
+// R2 browse pages are cross-origin (search-index.antarctic-labs.com);
+// public/_headers must keep that host in CSP connect-src for BOTH the
+// document and the browse worker script (2026-12-12 quota incident:
+// the host was missing, so every direct-R2 fetch was blocked before
+// the network and sessions silently fell back to streaming the whole
+// catalog through /api/catalog-search). One retry on a FAST failure
+// (a transient network error, not a hang) before that Function
+// fallback is allowed to engage; a slow failure falls back at once,
+// so a stalled R2 read never doubles the wait.
+async function fetchR2BrowseJson(url) {
+  const startedAt = Date.now();
+  try {
+    return await fetchJsonOnce(url);
+  } catch (err) {
+    if (Date.now() - startedAt >= 5000) throw err;
+    await new Promise((r) => setTimeout(r, 400));
+    return fetchJsonOnce(url);
+  }
+}
+
 // One page attempt: the static page when this run has a fingerprint,
 // else (and on any static failure) the function endpoint, assembled
 // from apiPage-sized subrequests — byte-identical to the main-thread
@@ -109,7 +129,7 @@ async function fetchPageOnce(cursor) {
   if (cfg.fp) {
     try {
       const idx = Math.floor(cursor / cfg.pageSize);
-      const body = await fetchJsonOnce(
+      const body = await fetchR2BrowseJson(
         // Direct from R2 (2026-11-29, CPU fix #6) — mirrors the
         // main-thread change in catalog.js; the same-origin
         // /browse-pages proxy function is no longer called, and CORS

@@ -44,7 +44,9 @@ export async function onRequest(context) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(context.request.url, { method: "GET" });
+  const keyUrl = new URL(context.request.url);
+  keyUrl.search = "";
+  const cacheKey = new Request(keyUrl.toString(), { method: "GET" });
   if (context.request.method === "GET") {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;

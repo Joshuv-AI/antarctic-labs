@@ -59,6 +59,26 @@ function fetchJsonOnce(url, timeoutMs = FETCH_TIMEOUT_MS) {
     .finally(() => clearTimeout(timer));
 }
 
+// R2 browse pages are cross-origin (search-index.antarctic-labs.com);
+// public/_headers must keep that host in CSP connect-src for BOTH the
+// document and the browse worker script (2026-12-12 quota incident:
+// the host was missing, so every direct-R2 fetch was blocked before
+// the network and sessions silently fell back to streaming the whole
+// catalog through /api/catalog-search). One retry on a FAST failure
+// (a transient network error, not a hang) before that Function
+// fallback is allowed to engage; a slow failure falls back at once,
+// so a stalled R2 read never doubles the wait.
+async function fetchR2BrowseJson(url) {
+  const startedAt = Date.now();
+  try {
+    return await fetchJsonOnce(url);
+  } catch (err) {
+    if (Date.now() - startedAt >= 5000) throw err;
+    await new Promise((r) => setTimeout(r, 400));
+    return fetchJsonOnce(url);
+  }
+}
+
 function loadWithRetry(url, getPending, setPending, getCache, setCache, onReady) {
   if (getCache()) return Promise.resolve(getCache());
   if (!getPending()) {
@@ -1546,7 +1566,7 @@ async function browseFetchPageOnce(cursor, st) {
   if (st.fp) {
     try {
       const idx = Math.floor(cursor / st.pageSize);
-      const body = await fetchJsonOnce(
+      const body = await fetchR2BrowseJson(
         // Direct from R2 (2026-11-29, CPU fix #6) — see the orders.bin
         // fetch above; the /browse-pages proxy is no longer called.
         `https://search-index.antarctic-labs.com/meta/${st.fp}/browse/page-${String(idx).padStart(4, "0")}.json`
@@ -2279,7 +2299,7 @@ async function scopeBrowsePage(cursor) {
     if (meta && meta.fp && meta.pageSize > 0 && cursor < meta.total) {
       const idx = Math.floor(cursor / meta.pageSize);
       if (!scopeR2Page || scopeR2Page.fp !== meta.fp || scopeR2Page.idx !== idx) {
-        const body = await fetchJsonOnce(
+        const body = await fetchR2BrowseJson(
           `https://search-index.antarctic-labs.com/meta/${meta.fp}/browse/page-${String(idx).padStart(4, "0")}.json`
         );
         const start = idx * meta.pageSize;

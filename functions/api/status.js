@@ -15,7 +15,7 @@ export async function onRequestGet({ env }) {
     keys_configured: !!env.TOWER_DB,
     webhook_configured: !!env.STRIPE_WEBHOOK_SECRET,
     subscriptions_open: env.API_LIVE === "1",
-  });
+  }, 200, { "Cache-Control": "public, max-age=300" });
 }
 
 export async function onRequest() {
