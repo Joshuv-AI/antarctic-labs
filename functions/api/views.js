@@ -96,10 +96,10 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: true, views: await readCount(env, id), counted: false });
     }
     const now = new Date().toISOString();
-    await env.TOWER_DB.batch([
-      env.TOWER_DB.prepare(CREATE_SQL),
-      env.TOWER_DB.prepare(UPSERT_SQL).bind(id, now),
-    ]);
+    // DDL once per isolate, matching GET: POST previously sent CREATE
+    // TABLE IF NOT EXISTS in every counted-open batch.
+    await ensureTable(env);
+    await env.TOWER_DB.prepare(UPSERT_SQL).bind(id, now).run();
     return json({ ok: true, views: await readCount(env, id), counted: true });
   } catch (err) {
     console.error("views increment failed", err);

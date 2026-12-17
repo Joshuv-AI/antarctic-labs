@@ -15,10 +15,10 @@
 // saturation those invocations stalled into platform 504s.
 import { catalogManifest } from "../_lib/catalog-search.js";
 
-const json = (body, status = 200, cache = "public, max-age=60, stale-while-revalidate=300") =>
+const json = (body, status = 200, cache = "public, max-age=60, stale-while-revalidate=300", extra = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": cache },
+    headers: { "content-type": "application/json", "cache-control": cache, ...extra },
   });
 
 async function loadOut(env) {
@@ -39,12 +39,20 @@ export async function onRequestGet({ request, env, waitUntil }) {
     if (!r.out) return json(r.body, r.status, "no-store");
     // The stored copy outlives the client-facing 60s so a hit can
     // always be served while the background refresh runs.
-    await cache.put(key, json(r.out, 200, "public, max-age=300")).catch(() => {});
+    await cache.put(key, json(r.out, 200, "public, max-age=300", {
+      "x-browse-manifest-stored-at": String(Date.now()),
+    })).catch(() => {});
     return json(r.out);
   };
   const hit = await cache.match(key).catch(() => undefined);
   if (hit) {
-    waitUntil(refresh());
+    // Refresh at most once a minute per colo. Refreshing on every hit
+    // repeated the pointer/manifest work and Cache API put that this
+    // cache exists to avoid; older copies without the stamp refresh once.
+    const storedAt = Number(hit.headers.get("x-browse-manifest-stored-at"));
+    if (!Number.isFinite(storedAt) || Date.now() - storedAt >= 60_000) {
+      waitUntil(refresh());
+    }
     return hit;
   }
   return refresh();
