@@ -165,7 +165,7 @@ const BENIGN_CLIENT_MESSAGES = [
   "ResizeObserver loop limit exceeded",
 ];
 
-function reportClientError(kind, message, stack) {
+function reportClientError(kind, message, stack, extra) {
   try {
     const msg = String(message || "unknown error").slice(0, 300);
     if (BENIGN_CLIENT_MESSAGES.some((b) => msg.includes(b))) return;
@@ -183,9 +183,30 @@ function reportClientError(kind, message, stack) {
       path: window.location.pathname,
       url: window.location.href,
       build: buildTag(),
+      ...(extra || {}),
     });
   } catch {
     /* the reporter itself must never throw into the app */
+  }
+}
+
+// Script resource-load failures (error-watch CLIENT-SCRIPT-1221,
+// 2026-12-21): cross-origin script errors reach window.onerror only as
+// an opaque "Script error." with an empty stack — on 2026-12-20 that was
+// 725 events, all from one automated Chrome/Linux population, with no
+// way to name the failing script. A script that fails to LOAD instead
+// fires a capture-phase error event whose target carries its src, so
+// record those (script tags only, query string stripped) under the
+// same cap/dedupe as exceptions. Load failures of images/links stay
+// skipped — they are not the blind spot being closed.
+function reportScriptResourceError(target) {
+  try {
+    const src = (target && target.getAttribute && target.getAttribute("src")) || "";
+    if (!src) return;
+    const u = new URL(src, window.location.href);
+    reportClientError("resource-script", `script load failed: ${u.origin}${u.pathname}`, "", {});
+  } catch {
+    /* ignore */
   }
 }
 
@@ -194,8 +215,21 @@ function installErrorCapture() {
   errorCaptureInstalled = true;
   window.addEventListener("error", (e) => {
     if (!e || (!e.message && !e.error)) return; // resource-load error
-    reportClientError("error", e.message, e.error && e.error.stack);
+    reportClientError("error", e.message, e.error && e.error.stack, {
+      filename: e.filename ? String(e.filename).slice(0, 300) : "",
+      lineno: e.lineno || 0,
+    });
   });
+  window.addEventListener(
+    "error",
+    (e) => {
+      const t = e && e.target;
+      if (t && t.tagName === "SCRIPT" && t !== window) {
+        reportScriptResourceError(t);
+      }
+    },
+    true
+  );
   window.addEventListener("unhandledrejection", (e) => {
     const r = e && e.reason;
     reportClientError(
