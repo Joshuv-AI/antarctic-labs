@@ -27,7 +27,10 @@
 // scripts/generate-sitemap.mjs already uses for sitemap.xml).
 //
 // ENTRY_SHARDS is the staged entry re-expansion list from the old
-// sitemap-index function (batch 1, 2026-12-11, Joshua approved). Only
+// sitemap-index function (batch 1, 2026-12-11, Joshua approved; batch 2
+// released 2026-12-22 under the sitemap queue gates: last complete day
+// Dec 20 ET Googlebot entry 5xx 0.28% (n=359), canonical entry 5xx
+// 0.10%, full clean UTC day, canary PASS). Only
 // the advertised shards are generated: the remaining shards stay on the
 // on-demand function (functions/sitemap-entries/[n].js is KEPT), which
 // reads live catalog data for any other valid shard number. When a
@@ -57,7 +60,7 @@ const siteRoot = join(here, "..");
 const publicDir = join(siteRoot, "public");
 
 const SITE = "https://antarctic-labs.com";
-const ENTRY_SHARDS = [1, 2, 3];
+const ENTRY_SHARDS = [1, 2, 3, 4, 5, 6];
 
 function fail(message) {
   console.error(`[generate-sitemap-static] ERROR: ${message}`);
