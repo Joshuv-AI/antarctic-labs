@@ -31,7 +31,7 @@
 
 import { useEffect, useState } from "react";
 
-const PULSE_AS_OF = "Published pulse · Dec 28, 2026";
+const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 12:47 AM ET";
 
 // Pass 3 (Joshua Dec 29): line icons for the S5 indicator cards and the
 // S6b feature tiles — inline SVG, stroke style, decorative only.
@@ -139,21 +139,26 @@ const VIEWS = {
         title: "Top signals",
         kind: "signals",
         items: [
-          { title: "Why has the US attacked Cuba, and what might happen next?", source: "The Guardian", place: "Cuba", age: "17h" },
-          { title: "Trump claims Cuban drones posed a threat to the US. Not everyone is convinced", source: "The Guardian", place: "Cuba", age: "13h" },
-          { title: "World reacts to US military strikes on Cuba - Reuters", source: "Reuters", place: "Cuba", age: "15h" },
-          { title: "US launches strike on Cuba: What we know", source: "Al Jazeera", place: "Cuba", age: "18h" },
+          { title: "Flood Warning — Pitt, NC", source: "National Weather Service", place: "Pitt, NC", age: "2h" },
+          { title: "Storm Warning — Chesapeake Bay from Smith Point to Windmill Point VA; Chesapeake Bay from Windmill Point to New Point Comfort VA +2 more areas", source: "National Weather Service", place: "Chesapeake Bay, VA", age: "9h" },
+          { title: "Flood Warning — Loudoun, VA", source: "National Weather Service", place: "Loudoun, VA", age: "<1h" },
+          { title: "Flood Warning — Alachua, FL; Columbia, FL", source: "National Weather Service", place: "Alachua, FL", age: "<1h" },
         ],
         note: "The highest-scored stories in the fused store when this pulse was published — headline, source, and age exactly as the store carries them.",
       },
       {
         icon: "shield",
         title: "Instability index",
-        kind: "state",
-        body: "Ranked countries by fused-story heat, posture, and alert pressure. Every score breaks down into the components behind it.",
-        state:
-          "186 countries tracked, 12 with reporting in this snapshot — none scored above zero, so there is no ranked list to show. The ranking publishes in the demo the moment a country clears the threshold.",
-        footer: "6 fused signals per country — conflict, unrest, tempo, force movements, economic stress, official statements",
+        kind: "bars",
+        summary:
+          "4 of 186 countries have any reporting in this snapshot — ranked here by reported events in the last 24 hours. No country clears the instability threshold: every conflict, unrest, and economic-stress input in the store is zero.",
+        rows: [
+          { label: "United States", score: 89, trend: "—" },
+          { label: "Iceland", score: 18, trend: "—" },
+          { label: "Bahamas", score: 16, trend: "—" },
+          { label: "India", score: 1, trend: "—" },
+        ],
+        note: "Bars show raw 24-hour reporting volume — the material the index fuses. The fused composite itself (0–100, from 6 signals per country: conflict, unrest, tempo, force movements, economic stress, official statements) scores the United States 4 and every other country 0; the only nonzero input anywhere in the store is a single official statement. The full ranked list publishes in the demo the moment a country clears the threshold.",
       },
       {
         icon: "anchor",
@@ -161,12 +166,12 @@ const VIEWS = {
         kind: "bars",
         summary: "0 of 13 disrupted — every strait on watch",
         rows: [
-          { label: "Strait of Hormuz", score: 20, trend: "—" },
           { label: "Bab el-Mandeb", score: 20, trend: "—" },
-          { label: "Suez Canal", score: 20, trend: "—" },
           { label: "Bosphorus", score: 20, trend: "—" },
+          { label: "Danish Straits", score: 20, trend: "—" },
+          { label: "Dover Strait", score: 20, trend: "—" },
         ],
-        note: "Disruption scores computed by the chokepoints panel over the current store: warnings, shipping disruptions, and 7-day incident volume. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.",
+        note: "Disruption scores computed by the chokepoints panel over the current store: every strait sits at 20 on 7-day incident volume alone (Kerch Strait 844 incidents, Dover Strait 756, Strait of Gibraltar 707) with zero current warnings and zero shipping disruptions in radius. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.",
       },
       {
         icon: "bell",
@@ -174,7 +179,7 @@ const VIEWS = {
         kind: "state",
         body: "Convergence and high-score stories that cleared the alert gate — score 70 and above, deduplicated by story.",
         state:
-          "No story cleared the alert gate in this snapshot — the highest fused story scored 68. The lane publishes in the demo the moment a story clears 70.",
+          "No story has cleared the gate in this snapshot — the gate is 70 and the highest fused story sits at 68. Closest to it: Flood Warning — Pitt, NC (68), Storm Warning — Chesapeake Bay (68), and Flood Warning — Loudoun, VA (67), all National Weather Service. The lane publishes in the demo the moment a story clears 70.",
       },
     ],
     pulseFootnote:
