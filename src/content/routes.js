@@ -29,9 +29,9 @@ const SITE_NAME = site.brand;
 // Titles stay near ~60 chars, descriptions near ~155, keyword up front.
 export const routeMeta = {
   "/": {
-    title: `Tower of Babel — A Free Online Library | ${SITE_NAME}`,
+    title: `Central Intelligence — Free Live Intelligence Dashboard | ${SITE_NAME}`,
     description:
-      "The Tower of Babel is a free online library of 2,557,924 works — books, papers, law, reference works, and declassified documents, kept in full text. Everything is free to read, with no account and no sign-up.",
+      "A free live intelligence dashboard: 626 OSINT feeds, 26,869 public cameras, and 66,101 infrastructure points fused on one live map. Free — no signup.",
   },
   "/tower-of-babel": {
     title: `Free Online Library | Tower of Babel`,

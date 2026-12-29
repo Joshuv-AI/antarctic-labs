@@ -13,7 +13,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./styles.css";
 import "./shaders/threeui.css";
 import NewBackgroundVideo from "./components/NewBackgroundVideo.jsx";
-import { curationStream } from "./content/curation.js";
+import Homepage from "./homepage.jsx";
 import StarfieldCanvas from "./components/StarfieldCanvas.jsx";
 import { initAnalytics, trackPageview } from "./lib/analytics.js";
 import {
@@ -226,8 +226,6 @@ const OrbitalSphereBackground = lazy(() =>
     // throwing into the route error boundary. (2026-10-21)
     .catch(() => ({ default: () => null }))
 );
-import { site as content } from "./content/site.js";
-import { homeFaqs } from "./content/faq.js";
 import { matchRoute, legacyRedirect } from "./content/routes.js";
 import { applyMeta } from "./seo.js";
 // Lazy Tower catalog (see ./lib/catalog.js): prefetched on Tower navigation
@@ -1263,96 +1261,6 @@ function useManifestoFill(scope) {
 // Montfort-style animated counters that count up once when
 // the band scrolls into view. With prefers-reduced-motion the final
 // numbers render immediately — no animation, no observer needed.
-function useCountUp(value, started) {
-  const [display, setDisplay] = useState(0);
-  useEffect(() => {
-    if (!started) return;
-    const reduce =
-      window.matchMedia &&
-      window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-    if (reduce) {
-      setDisplay(value);
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now();
-    const dur = 1400;
-    const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(Math.round(eased * value));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value, started]);
-  return display;
-}
-function HomeStat({ value, label, started }) {
-  const display = useCountUp(value, started);
-  return (
-    <div className="home-stat">
-      <b>{display.toLocaleString("en-US")}</b>
-      <span>{label}</span>
-    </div>
-  );
-}
-function HomeStats() {
-  const ref = useRef(null);
-  const [started, setStarted] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const reduce =
-      window.matchMedia &&
-      window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-    if (reduce) {
-      setStarted(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setStarted(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.4 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  // Static figures from the single catalog source (2026-11-24
-  // homepage explanation revamp): 2,557,924 works across seven
-  // collections. The labels carry the revamp's wording — works kept
-  // in full text, and the collections named rather than merely
-  // counted. ("Free — no account" is not a stat here: it lives in
-  // the hero definition sentence, Joshua's ruling 4.)
-  const stats = [
-    [2557924, "WORKS, KEPT IN FULL TEXT"],
-    [7, "COLLECTIONS — LAW, PAPERS, BOOKS, AND MORE"],
-  ];
-  return (
-    <section
-      ref={ref}
-      className="home-stats section reveal"
-      aria-label="Antarctic Labs in numbers"
-    >
-      {stats.map(([value, label]) => (
-        <HomeStat
-          key={label}
-          value={value}
-          label={label}
-          started={started}
-        />
-      ))}
-    </section>
-  );
-}
 // ============================================================================
 // ENTRANCE RITUAL
 // ============================================================================
@@ -1634,218 +1542,14 @@ function Home({ go }) {
           ScrollTrigger in Home's useEffect, scoped to this element).
           No editorial copy lives inside this section. */}
       <section className="env-arrival" aria-hidden="true" />
-      <section id="home" className="hero section">
-        <div
-          className="hero-orb"
-          aria-hidden="true"
-        />
-        <div className="hero-copy">
-          <h1>
-            {content.hero.title.map((line, idx) => (
-              <span key={line}>
-                {idx > 0 ? " " : null}
-                <span className="hero-line-wrap">
-                  <span className="hero-line">
-                    {line}
-                  </span>
-                </span>
-              </span>
-            ))}
-          </h1>
-          <div className="hero-bottom">
-            <p>{content.hero.sub}</p>
-            {/* The page's ONE entrance (2026-11-24, Joshua's phone
-                verdict, corrected same evening): the entry sits at
-                the TOP in the grand door treatment — big, bold,
-                impossible to miss. The original quiet pill read as
-                too easy to overlook, and the end-of-scroll door was
-                removed whole, so this is the only redirect on the
-                page. */}
-            <button
-              type="button"
-              className="home-door-link home-top-entry"
-              onClick={() => go("/tower-of-babel")}
-            >
-              Enter the Library
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-        </div>
-      </section>
-      <section id="manifesto" className="manifesto section reveal">
-        <div className="manifesto-text">
-          <p className="display-copy">
-            {content.hero.body}
-          </p>
-          <p className="body-copy method-line">
-            {content.hero.method}
-          </p>
-        </div>
-      </section>
-      <HomeStats />
-      {/* The library section (2026-11-24 homepage explanation
-          revamp, §F): the center of the page — what a visitor can do
-          here, and what is inside, by collections. The seven
-          collection descriptions replace the old single-line
-          name-and-count strip: the section grows downward inside its
-          own slot to hold them (Joshua's ruling 5 — tighten words,
-          never drop a collection); the section's position, the
-          background, and the scroll structure are unchanged. */}
-      <section id="tower" className="copy-block section reveal">
-        <span className="section-index">THE LIBRARY</span>
-        <div>
-          <p className="display-copy">
-            Read it here. All of it.
-          </p>
-          <p className="body-copy">
-            Everything here is here to be used. Read any work in your browser, search the full text, listen to it read aloud, or download a copy to keep. There is nothing to pay and nothing to sign.
-          </p>
-          <p className="body-copy">
-            The library is organised into seven collections, so you can go straight to the kind of text you need. Alongside them sit reading collections gathered by hand for particular readers, starting with students.
-          </p>
-          <ul className="home-collections">
-            <li className="home-collection">
-              <span className="home-collection-head">LAW — 1,277,197</span>
-              <span className="home-collection-desc">Statutes, court decisions, and legal texts from around the world, from 1994 to today.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">PAPERS — 1,130,210</span>
-              <span className="home-collection-desc">Research papers across every field of study, from medicine and physics to economics and history.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">BOOKS — 81,631</span>
-              <span className="home-collection-desc">Whole books worth keeping: the classics, histories, philosophy, and the foundational works of each field.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">REFERENCE — 41,138</span>
-              <span className="home-collection-desc">Encyclopedias, dictionaries, and handbooks — the works you open to settle a fact.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">DECLASSIFIED — 26,294</span>
-              <span className="home-collection-desc">Government documents once kept secret, now released and free for anyone to read.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">PODCASTS — 1,091</span>
-              <span className="home-collection-desc">Long-form conversations and interviews, kept as full written transcripts you can read and search.</span>
-            </li>
-            <li className="home-collection">
-              <span className="home-collection-head">DOCUMENTS — 363</span>
-              <span className="home-collection-desc">Standalone records and primary documents that belong to no single collection.</span>
-            </li>
-          </ul>
-          <p className="body-copy">
-            <strong>Reading collections, gathered by hand</strong> — shelves built for particular readers, including For Law Students and For Med Students, drawn from across the seven collections.
-          </p>
-          {/* Mid-page entry buttons REMOVED (2026-11-24, Joshua's
-              phone verdict): the ENTER THE LIBRARY / BROWSE THE
-              COLLECTIONS pair and every other small redirect link
-              on the homepage came out — the bold hero entry is the
-              page's only entrance. */}
-        </div>
-      </section>
-      {/* Curation stream (2026-11-18, AdSense plan item 4): the
-          library's dated maintenance record, on the homepage itself —
-          real dated events from src/content/curation.js (mirror:
-          functions/_lib/curation.js for the server renders). */}
-      <section id="curation" className="copy-block section reveal">
-        <span className="section-index">NEW IN THE LIBRARY</span>
-        <div>
-          <p className="body-copy">
-            The library keeps growing — new collections are shelved and existing ones improved. Here is what has been added and finished lately.
-          </p>
-          <div className="curation-stream">
-            {curationStream.map((e) => (
-              <article className="curation-entry" key={e.date + e.title}>
-                <p className="curation-entry-head">
-                  <span className="curation-entry-title">{e.title}</span>
-                  <time className="curation-entry-date" dateTime={e.date}>{e.date}</time>
-                </p>
-                <p className="body-copy">{e.body}</p>
-                {/* Per-entry redirect link REMOVED (2026-11-24,
-                    Joshua's phone verdict): entries keep their
-                    title, date, and body as plain text; the bold
-                    hero entry is the page's only entrance. */}
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-      {/* Territory / capabilities block REMOVED whole (2026-11-24
-          homepage explanation revamp, §H, Joshua's ruling 1): all
-          four rows came off the homepage — they explained the lab's
-          capabilities, not the library, and fed the "data broker"
-          misreading. The data left with it (site.territory in
-          src/content/site.js). */}
-      {/* Provenance (2026-11-24 revamp, §G): the former Lab section
-          is now the trust block — who runs this library and where
-          the texts come from, naming Antarctic Labs only. It ends
-          with the page's single quiet API line (ruling 3): smallest
-          type, last in the section, the only one on the page. */}
-      <section id="lab" className="copy-block section reveal">
-        <span className="section-index">WHO RUNS THIS LIBRARY</span>
-        <div>
-          <p className="display-copy">
-            Antarctic Labs built it, and keeps it.
-          </p>
-          <p className="body-copy">
-            The Tower of Babel is run by Antarctic Labs, a small independent lab. The texts come from public sources where they are free to share, and each is checked against its original. What you read is the work itself, in full — not a summary, not a link elsewhere.
-          </p>
-          <p className="body-copy">
-            These texts lie scattered across the internet; here they are gathered into one library, searchable all at once — including collections like the law and the declassified documents, which exist in this form nowhere else. One place, open to everyone, kept up to date.
-          </p>
-          <p className="home-api-line">
-            For developers: the library can also be searched by computer programs through a public API.
-          </p>
-        </div>
-      </section>
-      {/* FAQ (2026-11-24 revamp, §I, Joshua's ruling 9): the
-          extensive dropdown, bottom half, after provenance, at the
-          end of the page. All 57 questions from FAQ-RESEARCH.md §5 with
-          answers drafted for the revamp (homeFaqs in
-          src/content/faq.js; canonical text in
-          ~/workspace/homepage-overhaul/FAQ-FINAL.md). Rendered inline
-          with the shared FaqBlock classes rather than the lazy
-          FaqBlock component, so the homepage's first paint never
-          waits on the pages chunk; the same Q&A feeds the FAQPage
-          JSON-LD via src/seo.js faqsForPath("/"). */}
-      <section id="faq" className="section reveal faq-section home-faq" aria-label="Questions, answered">
-        {/* Whole-block dropdown (2026-11-24, Joshua's phone
-            verdict): the entire FAQ section sits behind ONE
-            dropdown, collapsed by default on load, so the page no
-            longer sprawls through all 57 questions. The
-            per-question expanders live inside it, unchanged. */}
-        <details className="home-faq-dropdown">
-          <summary className="home-faq-summary">
-            <span className="section-index">QUESTIONS, ANSWERED</span>
-            <span className="faq-plus" aria-hidden="true">+</span>
-          </summary>
-          <p className="body-copy home-faq-intro">
-            What the library is, what it costs, where the texts come from, and how to use them — the questions people ask us, answered plainly.
-          </p>
-          <div className="faq-list">
-          {homeFaqs.map((f, i) => (
-            <details className="faq-row" key={i} name="home-faq">
-              <summary>
-                <span className="faq-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-                <span className="faq-q">{f.q}</span>
-                <span className="faq-plus" aria-hidden="true">+</span>
-              </summary>
-              <div className="faq-answer">
-                {(Array.isArray(f.a) ? f.a : [f.a]).map((p, j) => (
-                  <p className="body-copy" key={j}>{p}</p>
-                ))}
-              </div>
-            </details>
-          ))}
-          </div>
-        </details>
-      </section>
-      {/* The end-of-scroll door was REMOVED whole (2026-11-24,
-          Joshua's corrected phone verdict): its lead-in line and
-          the grand button both came out — there is no redirect at
-          the bottom of the page. The page's single entrance is the
-          bold Enter the Library in the hero, in this same door
-          treatment. */}
+      {/* Homepage content (2026-12-28 pivot): the library homepage
+          sections that lived here — hero, manifesto, stats, library,
+          curation, provenance, FAQ — are replaced whole by the
+          Central Intelligence / Finance Terminal homepage in
+          ./homepage.jsx (approved copy deck, both toggle states, one
+          component tree). The .env-arrival runway above and the
+          background/scroll foundation are unchanged. */}
+      <Homepage />
     </main>
   );
 }
