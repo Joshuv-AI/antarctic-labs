@@ -1,0 +1,339 @@
+/* BROADCAST — LISTEN / WATCH (2026-12-28)
+   Live radio + TV for Central Intelligence, after the Radio Garden
+   interaction model (spin the globe, pick a place, hear it) built on open
+   data: Radio Browser (radio) + iptv-org (TV) catalogs served by
+   /api/radio and /api/tv.
+
+   Honesty rules, enforced in code:
+   - ONE shared <audio> element for all radio; ONE video card for all TV.
+     Starting either pauses the other — two streams never play at once.
+   - The player only says LIVE when the media element actually fires
+     'playing'. A stream error is a NAMED state (unreachable / blocked /
+     insecure) and auto-offers the next station — never a fake spinner,
+     never a staged "playing".
+   - Stations render from the catalog as served; a station whose stream
+     fails is marked in the list, not hidden.
+
+   API: window.CIBroadcast = { playRadio(station, list?), playTv(channel),
+     openRadioList({title, stations, note, footer}), openListen(), openWatch(category?),
+     stopAll(), el } — used by the top bar (revamp-safe), globe-radio.js,
+     board.js and the Live News panel. */
+'use strict';
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = id => document.getElementById(id);
+
+  /* ---------- shared media elements ---------- */
+  const audio = new Audio();
+  audio.preload = 'none';
+  let queue = [];            // current radio station list (play order)
+  let qIdx = -1;             // index of the loaded station in queue
+  let current = null;        // loaded station record
+  let failedIds = new Set(); // stations that errored this session
+  let autoSkips = 0;         // consecutive error-driven advances
+  let hls = null;            // active hls.js instance
+  let tvCurrent = null;
+
+  /* ---------- DOM (built once) ---------- */
+  const player = document.createElement('div');
+  player.id = 'bc-player'; player.hidden = true;
+  player.innerHTML =
+    '<img id="bc-fav" alt="">' +
+    '<div class="bc-meta"><div id="bc-name">—</div><button id="bc-place" type="button" title="Fly the globe back to this place"></button></div>' +
+    '<div id="bc-status">—</div>' +
+    '<button class="bc-btn" id="bc-prev" type="button" title="Previous station">⏮</button>' +
+    '<button class="bc-btn" id="bc-play" type="button" title="Play / pause">▶</button>' +
+    '<button class="bc-btn" id="bc-next" type="button" title="Next station">⏭</button>' +
+    '<input id="bc-vol" type="range" min="0" max="1" step="0.05" value="0.9" title="Volume">' +
+    '<button class="bc-btn" id="bc-close" type="button" title="Stop and close">✕</button>';
+  document.body.appendChild(player);
+
+  const tvCard = document.createElement('div');
+  tvCard.id = 'bc-tv'; tvCard.hidden = true;
+  tvCard.innerHTML =
+    '<div class="bc-tv-head"><img id="bc-tv-logo" alt=""><div style="min-width:0"><div class="bc-tv-name" id="bc-tv-name">—</div>' +
+    '<div class="bc-tv-sub" id="bc-tv-sub"></div></div><div class="sp"></div>' +
+    '<button class="bc-btn" id="bc-tv-min" type="button" title="Minimize">—</button>' +
+    '<button class="bc-btn" id="bc-tv-close" type="button" title="Close">✕</button></div>' +
+    '<video id="bc-tv-video" controls playsinline></video>' +
+    '<div id="bc-tv-status">—</div>';
+  document.body.appendChild(tvCard);
+
+  const listPanel = document.createElement('div');
+  listPanel.id = 'bc-list'; listPanel.hidden = true;
+  listPanel.innerHTML =
+    '<div class="bc-list-head"><span class="bc-list-title" id="bc-list-title">LISTEN</span><div style="flex:1"></div>' +
+    '<button class="bc-btn" id="bc-list-close" type="button" title="Close">✕</button></div>' +
+    '<div class="bc-list-note" id="bc-list-note" hidden></div>' +
+    '<div class="bc-list-search" id="bc-list-search" hidden><input id="bc-list-q" type="search" placeholder="Search stations, places, tags…" autocomplete="off"></div>' +
+    '<div class="bc-list-body" id="bc-list-body"></div>' +
+    '<div class="bc-list-foot" id="bc-list-foot" hidden></div>';
+  document.body.appendChild(listPanel);
+
+  const video = () => $('bc-tv-video');
+
+  function setStatus(txt, cls) { const el = $('bc-status'); el.textContent = txt; el.className = cls || ''; }
+  function setTvStatus(txt, cls) { const el = $('bc-tv-status'); el.textContent = txt; el.className = cls || ''; }
+
+  function placeLabel(r) {
+    return [r.state, r.country].filter(Boolean).join(', ') || r.country || '';
+  }
+  function mixedContent(url) {
+    return location.protocol === 'https:' && /^http:\/\//i.test(url || '');
+  }
+
+  /* ---------- radio ---------- */
+  function markListRow() {
+    document.querySelectorAll('#bc-list-body .bc-row').forEach(row => {
+      const id = row.getAttribute('data-id');
+      row.classList.toggle('playing', !!current && id === current.id);
+      row.classList.toggle('failed', failedIds.has(id));
+    });
+  }
+
+  function loadStation(st) {
+    current = st;
+    player.hidden = false;
+    $('bc-name').textContent = st.name || '—';
+    const pl = $('bc-place');
+    pl.textContent = placeLabel(st) + (st.language ? ' · ' + st.language : '');
+    const fav = $('bc-fav');
+    if (st.favicon) { fav.src = st.favicon; fav.style.display = ''; fav.onerror = () => { fav.style.display = 'none'; }; }
+    else fav.style.display = 'none';
+    $('bc-play').textContent = '⏸';
+    if (mixedContent(st.stream)) {
+      setStatus('BLOCKED — INSECURE STREAM', 'err');
+      failedIds.add(st.id); markListRow();
+      return;
+    }
+    setStatus('CONNECTING…');
+    try { audio.pause(); } catch { /* not started */ }
+    audio.src = st.stream;
+    const p = audio.play();
+    if (p && p.catch) p.catch(err => {
+      // NotAllowedError = autoplay policy (needs a user gesture): the click
+      // that got us here usually IS the gesture; if it still fires, say so.
+      if (err && err.name === 'NotAllowedError') { setStatus('TAP ▶ TO PLAY', 'err'); $('bc-play').textContent = '▶'; }
+    });
+    markListRow();
+  }
+
+  function step(dir) {
+    if (!queue.length) return;
+    autoSkips = 0;
+    qIdx = ((qIdx + dir) % queue.length + queue.length) % queue.length;
+    loadStation(queue[qIdx]);
+  }
+
+  audio.addEventListener('playing', () => { autoSkips = 0; setStatus('● LIVE', 'live'); $('bc-play').textContent = '⏸'; });
+  audio.addEventListener('pause', () => { if (current && !audio.ended) { setStatus('PAUSED'); $('bc-play').textContent = '▶'; } });
+  audio.addEventListener('waiting', () => { if (current) setStatus('BUFFERING…'); });
+  audio.addEventListener('error', () => {
+    if (!current) return;
+    failedIds.add(current.id); markListRow();
+    if (queue.length > 1 && autoSkips < queue.length) {
+      autoSkips++;
+      setStatus('UNREACHABLE — TRYING NEXT…', 'err');
+      qIdx = (qIdx + 1) % queue.length;
+      const nxt = queue[qIdx];
+      setTimeout(() => { if (current && failedIds.has(current.id)) loadStation(nxt); }, 350);
+    } else {
+      setStatus(queue.length > 1 ? 'ALL STATIONS HERE UNREACHABLE' : 'STREAM UNREACHABLE', 'err');
+      $('bc-play').textContent = '▶';
+    }
+  });
+
+  function stopRadio() {
+    try { audio.pause(); } catch { /* noop */ }
+    audio.removeAttribute('src'); try { audio.load(); } catch { /* noop */ }
+    current = null; player.hidden = true; markListRow();
+  }
+
+  function playRadio(station, list) {
+    stopTv();
+    queue = (Array.isArray(list) && list.length) ? list.slice() : [station];
+    qIdx = Math.max(0, queue.findIndex(s => s.id === station.id));
+    if (queue[qIdx] !== station && queue[qIdx] && queue[qIdx].id !== station.id) { queue.unshift(station); qIdx = 0; }
+    autoSkips = 0;
+    loadStation(queue[qIdx]);
+  }
+
+  $('bc-play').addEventListener('click', () => {
+    if (!current) return;
+    if (audio.paused) { const p = audio.play(); if (p && p.catch) p.catch(() => setStatus('TAP AGAIN TO PLAY', 'err')); }
+    else audio.pause();
+  });
+  $('bc-prev').addEventListener('click', () => step(-1));
+  $('bc-next').addEventListener('click', () => step(1));
+  $('bc-vol').addEventListener('input', e => { audio.volume = Number(e.target.value); });
+  $('bc-close').addEventListener('click', stopRadio);
+  $('bc-place').addEventListener('click', () => {
+    if (!current || current.lat == null) return;
+    if (typeof window.__crucixGlobeCam === 'function') window.__crucixGlobeCam(current.lon, current.lat, 1200000);
+    else if (typeof window.flyToLL === 'function') window.flyToLL(current.lat, current.lon, 6);
+  });
+
+  /* ---------- TV ---------- */
+  function stopTv() {
+    if (hls) { try { hls.destroy(); } catch { /* noop */ } hls = null; }
+    const v = video();
+    if (v) { try { v.pause(); } catch { /* noop */ } v.removeAttribute('src'); try { v.load(); } catch { /* noop */ } }
+    tvCurrent = null; tvCard.hidden = true;
+  }
+
+  function playTv(ch) {
+    stopRadio();
+    tvCurrent = ch;
+    tvCard.hidden = false; tvCard.classList.remove('min');
+    $('bc-tv-name').textContent = ch.name || '—';
+    $('bc-tv-sub').textContent = [ch.country, (ch.categories || []).slice(0, 3).join(' · ')].filter(Boolean).join(' — ');
+    const logo = $('bc-tv-logo');
+    if (ch.logo) { logo.src = ch.logo; logo.style.display = ''; logo.onerror = () => { logo.style.display = 'none'; }; }
+    else logo.style.display = 'none';
+    const v = video();
+    if (mixedContent(ch.stream)) { setTvStatus('BLOCKED — INSECURE STREAM (HTTP ON AN HTTPS PAGE)', 'err'); return; }
+    setTvStatus('LOADING STREAM…');
+    const url = ch.stream;
+    const start = () => { const p = v.play(); if (p && p.catch) p.catch(() => setTvStatus('PRESS PLAY ON THE VIDEO TO START', '')); };
+    if (window.Hls && window.Hls.isSupported()) {
+      hls = new window.Hls({ maxBufferLength: 24 });
+      hls.loadSource(url); hls.attachMedia(v);
+      hls.on(window.Hls.Events.MANIFEST_PARSED, start);
+      hls.on(window.Hls.Events.ERROR, (ev, data) => {
+        if (!data || !data.fatal) return;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) setTvStatus('STREAM UNREACHABLE FROM HERE (NETWORK / CORS)', 'err');
+        else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { setTvStatus('MEDIA ERROR — RECOVERING…', 'err'); try { hls.recoverMediaError(); } catch { /* noop */ } }
+        else setTvStatus('STREAM FAILED (' + (data.details || 'unknown') + ')', 'err');
+      });
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = url; v.addEventListener('loadedmetadata', start, { once: true });
+    } else {
+      setTvStatus('HLS PLAYBACK NOT SUPPORTED IN THIS BROWSER', 'err');
+    }
+    v.onplaying = () => setTvStatus('● LIVE', 'live');
+    v.onerror = () => { if (tvCurrent) setTvStatus('STREAM UNREACHABLE FROM HERE', 'err'); };
+  }
+  $('bc-tv-close').addEventListener('click', stopTv);
+  $('bc-tv-min').addEventListener('click', () => tvCard.classList.toggle('min'));
+
+  /* ---------- shared list panel ---------- */
+  let listMode = 'radio';
+  function closeList() { listPanel.hidden = true; }
+  $('bc-list-close').addEventListener('click', closeList);
+
+  function stationRow(st, list) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bc-row'; b.setAttribute('data-id', st.id);
+    const meta = [placeLabel(st), st.language, (st.tags || []).slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+    const side = [st.bitrate ? st.bitrate + ' kbps' : '', st.codec || ''].filter(Boolean).join(' ') + (st.votes ? '<br>★ ' + st.votes : '');
+    b.innerHTML = (st.favicon ? '<img src="' + esc(st.favicon) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+      '<span class="bc-row-main"><span class="bc-row-name">' + esc(st.name) + '</span><br><span class="bc-row-meta">' + esc(meta) + '</span></span>' +
+      '<span class="bc-row-side">' + side + '</span>';
+    if (current && current.id === st.id) b.classList.add('playing');
+    if (failedIds.has(st.id)) b.classList.add('failed');
+    b.addEventListener('click', () => playRadio(st, list));
+    return b;
+  }
+  function channelRow(ch) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bc-row'; b.setAttribute('data-id', ch.id);
+    const meta = [ch.country, (ch.categories || []).slice(0, 3).join(' · '), (ch.languages || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+    b.innerHTML = (ch.logo ? '<img src="' + esc(ch.logo) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+      '<span class="bc-row-main"><span class="bc-row-name">' + esc(ch.name) + '</span><br><span class="bc-row-meta">' + esc(meta) + '</span></span>' +
+      '<span class="bc-row-side">' + (ch.news ? 'NEWS' : '') + (ch.quality ? '<br>' + esc(ch.quality) : '') + '</span>';
+    b.addEventListener('click', () => playTv(ch));
+    return b;
+  }
+
+  function renderListBody(rows, emptyText) {
+    const body = $('bc-list-body'); body.innerHTML = '';
+    if (!rows.length) { body.innerHTML = '<div class="bc-empty">' + esc(emptyText || 'Nothing here yet.') + '</div>'; return; }
+    for (const r of rows) body.appendChild(r);
+  }
+
+  function openRadioList(opts) {
+    listMode = 'radio';
+    listPanel.hidden = false;
+    $('bc-list-title').textContent = opts.title || 'LISTEN';
+    const note = $('bc-list-note');
+    if (opts.note) { note.hidden = false; note.textContent = opts.note; } else note.hidden = true;
+    $('bc-list-search').hidden = true;
+    const foot = $('bc-list-foot');
+    if (opts.footer) { foot.hidden = false; foot.textContent = opts.footer; } else foot.hidden = true;
+    const stations = opts.stations || [];
+    renderListBody(stations.map(st => stationRow(st, stations)), opts.emptyText || 'No stations in the catalog for this place yet.');
+  }
+
+  async function fetchJson(url) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+
+  async function openListen() {
+    listMode = 'radio';
+    listPanel.hidden = false;
+    $('bc-list-title').textContent = 'LISTEN — LIVE RADIO WORLDWIDE';
+    const note = $('bc-list-note'); note.hidden = false;
+    note.textContent = 'Loading the catalog…';
+    $('bc-list-search').hidden = false;
+    const foot = $('bc-list-foot'); foot.hidden = true;
+    renderListBody([], 'Loading…');
+    try {
+      const [top, sum] = await Promise.all([
+        fetchJson('/api/radio?limit=60'),
+        fetchJson('/api/radio/summary').catch(() => null),
+      ]);
+      const stations = top.records || [];
+      note.textContent = sum
+        ? sum.total.toLocaleString() + ' working stations · ' + (sum.geoTotal || 0).toLocaleString() + ' geo-located for the globe layer. Top-voted worldwide below — search any place, language or tag.'
+        : 'Top-voted working stations worldwide — search any place, language or tag.';
+      renderListBody(stations.map(st => stationRow(st, stations)), 'The radio catalog is empty — its harvest has not landed yet.');
+    } catch (e) {
+      note.textContent = 'Catalog request failed (' + e.message + ').';
+      renderListBody([], 'Could not load the radio catalog.');
+    }
+  }
+
+  let searchTimer = null;
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'bc-list-q' || listMode !== 'radio') return;
+    clearTimeout(searchTimer);
+    const q = e.target.value.trim();
+    searchTimer = setTimeout(async () => {
+      try {
+        const d = await fetchJson('/api/radio?limit=80' + (q ? '&q=' + encodeURIComponent(q) : ''));
+        const stations = d.records || [];
+        renderListBody(stations.map(st => stationRow(st, stations)), q ? 'No working stations match “' + q + '”.' : 'The radio catalog is empty.');
+      } catch { renderListBody([], 'Search failed — catalog unreachable.'); }
+    }, 280);
+  });
+
+  async function openWatch(category) {
+    listMode = 'tv';
+    listPanel.hidden = false;
+    $('bc-list-title').textContent = category ? 'WATCH — ' + category.toUpperCase() : 'WATCH — LIVE TV · NEWS FIRST';
+    const note = $('bc-list-note'); note.hidden = false;
+    note.textContent = 'Loading channels…';
+    $('bc-list-search').hidden = true;
+    const foot = $('bc-list-foot'); foot.hidden = true;
+    renderListBody([], 'Loading…');
+    try {
+      const url = category ? '/api/tv?limit=120&category=' + encodeURIComponent(category) : '/api/tv?limit=120';
+      const d = await fetchJson(url);
+      const chans = d.records || [];
+      note.textContent = d.total.toLocaleString() + ' channels with streams · ' + (d.newsTotal || 0).toLocaleString() + ' news. Click a channel to watch — one stream at a time.';
+      renderListBody(chans.map(channelRow), 'No channels in the catalog for this view yet.');
+    } catch (e) {
+      note.textContent = 'Catalog request failed (' + e.message + ').';
+      renderListBody([], 'Could not load the TV catalog.');
+    }
+  }
+
+  /* Top-bar LISTEN / WATCH buttons (index.html #layer-switches). Wired
+     here so the feature stays removable as one unit; the buttons are
+     compact text pills in the existing layer-btn system. */
+  const listenBtn = $('listen-btn'), watchBtn = $('watch-btn');
+  if (listenBtn) listenBtn.addEventListener('click', () => { listPanel.hidden ? openListen() : closeList(); });
+  if (watchBtn) watchBtn.addEventListener('click', () => { listPanel.hidden ? openWatch() : closeList(); });
+
+  function stopAll() { stopRadio(); stopTv(); closeList(); }
+
+  window.CIBroadcast = { playRadio, playTv, openRadioList, openListen, openWatch, stopAll, audio };
+})();
