@@ -1194,6 +1194,18 @@ var pmtiles = (() => {
           controller = new AbortController();
           signal = controller.signal;
         }
+        if (this._fullArchive) {
+          // DEMO PATCH (see the 200-response branch below): an earlier read
+          // found this host does not serve byte ranges and cached the whole
+          // archive on this source — serve the slice from memory.
+          const cachedBuf = yield this._fullArchive;
+          return {
+            data: cachedBuf.slice(offset, offset + length),
+            etag: this._fullEtag,
+            cacheControl: this._fullCacheControl,
+            expires: this._fullExpires
+          };
+        }
         const requestHeaders = new Headers(this.customHeaders);
         requestHeaders.set("range", `bytes=${offset}-${offset + length - 1}`);
         let cache;
@@ -1236,11 +1248,27 @@ var pmtiles = (() => {
         }
         const contentLength = resp.headers.get("Content-Length");
         if (resp.status === 200 && (!contentLength || +contentLength > length)) {
-          if (controller)
-            controller.abort();
-          throw Error(
-            "Server returned no content-length header or content-length exceeding request. Check that your storage backend supports HTTP Byte Serving."
-          );
+          // DEMO PATCH (antarctic-labs web demo bundle, 2026-12-29): the
+          // demo host does not honor Range requests — it answers 200 with
+          // the full archive body (verified live: Range bytes=0-1023 ->
+          // 200, Content-Length = full 23 MB, no Content-Range). Stock
+          // pmtiles.js aborts and throws here, which left the demo's
+          // basemap permanently blank while data layers rendered. Fix:
+          // keep the full body, cache it on this source, and serve this
+          // and every later read as slices of the in-memory copy. Costs
+          // one full-archive download per tileset; correct on any host,
+          // byte-served or not.
+          this._fullEtag = newEtag || void 0;
+          this._fullCacheControl = resp.headers.get("Cache-Control") || void 0;
+          this._fullExpires = resp.headers.get("Expires") || void 0;
+          this._fullArchive = resp.arrayBuffer();
+          const fullBuf = yield this._fullArchive;
+          return {
+            data: fullBuf.slice(offset, offset + length),
+            etag: this._fullEtag,
+            cacheControl: this._fullCacheControl,
+            expires: this._fullExpires
+          };
         }
         const a = yield resp.arrayBuffer();
         return {
