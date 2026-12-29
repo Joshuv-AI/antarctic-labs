@@ -266,12 +266,41 @@ const SuggestEntry = lazyPage("SuggestEntry");
 const TowerApiAccessPage = lazyPage("TowerApiAccessPage");
 const DonatePage = lazyPage("DonatePage");
 const Government = lazyPage("Government");
-const About = lazyPage("About");
-const PrivacyPage = lazyPage("PrivacyPage");
 const ContactPage = lazyPage("ContactPage");
-const TermsPage = lazyPage("TermsPage");
 const RightsPage = lazyPage("RightsPage");
 const TowerApiPage = lazyPage("TowerApiPage");
+// Doc pages (2026-12-29, homepage pass 4): the footer-linked page system
+// lives in ./docpages.jsx — two independent sets (Central Intelligence:
+// /about /sources /docs /terms /privacy; Finance Terminal: /terminal/*)
+// sharing one docs-style sidebar shell. About, Privacy and Terms now
+// resolve from this chunk; their old pages.jsx implementations are
+// retired in place (no longer imported anywhere). Same shared-promise
+// discipline as the pages chunk: one import, one recovery decision.
+const importDocChunk = () => importWithChunkRetry(() => import("./docpages.jsx"));
+let docChunkPromise = null;
+const sharedDocChunk = () => {
+  if (!docChunkPromise) {
+    docChunkPromise = importDocChunk();
+    docChunkPromise.catch(() => {
+      docChunkPromise = null;
+    });
+  }
+  return docChunkPromise;
+};
+const lazyDoc = (name) =>
+  lazy(() =>
+    sharedDocChunk().then((m) => ({ default: m[name] }))
+  );
+const About = lazyDoc("CIAbout");
+const PrivacyPage = lazyDoc("CIPrivacy");
+const TermsPage = lazyDoc("CITerms");
+const SourcesPage = lazyDoc("CISources");
+const DocsPage = lazyDoc("CIDocs");
+const TermAboutPage = lazyDoc("TermAbout");
+const TermSourcesPage = lazyDoc("TermSources");
+const TermDocsPage = lazyDoc("TermDocs");
+const TermTermsPage = lazyDoc("TermTerms");
+const TermPrivacyPage = lazyDoc("TermPrivacy");
 // FaqBlock stays available from the shared lazy pages chunk for the
 // pages that still render one; the homepage no longer renders an FAQ.
 const FaqBlock = lazyPage("FaqBlock");
@@ -806,6 +835,13 @@ function App() {
         {(path === "/privacy" ||
           path === "/terms" ||
           path === "/rights-and-sources") && <NewBackgroundVideo rest />}
+        {/* Doc pages (2026-12-29, pass 4): Sources, Docs and the whole
+            terminal page set carry the same resting Aurora background as
+            About and the trust pages — the inner-page background for the
+            footer-linked system. */}
+        {(path === "/sources" ||
+          path === "/docs" ||
+          path.startsWith("/terminal/")) && <NewBackgroundVideo rest />}
         {path === "/government-contracting" && (
           <Government go={go} />
         )}
@@ -824,6 +860,27 @@ function App() {
         {path === "/rights-and-sources" && (
           <RightsPage go={go} />
         )}
+        {path === "/sources" && (
+          <SourcesPage go={go} />
+        )}
+        {path === "/docs" && (
+          <DocsPage go={go} />
+        )}
+        {path === "/terminal/about" && (
+          <TermAboutPage go={go} />
+        )}
+        {path === "/terminal/sources" && (
+          <TermSourcesPage go={go} />
+        )}
+        {path === "/terminal/docs" && (
+          <TermDocsPage go={go} />
+        )}
+        {path === "/terminal/terms" && (
+          <TermTermsPage go={go} />
+        )}
+        {path === "/terminal/privacy" && (
+          <TermPrivacyPage go={go} />
+        )}
         {(path === "/404" ||
           (matchedPattern === null &&
             path !== "/")) && <NotFound go={go} />}
@@ -831,12 +888,15 @@ function App() {
       </RouteErrorBoundary>
       {/* Site footer: the trust layer lives here (2026-11-18,
           AdSense plan item 5) — Contact, Privacy Policy, Terms and
-          Rights & Sources, one click from every page.
+          Rights & Sources, one click from every page. Homepage excluded
+          since 2026-12-29 (pass 4): the homepage renders its own footer
+          (homepage.jsx SiteFooter) whose legal row carries Terms and
+          Privacy, so the trust layer stays one click away there too.
           INVENTORY 129 (Joshua 2026-11-18): on the text/book pages
           (the library entry route) the footer line and everything
           below it come off entirely — the reading page ends with the
           book. Every other route keeps the footer untouched. */}
-      {matchedPattern !== "/tower-of-babel/library/:id" && (
+      {matchedPattern !== "/tower-of-babel/library/:id" && path !== "/" && (
         <footer className="site-footer">
           {/* Footer self-link rule (Joshua 2026-11-20): the footer never
               links to the page you are already on — on each trust page its

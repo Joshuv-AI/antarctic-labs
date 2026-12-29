@@ -284,25 +284,57 @@ ${faqSection(HOME_FAQS)}
 
   "/about": {
     path: "/about",
-    title: "The Firm | ANTARCTIC LABS",
+    title: "About — Central Intelligence | ANTARCTIC LABS",
     description:
-      "About Antarctic Labs: a proprietary trading and computing firm. Operations in the United States, infrastructure in the Philippines. No client work.",
-    body: `<h1>The Firm.</h1>
-<p>Antarctic Labs is a proprietary trading and computing firm. We trade our own capital on infrastructure we own. We do not build for clients, and we do not sell services.</p>
-<h2>Who we are</h2>
-<p>Antarctic Labs is a proprietary trading and computing firm. It began as a freelance technology studio; that chapter is closed. The firm now does one thing: it trades its own capital on infrastructure it owns and operates, built around one idea — own the hardware, own the systems, and let the results decide what grows.</p>
-<p>The work has three parts. Trading systems are developed and run in-house. The hardware is owned: a base in the Philippines — a commercial office and a small data center — is being established around machines the firm owns and operates. And the position is measured, not assumed: the Philippines connects directly toward Hong Kong, and every route is chosen by benchmarking the real endpoints, not by reading maps.</p>
-<h2>The partners</h2>
-<h3>Joshua — Founder, Operations, Logistics &amp; Accounting</h3>
-<p>Founder running Antarctic Labs day to day: the Philippines venture — entity, office, and owned data-center build — and the Tower of Babel library, 2,557,923 works live. He owns the direction, the business, and the delivery: logistics, operations, and accounting, judged by what proves real when it is run.</p>
-<h3>Andrew — Partner, Engineering &amp; Systems</h3>
-<p>At Antarctic Labs, Andrew leads engineering: the trading algorithms developed in-house, the server build, and the systems the firm runs on. His work is why the firm trades on infrastructure it owns and operates, tested on paper and with limited capital before anything scales.</p>
+      "About Antarctic Labs and Central Intelligence: a free live intelligence dashboard fusing 626 OSINT feeds, 26,869 public cameras, and 66,101 infrastructure points on one map — the lab, the method, and the people.",
+    body: `<h1>Antarctic Labs builds live intelligence systems — and trades on infrastructure it owns.</h1>
+<p>Antarctic Labs is a proprietary trading and computing firm. Its public products are Central Intelligence — a free, live intelligence dashboard that fuses 626 news and OSINT feeds from dozens of attributed sources onto one map — and the Finance Terminal, a free markets workstation built on public data. The lab also keeps the Tower of Babel, a preservation library of 2,557,923 works, free to read. We trade our own capital on infrastructure we own. We do not build for clients, and we do not sell services.</p>
+<h2>What it covers</h2>
+<p>Most intelligence tools show one slice of reality: a conflict map, a ship tracker, a market terminal, a weather feed. Central Intelligence puts the slices on one surface so they can explain each other.</p>
+<h3>Geopolitics and conflict</h3>
+<p>A posture assessment for 186 countries and an instability score with a published formula, computed from a fused event store — conflict, unrest, force movements, and official statements, each graded with its corroboration shown.</p>
+<h3>Movement</h3>
+<p>Civil and military aircraft merged from three independent sources and deduplicated, Baltic vessel traffic, transit and rail in one model with live and scheduled traffic labeled apart, and 13 maritime chokepoints under continuous scoring.</p>
+<h3>Infrastructure</h3>
+<p>66,101 infrastructure points on the map: 735 subsea cables, pipelines, 34,936 power plants, ports, airports, and the grids that connect them — so a disruption can be read against what it actually runs through.</p>
+<h3>Cameras and the ground</h3>
+<p>26,869 public cameras across 17 networks, zoom-gated so the map stays readable, and daughter boards: a complete local picture built around any point on Earth at a 100 km radius — roads, gauges, outages, fuel, medical, shelter.</p>
+<h3>Space</h3>
+<p>96 tracked satellites, 4,653 ground stations, and 25 spaceports, with airspace areas and the orbital layer carried on the same globe as everything else.</p>
+<h3>Energy, hazards, and cyber</h3>
+<p>The energy complex — plants, pipelines, storage, and flows — beside seismic and fire lanes, severe-weather surfacing only when it is severe, internet outage detection, and the known-exploited-vulnerability catalog.</p>
+<h2>How it works</h2>
+<p>Central Intelligence has no newsroom and no human editors. It leans on method.</p>
+<ul>
+<li><strong>Published methodology, not a black box.</strong> The instability score's formula, weights, and bands are published in full on the Sources page.</li>
+<li><strong>Sources named on every panel.</strong> Every panel cites the sources behind it and timestamps its readings inline. Where a lane is down, the panel names it down.</li>
+<li><strong>Convergence over noise.</strong> An alert has to clear a fixed gate: fused stories scoring 70 or above, deduplicated by story, with surge detection per source on top. Every alert links the evidence it fired on.</li>
+<li><strong>Forecasts with a record.</strong> System forecasts carry a probability, a documented basis, a falsifier, and a hard horizon date — and the ledger grades them: 2,354 outcomes scored so far.</li>
+<li><strong>Agent-operated, not agent-assisted.</strong> The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible.</li>
+</ul>
+<h2>Two products, one switch</h2>
+<table>
+<tr><th>Product</th><th>What it is</th></tr>
+<tr><td>Central Intelligence</td><td>The live world picture: geopolitics, movement, infrastructure, cameras, and cyber on one map, with scoring and briefs on top.</td></tr>
+<tr><td>Finance Terminal</td><td>The markets workstation: full charting, an 11-signal scorecard, options with Greeks, the Treasury curve, and the SEC, CFTC, and FINRA desks — reached from the same homepage switch.</td></tr>
+</table>
+<p>It runs wherever you work: the web demo in any modern browser, free with no signup; a standalone desktop application for Windows and macOS; and in the field, through daughter boards, the field planner, markup, pins, and location debriefs.</p>
+<p>44 source adapters · 626 news &amp; OSINT feeds · 26,869 public cameras · 66,101 infrastructure points.</p>
+<h2>Free is the observatory. Pro is the operations room.</h2>
+<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro, at $20 a month, adds agent operation, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys for Windows and macOS. One Pro subscription covers both products.</p>
+<h2>Origin</h2>
+<p>Antarctic Labs began in October 2026, as a proprietary trading and computing firm working from one position: own the hardware, own the systems, and let the results decide what grows. Central Intelligence and the Finance Terminal are the systems the firm built for its own work — watching the world its capital moves through, and the markets it moves through it in — released as public products, with the map free.</p>
+<h2>Mission</h2>
+<p>A clear picture of the world should not be a luxury good, priced for governments and funds and out of everyone else's reach. The goal is a credible, live picture of the world that anyone with a browser can open — with every figure sourced, every score showing its working, and nothing behind the map hidden from the people reading it.</p>
+<h2>Who builds it</h2>
+<p>Antarctic Labs is built and run by Joshua Almodovar, its founder — operations, logistics, and accounting, and the direction of the firm. Andrew Owens leads engineering and systems: the trading algorithms developed in-house, the server build, and the systems the firm runs on. Jay is the firm's partner on the ground in the Philippines — location, infrastructure sourcing, and compliance — where the firm is establishing a commercial office and a small data center around machines it owns and operates.</p>
 <table>
 <tr><th scope="row">Structure</th><td>Private partnership</td></tr>
 <tr><th scope="row">Bases</th><td>United States · Philippines</td></tr>
 <tr><th scope="row">Client work</th><td>None</td></tr>
-<tr><th scope="row">Status</th><td>In formation, Philippines</td></tr>
-</table>`,
+<tr><th scope="row">Founded</th><td>October 2026</td></tr>
+</table>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
   },
 
   "/government-contracting": {
@@ -342,35 +374,37 @@ ${faqSection(HOME_FAQS)}
 
 PAGES["/privacy"] = {
   path: "/privacy",
-  title: "Privacy Policy | ANTARCTIC LABS",
+  title: "Privacy Policy — Central Intelligence | ANTARCTIC LABS",
   description:
-    "Privacy Policy for antarctic-labs.com: what Antarctic Labs collects, how cookies and Google AdSense advertising work, and how to opt out of personalized advertising.",
-  body: `<h1>Privacy Policy</h1>
-<p>Last updated: November 20, 2026. Antarctic Labs operates antarctic-labs.com, including the Tower of Babel free library.</p>
-<h2>Reading without an account</h2>
-<p>You do not need an account, a sign-in, or any personal information to read the Tower of Babel library. The texts in the library are public-domain and openly licensed works, hosted on this site in plain text.</p>
+    "Privacy Policy for Central Intelligence and antarctic-labs.com: no account on the free tier, no sale of personal data, preferences stored on your device, and Pro payments processed by Stripe.",
+  body: `<h1>Privacy policy</h1>
+<p>Last updated: December 29, 2026. This policy explains how Antarctic Labs handles information when you use Central Intelligence and this website. It is written in plain language and is not legal advice.</p>
+<h2>The short version</h2>
+<ul>
+<li>The free dashboard works without an account and without signup.</li>
+<li>We do not sell your personal data.</li>
+<li>Your preferences and boards live in your browser or in the desktop app, on your device.</li>
+<li>Pro payments are processed by Stripe — your full card number never touches our servers.</li>
+</ul>
 <h2>Information we collect</h2>
-<p>We collect as little as possible. Anonymous analytics: we use PostHog to count page views, library browsing, reading progress, and text downloads. PostHog is configured for anonymous visitors only — no user profiles are created, session recording is disabled, and automatic event capture is off. Only events we deliberately record are sent, tied to an anonymous visitor identifier, not to a name or email address.</p>
-<p>Information you choose to give us: if you donate, Stripe collects your email address at checkout to create a checkout session and, if enabled in Stripe, to send a receipt. If you suggest a work for the library, you provide the title, creator, source link, and any notes you choose to add. Our hosting provider may process basic technical information needed to deliver pages securely, such as IP address and browser type, in its normal server logs.</p>
-<p>API keys: if you request a Tower of Babel API key, we store the email address you give and a cryptographic hash of the key in a Cloudflare database, so the API can authenticate your requests and count your daily usage. Payments for API plans are processed by Stripe. The email that delivers your key is sent through Resend.</p>
-<h2>Cookies and advertising</h2>
-<p>We use Google AdSense to show advertising on the Tower of Babel library pages. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites. Google's use of advertising cookies enables it and its partners to serve ads to users based on their visit to this site and other sites on the internet.</p>
-<p>You may opt out of personalized advertising by visiting <a href="https://adssettings.google.com">Google Ads Settings</a> and <a href="https://www.aboutads.info">aboutads.info</a>. Other third-party vendors and ad networks may also serve ads on the library pages, and many of them can be opted out of on the same aboutads.info page. How Google uses information from sites and apps that use its services is explained on <a href="https://policies.google.com/technologies/partner-sites">Google's partner-sites page</a>. You can also set your browser to refuse cookies, though some site features may work less well without them. PostHog also uses cookies and local storage to keep its anonymous visitor identifier between visits.</p>
-<h2>Service providers</h2>
-<p>The site runs on a small set of service providers, each processing only what its job requires. Cloudflare hosts the site and holds the API-key database. PostHog provides the anonymous analytics described above. Stripe processes donations and API-plan payments; we never receive or store your card number. Resend delivers the email that carries a new API key. Google serves the advertising described above. We do not sell personal information, and we share it with no one else except as required by law.</p>
-<h2>How information is used and shared</h2>
-<p>Information is used to operate the site and the library, to understand which works readers use, to process donations, and to show advertising. It is shared only as described under Service Providers above. We do not publish or display information you provide through donation or suggestion forms.</p>
+<p><strong>Account information.</strong> The free tier has no account. If you subscribe to Pro, we hold the email address attached to your subscription and your plan state, so the subscription can be managed.</p>
+<p><strong>Payment information.</strong> Subscriptions are processed by Stripe. Your full card details are entered with and held by Stripe; Antarctic Labs never receives or stores your full card number. We receive limited billing metadata — plan, status, and the card's last four digits — needed to run the subscription.</p>
+<p><strong>Usage and diagnostics.</strong> This website uses PostHog for privacy-oriented, anonymous visitor analytics — page views and an anonymous identifier kept between visits — and our host, Cloudflare, keeps standard server and request logs (IP address, user agent, request metadata) for security and reliability. The Tower of Babel library pages show advertising served by Google AdSense, which uses cookies as described below; the dashboard pages carry no advertising.</p>
+<p><strong>Preferences.</strong> Settings such as your homepage view choice, watchlists, and board definitions are stored in your browser's local storage or in the desktop app on your device — not on our servers.</p>
+<p><strong>The desktop app.</strong> The desktop application runs locally, with no telemetry and no account required for the free system. There is no cloud copy of what you looked at.</p>
+<p><strong>Cookies.</strong> Essential storage keeps the site working and remembers preferences on this device. Analytics storage is the anonymous PostHog identifier described above. On the library pages only, Google AdSense advertising cookies apply: you may opt out of personalized advertising at <a href="https://adssettings.google.com">Google Ads Settings</a> and <a href="https://www.aboutads.info">aboutads.info</a>, and you can refuse or delete cookies in your browser at any time, though some features may work less well without them.</p>
+<h2>How we use information</h2>
+<p>To operate and secure the service, process subscriptions, understand anonymous traffic patterns well enough to keep the site fast and reliable, and answer you when you write to us. That is the whole list.</p>
+<h2>Processors</h2>
+<p>A small set of providers processes data on our behalf to run the service: Cloudflare (hosting and content delivery — request metadata), PostHog (anonymous website analytics — page views and an anonymous identifier), Stripe (Pro payments — the billing details you give it; we receive plan, status, and last four digits), and Google (AdSense advertising on the library pages only). We share nothing beyond what each needs to do its job, and we sell nothing to anyone.</p>
 <h2>Data retention</h2>
-<p>Anonymous analytics are never tied to a name or an email address, and are kept only in aggregate. If you hold an API key, we keep your email address and the cryptographic hash of the key for as long as the key is active; ask us to delete them and the record is removed and the key revoked. Donation records are kept for as long as accounting and legal obligations require. A work suggestion is kept with the catalog work it concerns.</p>
-<h2>Security</h2>
-<p>The site is served over HTTPS. API keys are stored only as cryptographic hashes. No system is perfectly secure, but the information here to protect is deliberately small: no accounts and no passwords.</p>
-<h2>Your choices</h2>
-<p>You can refuse or delete cookies in your browser at any time, and opt out of personalized advertising at the links above. If we hold personal information about you — in practice, the email address attached to an API key or a donation — you may ask what it is, ask for a copy, or ask for it to be deleted, through the <a href="/contact">Contact page</a>. Anonymous analytics identifiers cannot be looked up or deleted per person, because they are not tied to anyone's identity.</p>
-<h2>Children</h2>
-<p>The library is a general-audience collection of books and documents. The site is not directed at children under 13, and we do not knowingly collect personal information from children.</p>
-<h2>Changes and contact</h2>
-<p>This policy may be updated as the site changes; the date at the top of this page will change with it. Questions about this policy can be sent through the <a href="/contact">Contact page</a>.</p>`,
+<p>Subscription records are kept while the subscription is active and as long afterward as tax and accounting rules require. Server logs are retained on a rolling, limited basis. Preferences stored on your device stay until you clear them.</p>
+<h2>Your rights</h2>
+<p>Depending on where you live — including under the EU/UK GDPR and the California CCPA/CPRA — you may have the right to access, correct, export, or delete your personal data, and to object to or restrict certain processing. If we hold personal information about you — in practice, the email address attached to a Pro subscription — write to <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> and we will act on it. Anonymous analytics identifiers are not tied to anyone's identity and cannot be looked up or deleted per person. You also have the right to complain to your local data protection authority.</p>
+<h2>Changes</h2>
+<p>This policy may be updated as the service changes; the date at the top will change with it, and material changes will be noted in the product before they take effect.</p>`,
 };
+
 
 PAGES["/contact"] = {
   path: "/contact",
@@ -385,36 +419,39 @@ PAGES["/contact"] = {
 
 PAGES["/terms"] = {
   path: "/terms",
-  title: "Terms of Use | ANTARCTIC LABS",
+  title: "Terms of Use — Central Intelligence | ANTARCTIC LABS",
   description:
-    "Terms of use for antarctic-labs.com and the Tower of Babel library: reading, the texts' rights, API keys, donations, and acceptable use.",
-  body: `<h1>Terms of Use</h1>
-<p>Last updated: November 20, 2026. These terms cover antarctic-labs.com, including the Tower of Babel library, operated by Antarctic Labs.</p>
-<h2>Acceptance</h2>
-<p>Using this site — reading, searching, listening, downloading, holding an API key, or donating — means you accept these terms and the <a href="/privacy">Privacy Policy</a>. If you do not agree with them, please do not use the site.</p>
-<h2>Reading</h2>
-<p>The library is free to read. No account, sign-in, or personal information is needed to read, search, listen to, or download the works whose texts are hosted here — the <a href=\"/privacy\">Privacy Policy</a> covers what that means in practice. We work to keep the site available and correct, but availability is not guaranteed and no uptime commitment is made on any part of the site, free or paid.</p>
-<h2>The texts and their rights</h2>
-<p>The works in the library are public-domain or openly licensed texts. Rights are stated per work in each catalog record — <a href=\"/rights-and-sources\">Rights &amp; Sources</a> explains how they are decided and recorded. Antarctic Labs claims no new copyright in the texts themselves. The catalog data, the site's own writing (descriptions, introductions, collection essays), and the site software are the lab's own work; ask before republishing them wholesale.</p>
-<h2>Your submissions</h2>
-<p>The suggestion form exists so readers can propose works for the library. By sending a suggestion, you confirm that you have the right to share what you send, and you give Antarctic Labs permission to use it — the title, source, and any notes — in building and maintaining the catalog. Sending a suggestion does not oblige the lab to acquire the work.</p>
+    "Terms of use for Central Intelligence and antarctic-labs.com: free access as-is, Pro subscriptions billed through Stripe, acceptable use, and the intelligence disclaimer.",
+  body: `<h1>Terms of use</h1>
+<p>Last updated: December 29, 2026. These terms govern your use of Central Intelligence — the dashboard, the desktop application, and the public pages at antarctic-labs.com — operated by Antarctic Labs. They are written in plain language. This page is not legal advice.</p>
+<h2>Accepting these terms</h2>
+<p>You accept these terms by opening the dashboard, launching the desktop application, or subscribing to Pro. If you do not agree, do not use the service. If you accept on behalf of an organization, you confirm you are authorized to bind it, and "you" then means that organization.</p>
+<h2>The service</h2>
+<p>Central Intelligence aggregates and presents live global intelligence from many public and open sources, with automated analysis layered on top. The basic dashboard is available without an account. Additional features are available on the Pro plan. We may change, suspend, or discontinue any part of the service at any time; features labeled beta, preview, or experimental may change or be withdrawn without notice.</p>
+<h2>Free access</h2>
+<p>The free dashboard and these public pages are provided as-is and as-available, without warranty or any service commitment, and may be modified, limited, or withdrawn at any time. The billing and refund terms below apply only to the paid plan.</p>
+<h2>Pro subscriptions and billing</h2>
+<p>Pro is a monthly subscription at $20 a month, sold and processed through Stripe, which handles your payment details — your full card number is entered with and held by Stripe, and never reaches our servers. Subscriptions renew automatically until you cancel. Cancel at any time: cancellation stops future renewals, and your access continues to the end of the period already paid for. If a payment fails, we will tell you and retry before the subscription lapses back to the free tier. Fees are non-refundable except where we discontinue a paid feature or where consumer-protection law requires otherwise. Price changes take effect at your next renewal, with notice given on this page and in the product beforehand.</p>
 <h2>Acceptable use</h2>
-<p>Use the site as a reader would. Do not disrupt the service, probe it for vulnerabilities, or misrepresent the library's contents as your own publication. Automated access is welcome through the documented surfaces — the catalog files, the API, and the OAI-PMH feed — within the limits published for each. Bulk scraping outside those surfaces, at rates that degrade the library for readers, is not.</p>
-<h2>API keys</h2>
-<p>API v1 keys are issued per email address under the limits published on the <a href="/tower-of-babel/library/research">API access</a> page (free 50 requests/day, Pro 500/day, Commercial unlimited). A key is for the holder's own projects; do not share or resell it. We may revoke a key that abuses the service. Paid plans are billed through Stripe; cancel within 7 days of a charge and that charge is refunded in full — the key stays active until the end of the paid period unless you ask us to revoke it sooner.</p>
-<h2>Donations</h2>
-<p>Donations are voluntary contributions toward the library's servers, storage and preservation work. Antarctic Labs is not a registered charity, so contributions are not tax-deductible.</p>
-<h2>Third-party links</h2>
-<p>Catalog records name and link to the sources their texts came from, and pages on this site may link to other outside sites. Those sites are not under our control, and we are not responsible for their content or their practices. The third parties that operate on this site itself are described in the <a href="/privacy">Privacy Policy</a>.</p>
-<h2>Advertising</h2>
-<p>The library pages show advertising served by Google AdSense; the donation page shows none. How advertising cookies work, and how to opt out of personalized advertising, is covered in the <a href="/privacy">Privacy Policy</a>.</p>
-<h2>As-is</h2>
-<p>The site and the texts are provided as they are. Texts are verified against their sources and corrected when errors are found (see <a href="/rights-and-sources">Rights &amp; Sources</a>), but no warranty is made that any given text is complete or error-free. To the extent the law allows, the lab is not liable for losses arising from use of the site.</p>
+<p>You agree not to: use the service unlawfully, or to harm, harass, surveil, or endanger any person; use the service in a high-risk system — one where failure or inaccuracy could result in death, serious injury, or severe physical or environmental damage; circumvent plan limits, access controls, or the gated decision layer; scrape or redistribute the service's fused data as a standalone database or feed; disrupt, overload, or attempt to gain unauthorized access to the service or its infrastructure; or misrepresent affiliation with or endorsement by Antarctic Labs. Nothing here prohibits lawful journalism, academic research, or regulatory compliance work using the public information the service surfaces.</p>
+<h2>Intelligence disclaimer</h2>
+<p><strong>Read this carefully.</strong> The service aggregates data from third-party and open sources and generates automated analysis. That information is provided as-is and as-available, without warranty of accuracy, completeness, or timeliness; it may be delayed, incomplete, wrong, or misattributed, and may reflect the errors of its underlying sources; and it is not professional advice — not financial, investment, legal, security, medical, or safety advice. <strong>Do not rely on the service for decisions where errors could cause loss or harm — including trading, travel, security, or life-safety decisions — without independently verifying the information.</strong> Scores and forecasts are probabilistic and can be confidently wrong. You are responsible for how you use the information.</p>
+<h2>Third-party sources</h2>
+<p>The data on the map belongs to the sources that publish it; the service keeps their attribution attached and names them on every panel, and the full inventory is on the <a href="/sources">Sources</a> page. Links to outside sites are not under our control, and we are not responsible for their content or practices.</p>
+<h2>The rest of this site</h2>
+<p>The Tower of Babel library is a separate Antarctic Labs project on this domain. Its works are public-domain or openly licensed texts; rights are stated per work, and <a href="/rights-and-sources">Rights &amp; Sources</a> explains how they are decided and recorded. The site's own writing, catalog data, and software are the lab's work; ask before republishing them wholesale.</p>
+<h2>Disclaimer of warranties</h2>
+<p>To the maximum extent permitted by law, the service is provided as-is and as-available without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose, non-infringement, and uninterrupted or error-free operation.</p>
+<h2>Limitation of liability</h2>
+<p>To the maximum extent permitted by law, Antarctic Labs will not be liable for indirect, incidental, special, consequential, or punitive damages, or for loss of profits, data, or goodwill, arising from the service. Our total liability for all claims in aggregate will not exceed the greater of the fees you paid for the service in the twelve months before the claim, or USD 100. Nothing here limits liability that cannot be limited under the law that applies to you.</p>
+<h2>Changes to these terms</h2>
+<p>These terms may be updated as the service changes; the current version always lives at this URL, and the date at the top changes with it. Material changes will be noted in the product before they take effect for Pro subscribers.</p>
 <h2>Governing law</h2>
 <p>These terms are governed by the laws of the State of Florida, in the United States, where Antarctic Labs operates.</p>
-<h2>Changes and contact</h2>
-<p>These terms may be updated as the site changes; the date at the top will change with them. Questions: the <a href="/contact">Contact page</a>.</p>`,
+<h2>Contact</h2>
+<p>Questions about these terms: <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a>.</p>`,
 };
+
 
 PAGES["/rights-and-sources"] = {
   path: "/rights-and-sources",
@@ -571,6 +608,327 @@ PAGES["/tower-of-babel/donate"] = {
 
 // Full HTML document for a main route, or null when the path is not a
 // server-rendered main route.
+
+// Doc pages (2026-12-29, homepage pass 4): static mirrors of the
+// footer-linked page system — /sources, /docs and the Finance Terminal
+// set under /terminal/*. Copy mirrors src/docpages.jsx; keep in sync.
+PAGES["/terminal/about"] = {
+  path: "/terminal/about",
+  title: "About — Finance Terminal | ANTARCTIC LABS",
+  description:
+    "Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, free to open.",
+  body: `<h1>The market, with its paperwork attached.</h1>
+<p>Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, and free to open.</p>
+<h2>What it is</h2>
+<p>Finance Terminal is not a brokerage. You cannot buy or sell anything in it, and it never touches an exchange order book. It is an intelligence workspace for the part of trading that happens before a decision: reading the tape, checking who is positioned where, reading what a company actually filed, and knowing what prints next on the calendar.</p>
+<p>Five views, one desk:</p>
+<ul>
+<li><strong>MARKETS</strong> — the home desk. Watchlist, chart with indicators, an 11-signal scorecard, the options desk, the Treasury yield curve, world indices, and the news wire — on one screen.</li>
+<li><strong>CALENDAR</strong> — what happens next: earnings, dividends, splits, IPOs, and the macro week ahead, with the next major release always in view.</li>
+<li><strong>STRATEGY</strong> — backtesting with honest fills. Rules are tested against history the way a fill would actually happen — at the next bar's open, with costs taken out.</li>
+<li><strong>BOTS</strong> — the Paper Lab. Automated strategies run against live-priced paper accounts. Paper only: live trading is locked, by design.</li>
+<li><strong>JOURNAL</strong> — the record. Paper trades, notes, and reviews, kept next to the data that produced them.</li>
+</ul>
+<h2>Built on public data</h2>
+<p>Almost everything a retail terminal charges for at the data layer is sitting in free, public sources — exchange-published delayed quotes, the SEC's own filing system, the Treasury's own yield files, the CFTC's own positioning reports. Finance Terminal is wired to those primary sources directly, and every panel names its source and its delay. Where a number is delayed, the page says delayed. Where a source is unreachable, the panel says so instead of drawing something plausible.</p>
+<p>21 data routes · 15 world indices · 11 scorecard signals · 5 views.</p>
+<h2>Free and Pro</h2>
+<p>The terminal is free to open — no signup, no account. Pro ($20/mo) unlocks the deeper desks: the full scorecard and options views, the complete filings and positioning history, and the strategy tooling. Free is the desk. Pro is the research department behind it.</p>
+<p><strong>Delayed data, zero delay in honesty.</strong></p>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+};
+
+PAGES["/terminal/sources"] = {
+  path: "/terminal/sources",
+  title: "Sources — Finance Terminal | ANTARCTIC LABS",
+  description:
+    "Where every Finance Terminal number comes from: 21 data routes over named public sources — Yahoo, Cboe, Treasury, FRED, SEC EDGAR, CFTC, FINRA, Nasdaq — with every delay stated on its face.",
+  body: `<h1>Where every number comes from.</h1>
+<p>Every panel in Finance Terminal is fed by a named public source. This page is the full inventory: what each source is, what it feeds, and how old the data can be before we stop calling it current. Inventory reconciled with the routes the terminal actually calls — if a source is not listed here, the terminal is not using it.</p>
+<p>21 data routes · 9 primary source systems · 0 paid data feeds · 15 world indices · 13 calendar &amp; macro routes · ~15 min options delay (labeled, always).</p>
+<h2>Market data</h2>
+<h3>US equities &amp; indices — Yahoo chart API</h3>
+<p>Quotes, candle history, and the 15 world indices. An unofficial public endpoint; prices are exchange-delayed (typically ~15 minutes) and the terminal labels them as such. The same endpoint family already feeds the market stress strip (VIX, oil, gold, bitcoin, the dollar index).</p>
+<h3>Crypto — Kraken, Coinbase Exchange, Binance Vision</h3>
+<p>Public exchange APIs, keyless and official. The one genuinely real-time class in the terminal; a live websocket lane (Binance) feeds crypto charts.</p>
+<h3>Forex — Frankfurter (ECB and central-bank reference rates)</h3>
+<p>Daily reference rates, not interbank streaming quotes — the terminal presents them as reference rates, because that is what they are. No lawful free real-time FX feed exists, and we do not pretend otherwise.</p>
+<h2>Options</h2>
+<h3>Cboe delayed chains</h3>
+<p>Full option chains with implied volatility, delta/gamma/theta/vega, and real open interest, published by the exchange on a ~15-minute delay; open interest is end-of-day. This is delayed data and the options desk says so on its face. There is no real-time OPRA tape in this terminal, at any price tier — per-print flow classification, sweep detection, and streaming greeks are paid-tape products and are not simulated here.</p>
+<h2>Rates</h2>
+<h3>US Treasury — daily par yield curve</h3>
+<p>From the Treasury's own published files: the curve the terminal draws is the government's own numbers.</p>
+<h3>TreasuryDirect &amp; the FiscalData API</h3>
+<p>Auction results and issuance and demand data (bid-to-cover included).</p>
+<h3>FRED (Federal Reserve Bank of St. Louis)</h3>
+<p>The fredgraph series feed for rate history and macro series; the cleanest public backbone in finance data.</p>
+<h2>Filings &amp; insiders</h2>
+<h3>SEC EDGAR — the full stack</h3>
+<p>Company submissions, XBRL fundamentals (revenue growth, net margin feed the scorecard), full-text filing search back to 2001, Form 4 insider transactions, 13F datasets. Keyless and public; EDGAR asks only for a declared user-agent and a fair-access rate (≤10 requests/second), and the terminal stays well inside both. Filings appear minutes after a company files them — the same data paid terminals resell.</p>
+<h2>Positioning</h2>
+<h3>CFTC Commitments of Traders</h3>
+<p>Disaggregated futures positioning (managed money, swap dealers, producers) by market. Cadence note: as of December 16, 2026 the COT publishes semiweekly — Monday positions on Wednesday, Wednesday positions on Friday, 3:30 PM ET. Most terminals still describe it as weekly; this page won't.</p>
+<h3>FINRA short stack</h3>
+<p>Daily Reg SHO short-volume files and twice-monthly short interest. The terminal never labels short volume as short interest; FINRA itself warns they are different numbers, and the panels keep them apart.</p>
+<h2>Calendars &amp; macro</h2>
+<h3>Nasdaq calendar APIs</h3>
+<p>Earnings (with EPS forecasts), dividends, splits, IPOs. An undocumented website API under personal-use terms; labeled as such here because provenance is part of the product.</p>
+<h3>Forex Factory / FairEconomy macro feed</h3>
+<p>The week-ahead macro spine: central-bank decisions, CPI, payrolls, with the forecast column. The forecast column is the one unofficial input in the calendar; official release dates and actuals come from the agencies and FRED.</p>
+<h2>News wire</h2>
+<h3>The wire</h3>
+<p>Headline tape from keyless RSS (CNBC, MarketWatch, Nasdaq, Benzinga among them), the GlobeNewswire releases firehose, and primary sources with zero lag at origin: Federal Reserve and SEC press feeds, and market-moving EDGAR filings (8-K, Form 4, 13D/G) as they land. Per-symbol wires ride Seeking Alpha and Yahoo ticker feeds. In the terminal, the wire is scored and sorted next to the chart it is likely to move.</p>
+<h2>Freshness rules</h2>
+<p>Applies to every source above: every route answers inside a hard deadline. If a source misses it, the terminal serves the last good payload <strong>labeled STALE with its age</strong>, or a named error if there is nothing good to serve. A panel never draws a synthetic series, a placeholder price, or a smoothed-over gap. No data is a state the interface says out loud.</p>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+};
+
+PAGES["/terminal/docs"] = {
+  path: "/terminal/docs",
+  title: "Docs — Finance Terminal | ANTARCTIC LABS",
+  description:
+    "Finance Terminal documentation: the five views (Markets, Calendar, Strategy, Bots, Journal), paper trading, backtesting with honest fills, and exactly how fresh every number is.",
+  body: `<h1>Documentation</h1>
+<p>How the terminal is organized, how to work each view, and exactly how fresh every number on the screen is.</p>
+<h2>Introduction</h2>
+<p>Finance Terminal is a markets workspace built on public data: quotes and candles, options chains, the Treasury curve, SEC filings, CFTC positioning, and the macro calendar — arranged as five views over one data layer, with the delay of every feed printed next to it.</p>
+<h2>Getting started</h2>
+<ol>
+<li>Open the demo — no signup, no account, nothing to install for the web version.</li>
+<li>Start in <strong>MARKETS</strong>: pick a symbol from the watchlist, read the chart, then the scorecard.</li>
+<li>Check <strong>CALENDAR</strong> before you form a view — earnings and macro prints move more charts than opinions do.</li>
+<li>Test any rule you believe in <strong>STRATEGY</strong> before you trust it, and let <strong>BOTS</strong> run it on paper before it matters.</li>
+</ol>
+<h2>The five views</h2>
+<h3>MARKETS</h3>
+<p>Watchlist (the terminal keeps its own), chart (candles with SMA 20/50/200, RSI, MACD computed in your browser), the <strong>11-signal scorecard</strong> (each signal votes bullish, bearish, neutral — or NO DATA when its inputs don't exist; two analyst-consensus signals stay NO DATA until a keyless consensus source exists, and the scorecard says so rather than guessing), the <strong>options desk</strong> (nearest expiry, calls/puts, IV, Greeks, open interest — ~15-minute delayed), the <strong>Treasury yield curve</strong>, <strong>15 world indices</strong>, and the <strong>news wire</strong> (the shared intelligence wire, plus a per-symbol tab).</p>
+<h3>CALENDAR</h3>
+<p>Earnings, dividends, splits, and IPOs by date; the macro week and the next release, from the Forex Factory spine with official actuals.</p>
+<h3>STRATEGY</h3>
+<p>The backtester. Moving-average crossover rules over up to ten years of daily bars. Fills happen at the <strong>open of the bar after the signal</strong> — never on the signal bar — and 0.1% combined fee and slippage comes out of every side. If a strategy only works with same-bar fills and no costs, it doesn't work, and this backtester will be the one to tell you.</p>
+<h3>BOTS</h3>
+<p>The Paper Lab: automated strategies running on paper accounts priced from the same delayed feeds as the rest of the terminal. <strong>Live trading is locked.</strong> There is no switch to find; the lock is the feature.</p>
+<h3>JOURNAL</h3>
+<p>Paper trades and notes, reviewable against the scorecard, filings, and calendar state at the time — the record that turns activity into evidence.</p>
+<h2>Paper trading</h2>
+<p>Paper accounts use simulated money only. No real funds are deposited, held, or at risk, and no order from the Paper Lab ever reaches an exchange. Paper prices inherit the terminal's delays (~15 minutes on equities and options), so paper results are evidence about a strategy's logic — not a promise about live execution.</p>
+<h2>Backtesting</h2>
+<p>Backtest results are historical simulations over delayed/end-of-day data with the fill and cost rules stated above. Past simulated performance does not predict future returns, and a backtest cannot model slippage shocks, halts, or liquidity gaps. The STRATEGY view exists to kill bad ideas cheaply, not to certify good ones.</p>
+<h2>Data &amp; freshness</h2>
+<ul>
+<li>Equities and indices: exchange-delayed, typically ~15 minutes.</li>
+<li>Options: ~15-minute delayed; open interest is end-of-day.</li>
+<li>Crypto: real-time public exchange feeds.</li>
+<li>Rates: official daily files (Treasury, FRED).</li>
+<li>Filings: minutes after filing (EDGAR).</li>
+<li>Positioning: COT semiweekly (see Sources); short interest twice-monthly.</li>
+<li>Any panel can show <strong>STALE · SERVING LAST GOOD</strong> — that label means the source missed its deadline and you are looking at the last verified payload, with its age. An error state names the source that failed. Nothing in the terminal is ever silently old.</li>
+</ul>
+<h2>Free vs Pro</h2>
+<p>Free: the full MARKETS desk, the calendar, and the wire — no signup. Pro ($20/mo): the complete scorecard and options desks, full filings/positioning history, and the strategy tooling. Prices and delays are identical across tiers — Pro buys depth, never fresher data, because the data's delay belongs to the source, not the paywall.</p>
+<h2>Quick links</h2>
+<ul>
+<li><strong>New here?</strong> Getting started, above.</li>
+<li><strong>Want to know where a number came from?</strong> <a href="/terminal/sources">Sources</a>.</li>
+<li><strong>Paper or live?</strong> Paper. Always. See Paper trading, above.</li>
+<li><strong>Is this financial advice?</strong> No — see <a href="/terminal/terms">Terms</a>.</li>
+</ul>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+};
+
+PAGES["/terminal/terms"] = {
+  path: "/terminal/terms",
+  title: "Terms of Use — Finance Terminal | ANTARCTIC LABS",
+  description:
+    "Finance Terminal terms of use: not a brokerage, not investment advice, delayed data as-is, paper trading and backtesting limits, and Pro subscriptions billed through Stripe.",
+  body: `<h1>Terms of use</h1>
+<p>Last updated: December 29, 2026. Plain language, headed sections. These terms cover the Finance Terminal product, operated by Antarctic Labs.</p>
+<h2>What the terminal is</h2>
+<p>Finance Terminal is an information and analysis tool. It is not a brokerage, an exchange, an investment adviser, or a bank. No account with Antarctic Labs holds money, securities, or crypto assets, and no feature of the terminal places, routes, or executes orders.</p>
+<h2>Not investment advice</h2>
+<p>Everything the terminal displays — quotes, scorecards, backtests, positioning, filings summaries, calendar data — is general market information, not a recommendation to buy, sell, or hold any security or asset, and not personalized investment, legal, or tax advice. Decisions you make with this information are yours. Consult a licensed professional for advice about your situation.</p>
+<h2>Data: delayed, sourced, as-is</h2>
+<p>Market data comes from the public sources listed on the Sources page, with the delays stated there (equities and options typically ~15 minutes delayed; open interest end-of-day; reference FX is a daily rate). Data is provided as-is, without warranty of accuracy, completeness, or timeliness. Sources can be wrong, late, or unavailable; the terminal labels stale and unavailable states, but labeling is not a guarantee. Do not use this terminal as the sole basis for time-sensitive trading decisions.</p>
+<h2>Paper trading</h2>
+<p>The Paper Lab (BOTS view) and the paper portfolio are simulations using simulated funds and delayed prices. Paper results do not reflect real execution, liquidity, fees charged by any broker, or market impact, and are not a promise of live results. Live trading is not offered and is locked in the product.</p>
+<h2>Backtesting</h2>
+<p>Backtests are hypothetical historical simulations subject to the fill and cost rules stated in the Docs. Hypothetical performance has inherent limitations: it is prepared with the benefit of hindsight, does not involve financial risk, and cannot account for all market factors. It does not represent actual trading and may not be relied on as an indication of future results.</p>
+<h2>Pro subscriptions</h2>
+<p>Pro is a monthly subscription billed through Stripe. Antarctic Labs never receives or stores your full card number. Cancellation stops the next renewal; access continues to the end of the paid period. Prices may change with notice on this page and in the product before your next renewal.</p>
+<h2>Acceptable use</h2>
+<p>Do not scrape the terminal at rates that degrade it for others, misrepresent its delayed data as real-time data to third parties, or use it to violate the terms of the upstream public sources it draws on (including SEC fair-access rules).</p>
+<h2>Liability</h2>
+<p>To the maximum extent permitted by law, Antarctic Labs' liability arising from use of the terminal is limited to the amount you paid in the twelve months before the claim. The terminal is provided "as is" and "as available."</p>
+<h2>Changes</h2>
+<p>These terms may be updated; the current version always lives at this URL, and material changes will be noted in the product before they take effect.</p>`,
+};
+
+PAGES["/terminal/privacy"] = {
+  path: "/terminal/privacy",
+  title: "Privacy Policy — Finance Terminal | ANTARCTIC LABS",
+  description:
+    "Finance Terminal privacy policy: local-first data, no accounts on the free tier, no sale of personal data, and Pro payments handled by Stripe.",
+  body: `<h1>Privacy policy</h1>
+<p>Last updated: December 29, 2026. The short version: the terminal is local-first, the free tier has no accounts, and we do not sell personal data. The long version is below, in the same order of importance.</p>
+<h2>What we collect</h2>
+<ul>
+<li><strong>Free tier:</strong> no account, no signup. Your watchlist, paper accounts, journal entries, and settings live in the product's local store on your device.</li>
+<li><strong>Pro tier:</strong> an email address for your subscription and receipts. Payment is processed by Stripe; your card details go to Stripe and never touch our servers.</li>
+<li><strong>Basic operational logs:</strong> the site keeps standard server logs (pages and data routes requested, timestamps, error states) to keep the service running and honest about its own uptime.</li>
+</ul>
+<h2>What we do not do</h2>
+<ul>
+<li>We do not sell personal data. We do not rent it, trade it, or share it with data brokers.</li>
+<li>We do not track your trades, paper or otherwise, for anyone else. Your journal is yours.</li>
+<li>We do not run third-party advertising trackers in the terminal.</li>
+</ul>
+<h2>Your data, your device</h2>
+<p>Because the terminal's working data (watchlists, paper portfolios, journal) is stored locally, uninstalling or clearing the product removes it. Subscription records (email, billing status, invoices) are retained as long as tax and accounting rules require, and no longer.</p>
+<h2>Upstream sources</h2>
+<p>When the terminal fetches public data (SEC EDGAR, CFTC, Treasury, exchanges), those requests go to public endpoints for public files. EDGAR asks every client to declare a user-agent with a contact; that contact string is ours, not yours — your identity is not sent to data sources.</p>
+<h2>Cookies</h2>
+<p>The site uses only the cookies it needs to function (session and preference state). No advertising cookies.</p>
+<h2>Changes and contact</h2>
+<p>Material changes to this policy will be noted in the product before they take effect. Questions about privacy reach us through the GitHub repository linked in the sidebar.</p>`,
+};
+
+PAGES["/sources"] = {
+  path: "/sources",
+  title: "Sources — Every Source Behind the Map | ANTARCTIC LABS",
+  description:
+    "The full Central Intelligence source inventory: 44 adapters, 626 live feeds in 14 packs, posture coverage for 186 countries, 13 scored chokepoints, and the tools.",
+  body: `<h1>Every source behind the map, named.</h1>
+<p>The map is only as useful as the signals behind it. Central Intelligence combines 44 source adapters and 626 live news and OSINT feeds — 1,333 catalogued — spanning conflict, movement, infrastructure, space, energy, hazards, and cyber. Inventory snapshot · December 28, 2026 · 626 feeds live of 1,333 catalogued. Counts are read from the feed catalog the system actually runs — if a source is not listed here, the system is not using it.</p>
+<p>44 source adapters · 626 live feeds · 14 feed packs · 26,869 public cameras · 66,101 infrastructure points.</p>
+<h2>Fourteen packs. One operating picture.</h2>
+<p>The news wire is organized into fourteen packs — by region, and by the kind of attention the feed deserves. Every feed in the catalog carries a tier, a class, and a language, and every story it produces carries a grade with the working shown: corroborators, cluster, connections, timeline.</p>
+<table>
+<tr><th>Pack</th><th>Catalogued</th><th>Live</th></tr>
+<tr><td>Europe</td><td>271</td><td>108</td></tr>
+<tr><td>Africa</td><td>202</td><td>47</td></tr>
+<tr><td>Asia</td><td>179</td><td>54</td></tr>
+<tr><td>Latin America</td><td>152</td><td>33</td></tr>
+<tr><td>Economics</td><td>146</td><td>126</td></tr>
+<tr><td>Middle East</td><td>102</td><td>42</td></tr>
+<tr><td>Intelligence</td><td>94</td><td>73</td></tr>
+<tr><td>Tech</td><td>53</td><td>47</td></tr>
+<tr><td>Tier 1 wires</td><td>45</td><td>33</td></tr>
+<tr><td>United States</td><td>37</td><td>26</td></tr>
+<tr><td>Science</td><td>23</td><td>19</td></tr>
+<tr><td>Cyber</td><td>20</td><td>15</td></tr>
+<tr><td>Health</td><td>6</td><td>1</td></tr>
+<tr><td>Maritime</td><td>3</td><td>2</td></tr>
+<tr><td><strong>All packs</strong></td><td><strong>1,333</strong></td><td><strong>626</strong></td></tr>
+</table>
+<p>"Live" means enabled and reporting in the December 28, 2026 snapshot; "catalogued" is every feed in the registry, including packs kept in reserve. Freshness is honest per source: every feed reports fresh, stale, gated, or down — by name.</p>
+<p>Alongside the wire, 44 adapters pull the structured world. The principal ones: GDELT (conflict events and the global headline stream); USGS &amp; EMSC (seismic reporting, cross-checked); NASA FIRMS (satellite fire detections); OpenSky &amp; ADS-B sources (aircraft — three independent sources merged and deduplicated); Digitraffic (Baltic vessel traffic, live); CISA (the known-exploited-vulnerabilities catalog); IODA (internet outage detection); OFAC (sanctions designations); space catalogs (satellites, ground stations, spaceports); infrastructure catalogs (ports, airports, power plants, cables, pipelines); weather services (severe weather only); prediction markets (platform odds as a reference column — never blended into the system's own forecasts).</p>
+<h2>The count follows the catalog.</h2>
+<p>This inventory is reconciled against the catalogs the running system reads — the feed registry, the adapter list, the infrastructure and entity catalogs. Adding or removing a source changes this page, because the numbers here are counted from those files, not written for them. A listing confirms the system uses the source and keeps its attribution attached to everything it produces. Every panel in the product cites its sources and timestamps inline.</p>
+<h2>A posture for 186 countries, with the working shown.</h2>
+<p>The posture layer watches 186 countries on a rolling seven-day window. For each one it fuses conflict points (severity weighted by source credibility), 24-hour conflict tempo, internal-unrest points, economic-stress points, and two count lanes: reported force movements and official statements.</p>
+<p>The instability score turns that evidence into one number from 0 to 100. Each input is normalized on a saturating curve, and the six signals combine as a noisy-OR — independent evidence streams compound, but the total saturates and can never exceed 100. Conflict dominates (weight .97); unrest is second (.60); tempo (.40), force movements (.35), and economic stress (.30) support; official statements only nudge (.20). The score is then floored by the country's assessed posture status — at war 85, regional war 80, civil war 75, involved-limited 55, internal unrest 45, heating up 35, stable 0 — so the published bands always hold for the assessment itself: critical at 85 and above, high at 65, elevated at 45, moderate at 25, low from 1.</p>
+<p>The formula is monotonic: more reporting of any kind never lowers a country's score on its own. And a country with no reporting is not ranked at all — it reads as tracked, none above threshold, never as missing data dressed up as calm.</p>
+<h2>Thirteen straits, scored — never declared.</h2>
+<p>Thirteen maritime chokepoints carry disruption scores built from navigational warnings, reported incidents, and war-zone status. A score is a pressure signal, not a declaration that a waterway is open or closed. Vessel crossings are drawn only where a real vessel layer covers the water — today, the Baltic — and the panel says so plainly where coverage does not exist yet. A score never invents a ship count.</p>
+<table>
+<tr><th>Chokepoint</th><th>Looks over</th><th>Why it is tracked</th></tr>
+<tr><td>Strait of Hormuz</td><td>Iran · Oman · United Arab Emirates</td><td>Only sea outlet of the Persian Gulf; roughly a fifth of global petroleum liquids transit it.</td></tr>
+<tr><td>Bab el-Mandeb</td><td>Yemen · Djibouti · Eritrea</td><td>Gate between the Red Sea and the Gulf of Aden; the southern entrance to the Suez route.</td></tr>
+<tr><td>Suez Canal</td><td>Egypt</td><td>Artificial waterway linking the Mediterranean and Red Sea; the watch circle covers both entrances, Port Said to Suez.</td></tr>
+<tr><td>Malacca Strait</td><td>Malaysia · Indonesia · Singapore · Thailand</td><td>Main artery between the Indian Ocean and East Asia; among the busiest shipping lanes on earth.</td></tr>
+<tr><td>Singapore Strait</td><td>Singapore · Indonesia · Malaysia</td><td>Eastern terminus of the Malacca route, fronting the world's second-busiest port.</td></tr>
+<tr><td>Bosphorus</td><td>Turkey</td><td>Black Sea's only exit to the Mediterranean; governed by the Montreux Convention.</td></tr>
+<tr><td>Danish Straits</td><td>Denmark · Sweden · Germany</td><td>Great Belt / Oresund / Fehmarn system: the Baltic Sea's only deep-water outlet to the North Sea.</td></tr>
+<tr><td>Strait of Gibraltar</td><td>Spain · Morocco · United Kingdom</td><td>Atlantic entrance to the Mediterranean; 14 km wide at its narrowest.</td></tr>
+<tr><td>Dover Strait</td><td>United Kingdom · France</td><td>Busiest section of the English Channel; the narrow crossing between England and France.</td></tr>
+<tr><td>Taiwan Strait</td><td>China · Taiwan</td><td>Median-line waterway between mainland China and Taiwan; heavy container traffic to East Asian ports.</td></tr>
+<tr><td>Luzon Strait</td><td>Taiwan · Philippines</td><td>Bashi Channel corridor between Taiwan and Luzon; alternative Pacific entry to the South China Sea.</td></tr>
+<tr><td>Kerch Strait</td><td>Ukraine · Russia</td><td>Link between the Black Sea and the Sea of Azov, spanned by the Crimean Bridge.</td></tr>
+<tr><td>Panama Canal</td><td>Panama</td><td>Lock canal joining the Atlantic and Pacific across the Isthmus of Panama; draft limits vary with Gatun Lake levels.</td></tr>
+</table>
+<h2>How the situation picture is assembled.</h2>
+<p>The situation picture is a fused store, not a pile of tabs. In the December 28, 2026 snapshot the store holds 1,342 events, each one merged from its reporting, deduplicated, and graded — with the corroborators, the cluster it belongs to, and its timeline kept attached, so any event can be audited back to the reports that built it.</p>
+<p>Around the store sit the catalogs that give events their context: 93,440 resolved entities — among them 770 most-wanted entries with last known country, 13,921 universities, 14,807 ports, 5,287 airports, and 25,000 military bases — plus a region-level armed-group presence panel covering 92 groups (presence by region, never zones or lines), 76 humanitarian camps, and UNHCR country data for 114 countries.</p>
+<p>On top of the store, the forecasts desk keeps the system's own calls on the record: seven live forecasts with horizons from January 26 to March 27, 2027, each carrying a probability, a documented basis, a falsifier, and a hard date. The ledger behind them holds 2,354 graded outcomes — the evidence the system's source weighting learns from, per source and per domain.</p>
+<h2>Tools that answer one question each.</h2>
+<h3>Daughter boards</h3>
+<p>A complete local board scoped to any center point and a 100 km radius — roads, cameras, river gauges, outages, fuel, medical, shelter, and live movement for that ground. The parent stays global; the board is yours.</p>
+<h3>Inbound effects</h3>
+<p>The layer outside the circle: forces, weather, and disruptions 100 to 1,500 km out that will reach the board, each with its mechanism and time horizon — read before they land inside it.</p>
+<h3>Pin Anything</h3>
+<p>Drop a pin on anything — a place, a facility, a crossing — and it stays: pins survive a restart and anchor debriefs, markup, and watch items to the ground they belong to.</p>
+<h3>Field planner</h3>
+<p>Route and area planning on the live board: geo-anchored markup drawn over the same roads, cameras, and movement the board is already showing.</p>
+<h3>Location debrief</h3>
+<p>One call for any point: an 80 km picture plus state and country context — what is there, what is moving, what changed — with weather included only when it is severe.</p>
+<h3>Time scrubber</h3>
+<p>Drag the day back and forth. The map and the panels re-read the store at the hour you stop on, so a situation can be reviewed as it developed, not just as it stands.</p>
+<h3>Layers panel</h3>
+<p>Every layer toggles independently, on the globe and on boards alike — nothing is buried, and nothing you turned off comes back on its own.</p>
+<h3>Advanced search</h3>
+<p>Search across stories, places, facilities, and catalogs at once; a result on the page highlights on the map, and a point on the map opens its record.</p>
+<h2>Now watch them converge.</h2>
+<p>Open the demo to follow the sources above as one live operating picture.</p>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+};
+
+PAGES["/docs"] = {
+  path: "/docs",
+  title: "Docs — Central Intelligence | ANTARCTIC LABS",
+  description:
+    "Central Intelligence documentation: getting started with the free demo, the globe and local-board views, Free vs Pro, and how fresh the data is.",
+  body: `<h1>Central Intelligence, documented.</h1>
+<p>Central Intelligence is a free, live intelligence dashboard: 626 news and OSINT feeds from dozens of attributed sources, fused onto one map — a globe for the whole picture, and dense local boards for wherever you actually are — with scoring, briefs, and an agent that operates the system on top.</p>
+<h2>What you can do</h2>
+<ul>
+<li><strong>Read the world on one map</strong> — conflicts, vessels, aircraft, fires, outages, cameras, and infrastructure as toggleable layers on a globe you can spin.</li>
+<li><strong>Drop a board anywhere</strong> — a daughter board builds a complete local picture around any point at a 100 km radius, with an inbound layer for everything outside the circle that affects it.</li>
+<li><strong>Debrief any place</strong> — an 80 km picture plus state and country context in one call: what is there, what is moving, what changed.</li>
+<li><strong>Trust the alerts</strong> — a breaking alert fires only when a fused story clears a fixed gate at 70 or above, and every alert links the evidence it fired on.</li>
+<li><strong>Grade the forecasts</strong> — system forecasts carry a probability, a basis, a falsifier, and a horizon, and the ledger publishes how they resolved.</li>
+<li><strong>Let the agent drive</strong> — ask about a place, a country, or a story, and the agent refreshes the right sources, queries the fused store, and stages the evidence in conversation.</li>
+</ul>
+<h2>Getting started</h2>
+<p>Open the demo. There is nothing to install for the web version, no signup, and no trial clock — the map is the product, and it loads with the signals already moving. The desktop app is the full system as a standalone application for Windows and macOS.</p>
+<ul>
+<li><strong>0:00 — The map is already moving.</strong> Conflicts, vessels, flights, fires, and outages render as the page loads. Nothing to configure first.</li>
+<li><strong>0:40 — Click any place.</strong> A full debrief opens: what is active there, what changed, the signals on the map, and the sources behind each one.</li>
+<li><strong>2:00 — Drop a board where you are.</strong> Any center, 100 km radius. Local roads, cameras, gauges, outages, and movement resolve for that ground — plus everything bearing in on it.</li>
+<li><strong>3:30 — Ask the agent.</strong> The agent operates the system for you: refreshes a source, stages the article, the clip, and the data in conversation, and rebuilds the board around your question.</li>
+<li><strong>5:00 — You have seen maybe a tenth of it.</strong> Most layers surface as the world moves: satellite passes, camera feeds, wanted and humanitarian layers, shipwrecks, heritage sites, trails. Open the layers panel — or just ask.</li>
+</ul>
+<h2>The two views</h2>
+<p>The system has two ways of looking at the same store. The globe is the whole picture: every layer, every region, scored and briefed. A local board is the same data at street level, scoped to a center and a radius, built from the sources that cover that ground. The parent stays global; the board is yours — and the inbound layer keeps the two connected, carrying what is outside the circle that will reach inside it.</p>
+<table>
+<tr><th>Surface</th><th>What it is</th><th>Start here</th></tr>
+<tr><td>Web demo</td><td>The live system in any modern browser, free, no signup</td><td><a href="/#demo">Launch the demo</a></td></tr>
+<tr><td>Desktop app</td><td>The full system as a standalone application — Windows and macOS, local-first, agent included</td><td><a href="/#download">Download</a></td></tr>
+<tr><td>Documentation</td><td>These pages: the system, its sources, and its terms</td><td><a href="/sources">Sources</a></td></tr>
+</table>
+<p>The homepage switch at the top of the home page flips the whole page between this system and the lab's markets workstation; each product keeps its own pages, linked from its own footer.</p>
+<h2>Free vs Pro</h2>
+<p><strong>Free — $0.</strong> The free tier is a full product, not a trial: the full globe and local boards, all map layers except the Pro decision layer, place debriefs, instability scores, chokepoints, the breaking-alert pipeline, and watchlists. No signup, no trial clock, no ads.</p>
+<p><strong>Pro — $20 / month.</strong> Pro adds the decision layer: agent operation, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys. One Pro subscription covers both of the lab's products.</p>
+<h2>Data &amp; freshness</h2>
+<p>The public web pages serve published snapshots of the system, dated where they appear — this site's own inventory snapshot is December 28, 2026. The desktop app runs the live system locally. In both, the rule is the same: no synthetic data is ever rendered.</p>
+<ul>
+<li>Every source reports its own state — fresh, stale, gated, or down — by name.</li>
+<li>A lane with no coverage says so on its face; a score never invents a ship count, a camera, or an event.</li>
+<li>Every panel cites its sources and timestamps inline, so a reading can always be walked back to where it came from and when.</li>
+</ul>
+<h2>Common questions</h2>
+<h3>Is Central Intelligence really free?</h3>
+<p>Yes. The live map costs $0 with no signup and no trial clock. Pro adds the decision layer. No ads — and on the desktop app, no account means there is no user data to sell.</p>
+<h3>Do I need an account?</h3>
+<p>No. The dashboard works instantly with no signup. An account only matters when you upgrade to Pro or want your boards and settings to follow you across devices.</p>
+<h3>Is my activity tracked?</h3>
+<p>On the desktop app, no. It runs locally, with no telemetry and no account required for the free system, and no cloud copy of what you looked at. The public web demo serves published snapshots — it does not build a profile of its visitors.</p>
+<h3>Where does the data come from?</h3>
+<p>From dozens of attributed public sources, named on every panel — the full inventory, with the methodology, is on the <a href="/sources">Sources</a> page.</p>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+};
+
 export function staticPageFor(path) {
   const page = PAGES[path];
   return page ? doc(page) : null;

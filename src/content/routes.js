@@ -69,14 +69,49 @@ export const routeMeta = {
       "Antarctic Labs is developing toward public-sector work: AI analyst workflows, data systems, and automation for primes — pilots, SBIR/STTR, and teaming.",
   },
   "/about": {
-    title: `The Firm | ${SITE_NAME}`,
+    title: `About — Central Intelligence | ${SITE_NAME}`,
     description:
-      "About Antarctic Labs: an independent laboratory for AI and computing, home of the Tower of Babel library. Operations in the United States, infrastructure in the Philippines.",
+      "About Antarctic Labs and Central Intelligence: a free live intelligence dashboard fusing 626 OSINT feeds, 26,869 public cameras, and 66,101 infrastructure points on one map — the lab, the method, and the people.",
+  },
+  "/sources": {
+    title: `Sources — Every Source Behind the Map | ${SITE_NAME}`,
+    description:
+      "The full Central Intelligence source inventory: 44 adapters, 626 live feeds in 14 packs, posture coverage for 186 countries, 13 scored chokepoints, and the tools — every figure counted from the running system's catalogs.",
+  },
+  "/docs": {
+    title: `Docs — Central Intelligence | ${SITE_NAME}`,
+    description:
+      "Central Intelligence documentation: getting started with the free demo, the globe and local-board views, Free vs Pro, and how fresh the data is — published snapshots, named states, no synthetic data.",
+  },
+  "/terminal/about": {
+    title: `About — Finance Terminal | ${SITE_NAME}`,
+    description:
+      "Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, free to open.",
+  },
+  "/terminal/sources": {
+    title: `Sources — Finance Terminal | ${SITE_NAME}`,
+    description:
+      "Where every Finance Terminal number comes from: 21 data routes over named public sources — Yahoo, Cboe, Treasury, FRED, SEC EDGAR, CFTC, FINRA, Nasdaq — with every delay stated on its face.",
+  },
+  "/terminal/docs": {
+    title: `Docs — Finance Terminal | ${SITE_NAME}`,
+    description:
+      "Finance Terminal documentation: the five views (Markets, Calendar, Strategy, Bots, Journal), paper trading, backtesting with honest fills, and exactly how fresh every number is.",
+  },
+  "/terminal/terms": {
+    title: `Terms of Use — Finance Terminal | ${SITE_NAME}`,
+    description:
+      "Finance Terminal terms of use: not a brokerage, not investment advice, delayed data as-is, paper trading and backtesting limits, and Pro subscriptions billed through Stripe.",
+  },
+  "/terminal/privacy": {
+    title: `Privacy Policy — Finance Terminal | ${SITE_NAME}`,
+    description:
+      "Finance Terminal privacy policy: local-first data, no accounts on the free tier, no sale of personal data, and Pro payments handled by Stripe.",
   },
   "/privacy": {
-    title: `Privacy Policy | ${SITE_NAME}`,
+    title: `Privacy Policy — Central Intelligence | ${SITE_NAME}`,
     description:
-      "Privacy Policy for antarctic-labs.com: what Antarctic Labs collects, how cookies and Google AdSense advertising work, and how to opt out of personalized advertising.",
+      "Privacy Policy for Central Intelligence and antarctic-labs.com: no account on the free tier, no sale of personal data, preferences stored on your device, and Pro payments processed by Stripe.",
   },
   "/contact": {
     title: `Contact | ${SITE_NAME}`,
@@ -84,9 +119,9 @@ export const routeMeta = {
       "Contact Antarctic Labs: one email address for the lab, the Tower of Babel library, corrections and rights questions.",
   },
   "/terms": {
-    title: `Terms of Use | ${SITE_NAME}`,
+    title: `Terms of Use — Central Intelligence | ${SITE_NAME}`,
     description:
-      "Terms of use for antarctic-labs.com and the Tower of Babel library: reading, the texts' rights, API keys, donations, and acceptable use.",
+      "Terms of use for Central Intelligence and antarctic-labs.com: free access as-is, Pro subscriptions billed through Stripe, acceptable use, and the intelligence disclaimer — verify before decisions where an error could cause loss or harm.",
   },
   "/rights-and-sources": {
     title: `Rights & Sources | ${SITE_NAME}`,
@@ -146,6 +181,13 @@ export const routes = [
   "/tower-of-babel/library/:id",
   "/government-contracting",
   "/about",
+  "/sources",
+  "/docs",
+  "/terminal/about",
+  "/terminal/sources",
+  "/terminal/docs",
+  "/terminal/terms",
+  "/terminal/privacy",
   "/privacy",
   "/contact",
   "/terms",

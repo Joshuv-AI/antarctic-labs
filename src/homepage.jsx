@@ -1167,6 +1167,69 @@ export default function Homepage() {
         </div>
       </section>
 
+      <SiteFooter view={view} />
+
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Site footer (2026-12-29, pass 4) — the homepage's only route to the
+// additional pages. Construction: centered logo mark + wordmark, centered
+// link rows, copyright line, divider, legal row. The link targets SWITCH
+// with the toggle: Central Intelligence state points at the CI page set
+// (/about, /sources, /docs, /terms, /privacy); Finance Terminal state
+// points at the terminal set (/terminal/*). GitHub and the copyright line
+// are the same in both states. The mark is drawn inline here (not imported
+// from docpages.jsx) so the lazy doc-pages chunk stays lazy.
+// ---------------------------------------------------------------------------
+function SiteFooter({ view }) {
+  const terminal = view === "terminal";
+  const base = terminal ? "/terminal" : "";
+  return (
+    <footer className="hp-footer">
+      <div className="hp-footer-brand">
+        <svg
+          className="hp-footer-mark"
+          width="46"
+          height="46"
+          viewBox="0 0 48 48"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="24" cy="24" r="21" stroke="var(--cyan)" strokeWidth="1.6" opacity="0.9" />
+          <ellipse cx="24" cy="24" rx="21" ry="8.5" stroke="var(--cyan)" strokeWidth="1" opacity="0.55" />
+          <ellipse cx="24" cy="24" rx="8.5" ry="21" stroke="var(--cyan)" strokeWidth="1" opacity="0.55" />
+          <path
+            d="M7 26 L17 26 L20.5 19 L25 31 L28.5 24.5 L31 26 L41 26"
+            stroke="var(--ice)"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </svg>
+        <span className="hp-footer-name">ANTARCTIC LABS</span>
+      </div>
+      <nav className="hp-footer-links" aria-label="Product pages">
+        <a href={terminal ? "/?view=terminal#demo" : "#demo"}>Dashboard</a>
+        <a href={base + "/about"}>About</a>
+        <a href={base + "/sources"}>Sources</a>
+        <a href={base + "/docs"}>Docs</a>
+        <a
+          href="https://github.com/Joshuv-AI/antarctic-labs"
+          target="_blank"
+          rel="noreferrer"
+        >
+          GitHub
+        </a>
+      </nav>
+      <p className="hp-footer-copy">
+        © 2026 Antarctic Labs · Built by Joshua Almodovar
+      </p>
+      <div className="hp-footer-legal">
+        <a href={base + "/terms"}>Terms</a>
+        <a href={base + "/privacy"}>Privacy</a>
+      </div>
+    </footer>
   );
 }
