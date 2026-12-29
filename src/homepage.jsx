@@ -13,15 +13,21 @@
 // are untouched: this file renders content only, inside the hero
 // structure those hooks expect.
 //
-// Toggle: sticky pill at the very top of the page. State resolves from
-// ?view=terminal, then localStorage, then Central Intelligence; flipping
-// it rewrites the URL (replaceState, shareable) and localStorage.
+// Toggle: a compact sticky mini-flip at the very top of the page
+// (pass 2, Joshua Dec 28: "way way smaller" — icon + short label,
+// ~32px tall). State resolves from ?view=terminal, then localStorage,
+// then Central Intelligence; flipping it rewrites the URL
+// (replaceState, shareable) and localStorage.
 //
-// Live data honesty: S2 previews and S5 pulse cards follow the published-
-// pulse pattern — they render the panel/lane names with an as-of label
-// and a named unavailable state where no public endpoint exists on this
-// static site yet. No number is rendered that did not come from the
-// approved copy deck; no synthetic or placeholder data is ever drawn.
+// Live data honesty: the S2 preview is a framed tile carrying a REAL
+// screenshot of the actual system (pass 2 — the launch-tile pattern:
+// a miniature of the product, the whole tile clicks through to the
+// demo), captioned as a screenshot / published snapshot — never a
+// fake live embed. S5 pulse cards follow the published-pulse pattern
+// with an as-of label and a named unavailable state where no public
+// endpoint exists on this static site yet. No number is rendered
+// that did not come from the approved copy deck; no synthetic or
+// placeholder data is ever drawn.
 
 import { useEffect, useState } from "react";
 
@@ -38,23 +44,23 @@ const VIEWS = {
       primaryCta: "Launch the live demo",
       secondaryCta: "Download for desktop — Free",
       stats: [
-        ["44", "Live source adapters"],
-        ["626", "News & OSINT feeds, live"],
-        ["26,869", "Public cameras mapped"],
-        ["66,101", "Infrastructure points tracked"],
+        ["44", "Source adapters"],
+        ["626", "News & OSINT feeds"],
+        ["26,869", "Public cameras"],
+        ["66,101", "Infrastructure points"],
       ],
     },
     preview: {
       eyebrow: "The map is the product",
       heading: "One live map. Every signal that matters, already moving.",
       body: "Conflicts, vessels, aircraft, fires, outages, cameras, and infrastructure render as the page loads — on a globe you can spin, and on local boards you can drop anywhere on Earth. Nothing to configure first. This preview is the real system, showing a live snapshot. Open the full demo and it is yours to drive.",
-      frameLabel: "Central Intelligence — live snapshot · Read only",
-      lanes: [
-        ["Globe — conflicts, fires, outages, movement", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Local boards — any center, 100 km radius", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Cameras — 26,869 public feeds, preview cards", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Forecasts & predictions desk", "Pro — locked in the free preview"],
-      ],
+      frameLabel: "Central Intelligence — the real system · Screenshot",
+      tileHeader: "Dashboard snapshot — open the live map",
+      img: "/home-ci-preview.jpg",
+      imgAlt:
+        "Screenshot of the real Central Intelligence system: the global situational map with event clusters, the intel feed, live sources, and the signal index.",
+      caption:
+        "Screenshot of the real system — a published snapshot, Dec 28, 2026. The demo is the live system.",
       bigLine:
         "Built to be used in the field, day to day, in transit — not just at a desk.",
       chips: ["Globe view", "Local boards", "Layers", "Time scrubber"],
@@ -325,13 +331,13 @@ const VIEWS = {
       eyebrow: "The terminal is the product",
       heading: "Charts, positioning, and filings — on one screen, already populated.",
       body: "Quotes, candles, options chains with real Greeks, the Treasury curve, and a news wire that is already scored for relevance — rendered as the page loads. This preview is the real terminal, showing a live snapshot: the watchlist, the chart, the stress strip, and the market-moving wire. Open the full demo and build your own desk.",
-      frameLabel: "Finance Terminal — live snapshot · Read only",
-      lanes: [
-        ["Watchlist + chart — indicators computed in the terminal", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Stress strip — VIX, oil, gold, Bitcoin, dollar", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Market-moving wire — shared, relevance-scored", "Snapshot lane unavailable on this page — opens live in the demo"],
-        ["Scorecard + options desks", "Pro — locked in the free preview"],
-      ],
+      frameLabel: "Finance Terminal — the real system · Screenshot",
+      tileHeader: "Terminal snapshot — open the live terminal",
+      img: "/home-terminal-preview.jpg",
+      imgAlt:
+        "Screenshot of the real Finance Terminal: the markets desk with watchlist, chart, options, market news, scorecard, and backtest panels.",
+      caption:
+        "Screenshot of the real system — a published snapshot, Dec 28, 2026. The demo is the live system.",
       bigLine:
         "A preparation machine: positioning, structure, and filings — the work that happens before the open.",
       chips: ["Charts", "Scorecard", "Options", "Yield curve"],
@@ -615,19 +621,31 @@ export default function Homepage() {
                 type="button"
                 role="tab"
                 aria-selected={view === "ci"}
+                aria-label="Central Intelligence"
                 className={view === "ci" ? "hp-toggle-btn is-active" : "hp-toggle-btn"}
                 onClick={() => setView("ci")}
               >
-                Central Intelligence
+                <svg className="hp-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <ellipse cx="12" cy="12" rx="4" ry="9" />
+                  <path d="M3 12h18" />
+                </svg>
+                Intel
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={view === "terminal"}
+                aria-label="Finance Terminal"
                 className={view === "terminal" ? "hp-toggle-btn is-active" : "hp-toggle-btn"}
                 onClick={() => setView("terminal")}
               >
-                Finance Terminal
+                <svg className="hp-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M7 4v3M7 15v3M17 6v2M17 14v4" />
+                  <rect x="5" y="7" width="4" height="8" rx="0.5" />
+                  <rect x="15" y="8" width="4" height="6" rx="0.5" />
+                </svg>
+                Terminal
               </button>
             </div>
           </div>
@@ -654,6 +672,35 @@ export default function Homepage() {
               </a>
             </div>
           </div>
+          {/* Preview tile (pass 2, reference-matched): a rounded card
+              whose header row — green live dot + snapshot line — sits
+              above a divider, with the real system screenshot filling
+              the rest of the tile. The whole tile is the demo launch. */}
+          <a
+            className="hp-preview"
+            href="#demo"
+            aria-label={p.frameLabel + ". " + p.tileHeader + "."}
+          >
+            <span className="hp-preview-bar">
+              <span className="hp-live-dot" aria-hidden="true" />
+              <span className="hp-preview-label">{p.tileHeader}</span>
+            </span>
+            <img
+              className="hp-preview-img"
+              src={p.img}
+              alt={p.imgAlt}
+              loading="lazy"
+            />
+          </a>
+          <p className="hp-preview-caption">{p.caption}</p>
+          <p className="hp-bigline">{p.bigLine}</p>
+          <div className="hp-chips">
+            {p.chips.map((chip) => (
+              <span className="hp-chip" key={chip}>{chip}</span>
+            ))}
+          </div>
+          {/* Stat card (pass 2, reference-matched): one bordered
+              rounded card split 2x2, directly under the tile. */}
           <div className="hp-stats" aria-label="In numbers">
             {h.stats.map(([value, label]) => (
               <div className="home-stat" key={label}>
@@ -665,39 +712,11 @@ export default function Homepage() {
         </div>
       </section>
 
-      {/* S2 · Live preview */}
+      {/* S2 · The product, in words (tile + stats live in the hero) */}
       <section id="demo" className="section reveal hp-section">
         <span className="section-index">{p.eyebrow.toUpperCase()}</span>
         <h2 className="hp-h2">{p.heading}</h2>
         <p className="body-copy hp-lede">{p.body}</p>
-        <div className="hp-preview" role="img" aria-label={p.frameLabel + ". Live lanes open in the demo."}>
-          <div className="hp-preview-bar">
-            <span className="hp-preview-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className="hp-preview-label">{p.frameLabel}</span>
-            <span className="hp-preview-asof">{PULSE_AS_OF}</span>
-          </div>
-          <ul className="hp-preview-lanes">
-            {p.lanes.map(([name, state]) => (
-              <li key={name}>
-                <span className="hp-lane-name">{name}</span>
-                <span className="hp-lane-state">{state}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="hp-bigline">{p.bigLine}</p>
-        <div className="hp-chips">
-          {p.chips.map((chip) => (
-            <span className="hp-chip" key={chip}>{chip}</span>
-          ))}
-        </div>
-        <a className="hp-textcta" href="#demo">
-          {p.cta}
-        </a>
       </section>
 
       {/* S3 · What is it? */}
@@ -807,13 +826,20 @@ export default function Homepage() {
             : "Every count below is live in the terminal today — not a roadmap. Where data is delayed, the delay is the count's label, not its footnote."}
         </p>
         <dl className="hp-counts">
-          {data.counts.map(([label, value]) => (
+          {data.counts.slice(0, 4).map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>{value}</dd>
             </div>
           ))}
         </dl>
+        <p className="hp-counts-inline">
+          {data.counts.slice(4).map(([label, value]) => (
+            <span key={label}>
+              {label}, <b>{value}</b>
+            </span>
+          ))}
+        </p>
         <p className="body-copy">
           {view === "ci"
             ? "Do not take the numbers on faith — open the app and count. Sources are cited on every panel."
@@ -898,6 +924,7 @@ export default function Homepage() {
           </article>
         </div>
         <p className="body-copy">{data.pricing.under}</p>
+        <p className="hp-pricing-disclaimer">{DISCLAIMER}</p>
       </section>
 
       {/* S12 · FAQ accordion */}
@@ -935,9 +962,6 @@ export default function Homepage() {
         </div>
       </section>
 
-      <footer className="section hp-disclaimer">
-        <p>{DISCLAIMER}</p>
-      </footer>
     </>
   );
 }
