@@ -471,18 +471,32 @@ const VIEWS = {
       {
         icon: "chart",
         title: "World indices",
-        kind: "state",
-        body: "15 indices across the Americas, Europe, and Asia-Pacific.",
-        state:
-          "Index levels unavailable on this page right now — index, level, and change publish in the demo, each labeled with its delay.",
+        kind: "stress",
+        rows: [
+          { label: "S&P 500", value: "7,430.93", change: "+0.71%", up: true },
+          { label: "Dow", value: "50,539.15", change: "+0.86%", up: true },
+          { label: "Nasdaq Composite", value: "25,187.15", change: "+0.63%", up: true },
+          { label: "Nasdaq-100", value: "28,003.51", change: "+0.50%", up: true },
+          { label: "Nikkei 225", value: "60,615.39", change: "+0.70%", up: true },
+        ],
+        note: "Snapshot · Dec 29, 2026. Official daily closes for Dec 24, 2026 — the latest date all five series publish — from FRED (Federal Reserve Economic Data). FRED posts closes after the fact, so the reporting lag is printed, not hidden.",
       },
       {
         icon: "curve",
         title: "Yield curve",
-        kind: "state",
-        body: "The official Treasury par curve, straight from the source.",
-        state:
-          "The curve is unavailable on this page right now — 3M through 30Y publishes in the demo, dated.",
+        kind: "stress",
+        rows: [
+          { label: "3M", value: "4.46", change: "+0 bp", up: true },
+          { label: "6M", value: "4.66", change: "+0 bp", up: true },
+          { label: "1Y", value: "4.77", change: "+2 bp", up: true },
+          { label: "2Y", value: "4.85", change: "−1 bp", up: false },
+          { label: "5Y", value: "4.86", change: "−1 bp", up: false },
+          { label: "7Y", value: "4.93", change: "+0 bp", up: true },
+          { label: "10Y", value: "5.04", change: "+1 bp", up: true },
+          { label: "20Y", value: "5.46", change: "+1 bp", up: true },
+          { label: "30Y", value: "5.43", change: "+1 bp", up: true },
+        ],
+        note: "Snapshot · Dec 29, 2026. Treasury par yields for Dec 24, 2026 from FRED (Federal Reserve Economic Data), with the one-day move in basis points. The Treasury publishes with a lag, so the curve is dated, not live.",
       },
       {
         icon: "radio",
