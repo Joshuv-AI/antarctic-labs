@@ -33,6 +33,48 @@ import { useEffect, useState } from "react";
 
 const PULSE_AS_OF = "Published pulse · Dec 28, 2026";
 
+// Pass 3 (Joshua Dec 29): line icons for the S5 indicator cards and the
+// S6b feature tiles — inline SVG, stroke style, decorative only.
+const HP_ICON_PATHS = {
+  signals: (<><path d="M4 5h13v13a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2z" /><path d="M17 9h2.2A.8.8 0 0 1 20 9.8V17a2 2 0 0 1-2 2" /><path d="M7.5 9h6M7.5 12.5h6M7.5 16h3.5" /></>),
+  shield: (<><path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.7-7 9.8-4.1-2.1-7-5.4-7-9.8V5.8z" /><path d="M12 8v4.2M12 15.4h.01" /></>),
+  anchor: (<><circle cx="12" cy="5" r="2.6" /><path d="M12 7.6V21M5 12.5H2.5a9.5 9.5 0 0 0 19 0H19M7.5 21h9" /></>),
+  bell: (<><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.7 7.8-2.7 7.8h17.4S18 15 18 8.5" /><path d="M10.4 20a1.9 1.9 0 0 0 3.2 0" /></>),
+  gauge: (<><path d="M4.5 19a9 9 0 1 1 15 0" /><path d="M12 14l4.2-4.7" /><circle cx="12" cy="14" r="1.1" /></>),
+  chart: (<><path d="M3.5 3.5V20.5h17" /><path d="M7.5 15l3.8-4.8 3 2.8 4.7-6.2" /></>),
+  curve: (<><path d="M3.5 3.5V20.5h17" /><path d="M7 17.5c2.8 0 4-1.2 5.8-3.8 1.6-2.3 3-3.4 5.2-3.7" /></>),
+  radio: (<><circle cx="12" cy="12" r="1.8" /><path d="M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.6 18.4a9.6 9.6 0 0 1 0-12.8M18.4 5.6a9.6 9.6 0 0 1 0 12.8" /></>),
+  target: (<><circle cx="12" cy="12" r="8.6" /><circle cx="12" cy="12" r="4.8" /><circle cx="12" cy="12" r="1" /></>),
+  inbound: (<><path d="M4 4l5.5 5.5M20 4l-5.5 5.5M4 20l5.5-5.5M20 20l-5.5-5.5" /><path d="M4 9.5V4h5.5M14.5 4H20v5.5M20 14.5v5.5h-5.5M9.5 20H4v-5.5" /></>),
+  camera: (<><path d="M22 18.5a1.8 1.8 0 0 1-1.8 1.8H3.8A1.8 1.8 0 0 1 2 18.5v-11A1.8 1.8 0 0 1 3.8 5.7h3.6l1.9-3h5.4l1.9 3h3.6A1.8 1.8 0 0 1 22 7.5z" /><circle cx="12" cy="13" r="3.8" /></>),
+  orbit: (<><circle cx="12" cy="12" r="3.2" /><path d="M20.4 8.2c1.1.6 1.6 1.3 1.6 2.1 0 2.6-4.5 4.7-10 4.7S2 13 2 10.3c0-.8.5-1.5 1.6-2.1" /><path d="M19.5 4.8l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" /></>),
+  plug: (<><path d="M9 6.5V3M15 6.5V3M6.5 6.5h11V11a5.5 5.5 0 0 1-11 0z" /><path d="M12 16.5V21" /></>),
+  badge: (<><circle cx="12" cy="12" r="8.8" /><path d="M8.4 12.6l2.5 2.5 4.7-5.6" /></>),
+  checks: (<><path d="M10 6h10.5M10 12h10.5M10 18h10.5" /><path d="M3.2 6.2l1.1 1.1 2-2.2M3.2 12.2l1.1 1.1 2-2.2M3.2 18.2l1.1 1.1 2-2.2" /></>),
+  layers: (<><path d="M12 3l9.2 4.8L12 12.6 2.8 7.8z" /><path d="M3.4 12.6L12 17l8.6-4.4M3.4 16.8L12 21.2l8.6-4.4" /></>),
+  file: (<><path d="M13.5 3H6.2A1.9 1.9 0 0 0 4.3 4.9v14.2A1.9 1.9 0 0 0 6.2 21h11.6a1.9 1.9 0 0 0 1.9-1.9V9.2z" /><path d="M13.5 3v6.2h6.2M8.8 13.2h6.4M8.8 16.8h6.4" /></>),
+  bars: (<><path d="M6 20.2v-5.8M12 20.2V6M18 20.2v-8.6" /><path d="M3 20.2h18" /></>),
+  landmark: (<><path d="M3 21h18" /><path d="M5.5 21v-9.5M9.8 21v-9.5M14.2 21v-9.5M18.5 21v-9.5" /><path d="M2.5 11.5L12 3.5l9.5 8z" /></>),
+};
+
+function HpIcon({ name }) {
+  return (
+    <svg
+      className="hp-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {HP_ICON_PATHS[name] || HP_ICON_PATHS.signals}
+    </svg>
+  );
+}
+
 const VIEWS = {
   ci: {
     id: "ci",
@@ -93,28 +135,46 @@ const VIEWS = {
       "Four of the signals Central Intelligence watches around the clock, published as a live pulse.",
     pulse: [
       {
+        icon: "signals",
+        title: "Top signals",
+        kind: "signals",
+        items: [
+          { title: "Why has the US attacked Cuba, and what might happen next?", source: "The Guardian", place: "Cuba", age: "17h" },
+          { title: "Trump claims Cuban drones posed a threat to the US. Not everyone is convinced", source: "The Guardian", place: "Cuba", age: "13h" },
+          { title: "World reacts to US military strikes on Cuba - Reuters", source: "Reuters", place: "Cuba", age: "15h" },
+          { title: "US launches strike on Cuba: What we know", source: "Al Jazeera", place: "Cuba", age: "18h" },
+        ],
+        note: "The highest-scored stories in the fused store when this pulse was published — headline, source, and age exactly as the store carries them.",
+      },
+      {
+        icon: "shield",
         title: "Instability index",
+        kind: "state",
         body: "Ranked countries by fused-story heat, posture, and alert pressure. Every score breaks down into the components behind it.",
         state:
-          "Live list unavailable on this page right now — the ranked list publishes in the demo.",
+          "186 countries tracked, 12 with reporting in this snapshot — none scored above zero, so there is no ranked list to show. The ranking publishes in the demo the moment a country clears the threshold.",
+        footer: "6 fused signals per country — conflict, unrest, tempo, force movements, economic stress, official statements",
       },
       {
+        icon: "anchor",
         title: "Maritime chokepoints",
-        body: "13 scored. Disruption shown live. Crossings appear only where a real vessel layer covers the water. No coverage, no invented count.",
-        state:
-          "Live scores unavailable on this page right now — Hormuz, Bab el-Mandeb, Suez, and Bosporus publish in the demo.",
+        kind: "bars",
+        summary: "0 of 13 disrupted — every strait on watch",
+        rows: [
+          { label: "Strait of Hormuz", score: 20, trend: "—" },
+          { label: "Bab el-Mandeb", score: 20, trend: "—" },
+          { label: "Suez Canal", score: 20, trend: "—" },
+          { label: "Bosphorus", score: 20, trend: "—" },
+        ],
+        note: "Disruption scores computed by the chokepoints panel over the current store: warnings, shipping disruptions, and 7-day incident volume. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.",
       },
       {
-        title: "Energy complex",
-        body: "Storage, stocks, refinery utilization, pipelines, and interconnectors — the physical side of price.",
-        state:
-          "Live values unavailable on this page right now — each value publishes in the demo with its source and date.",
-      },
-      {
+        icon: "bell",
         title: "Alerts",
+        kind: "state",
         body: "Convergence and high-score stories that cleared the alert gate — score 70 and above, deduplicated by story.",
         state:
-          "Latest alerts unavailable on this page right now — the alert lane publishes in the demo.",
+          "No story cleared the alert gate in this snapshot — the highest fused story scored 68. The lane publishes in the demo the moment a story clears 70.",
       },
     ],
     pulseFootnote:
@@ -205,6 +265,38 @@ const VIEWS = {
       ["Graded forecast outcomes", "2,354"],
       ["System forecasts, live now", "7"],
     ],
+    tiles: [
+      {
+        icon: "target",
+        title: "Daughter boards",
+        body: "Any center + 100 km radius, anywhere on Earth — the board builds itself from local sources: roads as base truth, live road state, water on routes, and camera coverage on top of it.",
+      },
+      {
+        icon: "inbound",
+        title: "Inbound effects",
+        body: "Everything 100 to 1,500 km out that bears on your circle, tracked as its own layer — with the mechanism and the time horizon, before it lands inside.",
+      },
+      {
+        icon: "camera",
+        title: "Public cameras",
+        body: "26,869 public cameras across 17 networks, zoom-gated so the map stays readable — click one and see the place, not just a dot for it.",
+      },
+      {
+        icon: "orbit",
+        title: "Space & satellites",
+        body: "96 satellites tracked, with 4,653 ground stations and 25 spaceports — alongside military and civil aircraft from three independent sources, merged and deduplicated.",
+      },
+      {
+        icon: "plug",
+        title: "Cables & infrastructure",
+        body: "735 subsea cables, landing points, pipelines, and chokepoints mapped together — plus 34,936 power plants, interconnectors, and grids showing who loses fallback first.",
+      },
+      {
+        icon: "badge",
+        title: "Forecasts you can grade",
+        body: "Dated forecasts with a probability, a documented basis, a falsifier, and a hard horizon date. Every call is graded at its horizon — 2,354 outcomes and counting — and the grades re-weight the sources.",
+      },
+    ],
     depth: [
       {
         title: "Layers & sources",
@@ -218,8 +310,6 @@ const VIEWS = {
       {
         title: "Daughter boards & field tools",
         items: [
-          "Any center + 100 km radius, anywhere on Earth — the board builds itself from local sources",
-          "Base truth is the road network; live road state, water on routes, and camera coverage sit on top of it",
           "Field planner, geo-anchored markup, and Pin Anything — pins survive a restart",
           "Location debrief covers 80 km plus state and country context; weather surfaces only when it is severe",
         ],
@@ -227,19 +317,15 @@ const VIEWS = {
       {
         title: "Forecasts, predictions & learning",
         items: [
-          "System forecasts carry a probability, a documented basis, a falsifier, and a hard horizon date",
           "Platform odds from prediction markets are a reference column — never blended with the system call",
           "The divergence between the call and the market is itself the readable signal",
-          "Source reliability is learned from graded outcomes, per source and per domain — not set once by hand",
         ],
       },
       {
         title: "Movement, cameras & space",
         items: [
-          "Military and civil aircraft from three independent sources, merged and deduplicated",
           "Baltic vessel traffic live today; chokepoint crossings shown only where a real vessel layer covers the water",
           "Transit and rail in one model, live and scheduled clearly labeled apart",
-          "26,869 public cameras across 17 networks, zoom-gated so the map stays readable — click for a preview card",
         ],
       },
       {
@@ -370,28 +456,44 @@ const VIEWS = {
       "Four of the desks the terminal watches around the clock, published as a live pulse.",
     pulse: [
       {
+        icon: "gauge",
         title: "Stress strip",
-        body: "VIX, oil, gold, Bitcoin, and the dollar — the five gauges that price the world's mood.",
-        state:
-          "Live values unavailable on this page right now — the five gauges publish in the demo, shared from the intelligence wire.",
+        kind: "stress",
+        rows: [
+          { label: "VIX", value: "16.95", change: "+14.37%", up: true },
+          { label: "Oil", value: "80.45", change: "−0.59%", up: false },
+          { label: "Gold", value: "3,600", change: "−1.28%", up: false },
+          { label: "Bitcoin", value: "48,392.8", change: "−1.72%", up: false },
+          { label: "Dollar (DXY)", value: "106.393", change: "+0.31%", up: true },
+        ],
+        note: "The five gauges that price the world's mood — read from the intelligence wire's stress strip at publication.",
       },
       {
+        icon: "chart",
         title: "World indices",
+        kind: "state",
         body: "15 indices across the Americas, Europe, and Asia-Pacific.",
         state:
-          "Live list unavailable on this page right now — index, level, and change publish in the demo, each labeled with its delay.",
+          "Index levels unavailable on this page right now — index, level, and change publish in the demo, each labeled with its delay.",
       },
       {
+        icon: "curve",
         title: "Yield curve",
+        kind: "state",
         body: "The official Treasury par curve, straight from the source.",
         state:
-          "Live curve unavailable on this page right now — 3M through 30Y publishes in the demo, dated.",
+          "The curve is unavailable on this page right now — 3M through 30Y publishes in the demo, dated.",
       },
       {
+        icon: "radio",
         title: "Market-moving wire",
-        body: "Headlines that cleared the relevance bar — scored, deduplicated by story, source-graded.",
-        state:
-          "Latest items unavailable on this page right now — the shared wire's economic lane publishes in the demo.",
+        kind: "signals",
+        items: [
+          { title: "Trump Ordered U.S. Forces to Strike Cuba and Said He Won't Block Congress' Chip Bill. Stocks Fell.", source: "IB Times", age: "7h" },
+          { title: "Vance, Bessent Reportedly Proposed Direct Talks With Iran in Attempt To Avoid 'Escalation'", source: "IB Times", age: "13h" },
+          { title: "Why South Korea's students have lost faith in another leader", source: "DW", age: "15h" },
+        ],
+        note: "Headlines that cleared the relevance bar — scored, deduplicated by story, source-graded. The shared wire's economic lane, exactly as the store carries it.",
       },
     ],
     pulseFootnote:
@@ -475,35 +577,56 @@ const VIEWS = {
       ["Paper portfolio", "Local, unlimited"],
       ["Calendars", "Earnings · Dividends · Splits · IPOs · Auctions"],
     ],
+    tiles: [
+      {
+        icon: "checks",
+        title: "11-signal scorecard",
+        body: "Eleven checks on any symbol — trend, momentum, value, and positioning — each rendered as a verdict with its basis shown. Where the inputs are not there, the signal reports NO DATA instead of inventing a neutral.",
+      },
+      {
+        icon: "layers",
+        title: "Options with Greeks",
+        body: "Full Cboe delayed chains: every strike, IV, delta, gamma, theta, vega, and real open interest — about 15 minutes delayed, and labeled as such everywhere it appears.",
+      },
+      {
+        icon: "file",
+        title: "EDGAR filings & insiders",
+        body: "Every SEC filing since 2001, full-text searchable, with an 8-K tape as it lands. Form 4 insider transactions as filed, 13F holders, and keyword-in-filings alerts — each dated by its filing.",
+      },
+      {
+        icon: "bars",
+        title: "Positioning: COT & shorts",
+        body: "CFTC positioning, semiweekly on the new cadence — managed money and leveraged funds, by market. Daily short volume and twice-monthly true short interest, kept as the two different things they are, plus fails-to-deliver.",
+      },
+      {
+        icon: "landmark",
+        title: "Treasury curve & auctions",
+        body: "Treasury daily par yields, auction results with bid-to-cover, and earnings, dividend, split, and IPO calendars — agency schedules for the date, official sources for the actual.",
+      },
+      {
+        icon: "radio",
+        title: "The intelligence wire",
+        body: "One news wire, shared with Central Intelligence: 626 feeds, relevance-scored and source-graded once, read by both systems — every headline arrives with its source reliability grade attached.",
+      },
+    ],
     depth: [
       {
         title: "Charting & the scorecard",
         items: [
           "Lightweight, fast charting with SMA, RSI, and MACD computed locally — plus a real-time websocket lane for crypto",
-          "The scorecard's 11 signals split across trend, momentum, value, and positioning — each verdict carries its basis, and insufficient data renders as NO DATA, never as a guessed neutral",
           "Backtests fill at the next bar's open with fees and slippage applied, and the benchmark is computed the same honest way",
         ],
       },
       {
         title: "Options & structure",
         items: [
-          "Full Cboe delayed chains: every strike, IV, delta, gamma, theta, vega, and real open interest",
           "Put/call ratios from the exchange's own statistics — parity as a number, labeled with its date",
           "What free data cannot do is stated on the desk itself: no real-time tape, no per-print classification, no live sweep detection — structure and preparation, not trade triggers",
         ],
       },
       {
-        title: "Filings, insiders & holders",
-        items: [
-          "EDGAR submissions, XBRL fundamentals, and full-text search across two decades of filings",
-          "Keyword-in-filings alerts: the phrase you care about, flagged the day it is filed",
-          "13F changes and congressional trades, each dated by filing — the age of the data is part of the data",
-        ],
-      },
-      {
         title: "Rates, calendars & auctions",
         items: [
-          "Treasury daily par yields, auction results with bid-to-cover, and the federal funding backdrop",
           "Earnings, dividend, split, and IPO calendars from exchange data",
           "A real economic calendar: agency release schedules for the date, official sources for the actual — the only honest way to build one for free",
         ],
@@ -511,7 +634,6 @@ const VIEWS = {
       {
         title: "The intelligence connection",
         items: [
-          "The news wire is shared with Central Intelligence: one wire, relevance-scored and source-graded once, read by both systems",
           "Country risk, chokepoints, sanctions, outages, and energy panels arrive from the intelligence side as shared reads — the terminal never re-fetches what the other system already polls",
           "The predictions desk shows the system call next to platform odds, separately labeled — divergence is the signal, blending is forbidden",
         ],
@@ -752,10 +874,74 @@ export default function Homepage() {
         <p className="hp-asof">{PULSE_AS_OF}</p>
         <div className="hp-pulse-grid">
           {data.pulse.map((card) => (
-            <article className="hp-card" key={card.title}>
-              <h3 className="hp-h3">{card.title}</h3>
-              <p>{card.body}</p>
-              <p className="hp-pulse-state">{card.state}</p>
+            <article className="hp-card hp-ind" key={card.title}>
+              <header className="hp-ind-head">
+                <span className="hp-ind-name">
+                  <HpIcon name={card.icon} />
+                  <span>{card.title}</span>
+                </span>
+                <span className="hp-ind-chip">
+                  <span className="hp-live-dot" aria-hidden="true" />
+                  Snapshot
+                </span>
+              </header>
+              {card.kind === "signals" && (
+                <>
+                  <ul className="hp-ind-items">
+                    {card.items.map((item) => (
+                      <li key={item.title}>
+                        <p className="hp-ind-title">{item.title}</p>
+                        <p className="hp-ind-meta">
+                          {item.source}
+                          {item.place ? ` · ${item.place}` : ""} · {item.age}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="hp-ind-note">{card.note}</p>
+                </>
+              )}
+              {card.kind === "bars" && (
+                <>
+                  <p className="hp-ind-summary">{card.summary}</p>
+                  <ul className="hp-ind-bars">
+                    {card.rows.map((row) => (
+                      <li key={row.label}>
+                        <span className="hp-ind-bar-label">{row.label}</span>
+                        <span className="hp-ind-track" aria-hidden="true">
+                          <span className="hp-ind-fill" style={{ width: `${row.score}%` }} />
+                        </span>
+                        <span className="hp-ind-score">{row.score}</span>
+                        <span className="hp-ind-trend" aria-hidden="true">{row.trend}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="hp-ind-note">{card.note}</p>
+                </>
+              )}
+              {card.kind === "stress" && (
+                <>
+                  <ul className="hp-ind-stress">
+                    {card.rows.map((row) => (
+                      <li key={row.label}>
+                        <span className="hp-ind-bar-label">{row.label}</span>
+                        <span className="hp-ind-stress-value">{row.value}</span>
+                        <span className={row.up ? "hp-ind-chg is-up" : "hp-ind-chg is-down"}>
+                          {row.up ? "▲" : "▼"} {row.change}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="hp-ind-note">{card.note}</p>
+                </>
+              )}
+              {card.kind === "state" && (
+                <>
+                  <p>{card.body}</p>
+                  <p className="hp-pulse-state">{card.state}</p>
+                  {card.footer && <p className="hp-ind-note">{card.footer}</p>}
+                </>
+              )}
             </article>
           ))}
         </div>
@@ -794,6 +980,25 @@ export default function Homepage() {
           ))}
         </div>
         <p className="hp-bridge">{data.correlation.bridge}</p>
+      </section>
+
+      {/* S6b · Feature tiles (pass 3) — icon tiles in the reference
+          pattern: line icon, bold title, concrete capability text.
+          Copy compressed from the approved deck (S9 drawers). */}
+      <section className="section reveal hp-section">
+        <span className="section-index">INSIDE THE SYSTEM</span>
+        <h2 className="hp-h2">
+          {view === "ci" ? "The systems under the surface." : "The desks under the chart."}
+        </h2>
+        <div className="hp-tile-grid">
+          {data.tiles.map((tile) => (
+            <article className="hp-card hp-tile" key={tile.title}>
+              <HpIcon name={tile.icon} />
+              <h3 className="hp-h3">{tile.title}</h3>
+              <p>{tile.body}</p>
+            </article>
+          ))}
+        </div>
       </section>
 
       {/* S7 · Zero to oriented */}
