@@ -715,6 +715,7 @@ function initialView() {
 export default function Homepage() {
   const [view, setView] = useState(initialView);
   const data = VIEWS[view];
+  const demoHref = view === "terminal" ? "/demo/terminal.html" : "/demo/";
 
   useEffect(() => {
     try {
@@ -786,7 +787,7 @@ export default function Homepage() {
             <p className="hp-sub">{h.sub}</p>
             <p className="hp-micro">{h.micro}</p>
             <div className="hp-ctas">
-              <a className="hp-btn hp-btn-primary" href="#demo">
+              <a className="hp-btn hp-btn-primary" href={demoHref}>
                 {h.primaryCta}
               </a>
               <a className="hp-btn" href="#download">
@@ -800,7 +801,7 @@ export default function Homepage() {
               the rest of the tile. The whole tile is the demo launch. */}
           <a
             className="hp-preview"
-            href="#demo"
+            href={demoHref}
             aria-label={p.frameLabel + ". " + p.tileHeader + "."}
           >
             <span className="hp-preview-bar">
@@ -1112,7 +1113,7 @@ export default function Homepage() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
-            <a className="hp-btn" href="#demo">Launch the demo</a>
+            <a className="hp-btn" href={demoHref}>Launch the demo</a>
           </article>
           <article className="hp-card hp-price-card hp-price-pro">
             <h3 className="hp-h3">Pro plan</h3>
@@ -1158,7 +1159,7 @@ export default function Homepage() {
         <h2 className="hp-h2">{data.closer.heading}</h2>
         <p className="body-copy hp-lede">{data.closer.body}</p>
         <div className="hp-ctas">
-          <a className="hp-btn hp-btn-primary" href="#demo">
+          <a className="hp-btn hp-btn-primary" href={demoHref}>
             Launch the demo — Free
           </a>
           <a className="hp-btn" href="#pricing">
