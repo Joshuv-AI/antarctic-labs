@@ -102,7 +102,7 @@ const VIEWS = {
       imgAlt:
         "Screenshot of the real Central Intelligence system: the global situational map with event clusters, the intel feed, live sources, and the signal index.",
       caption:
-        "Screenshot of the real system — a published snapshot, Dec 28, 2026. The demo is the live system.",
+        "Screenshot of the real system — a published snapshot, Dec 29, 2026. The demo is the live system.",
       bigLine:
         "Built to be used in the field, day to day, in transit — not just at a desk.",
       chips: ["Globe view", "Local boards", "Layers", "Time scrubber"],
