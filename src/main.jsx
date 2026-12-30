@@ -1525,6 +1525,12 @@ function Home({ go }) {
           const greeting =
             document.querySelector(".brand-greeting");
           if (greeting) {
+            // The choreography owns the greeting now: clear the CSS
+            // failsafe fade on .brand-greeting (styles.css) so the
+            // greeting can still return on scroll-back-to-top exactly
+            // as designed. The failsafe only fires when this effect
+            // never runs.
+            greeting.style.animation = "none";
             arrival.fromTo(
               greeting,
               { opacity: 1, y: "0vh" },
@@ -1585,6 +1591,136 @@ function Home({ go }) {
     }, root);
     return () => {
       ctx.revert();
+    };
+  }, []);
+  /* Arrival auto-advance (2026-12-30): the brand greeting's only exit
+     was the scroll-driven arrival timeline — a visitor who never
+     scrolled sat indefinitely on the fixed greeting lockup over the
+     starfield, which reads as a splash that never clears (the entrance
+     ritual above it HAD already dismissed; the greeting is a separate
+     element, which is why the ritual's CSS failsafe never touched it).
+     If the page is still parked at the top once the ritual has had its
+     moment, drive the arrival the way a scroll would: tween the real
+     scroll position through the .env-arrival runway to the hero, so
+     the ScrollTrigger choreography plays exactly as designed —
+     greeting lifts, starfield exits, aurora rises, hero copy fades
+     in. Any genuine user input (wheel, touch, pointer, scroll keys)
+     cancels instantly, a scroll position the tween didn't set aborts
+     it, and it never runs twice in a tab session. Skipped for
+     prefers-reduced-motion: the greeting is display:none there and
+     motion is the visitor's stated boundary. */
+  useEffect(() => {
+    const reduce =
+      window.matchMedia &&
+      window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+    if (reduce) return;
+    let seen = false;
+    try {
+      seen =
+        !!window.sessionStorage.getItem("al-arrival-auto");
+    } catch (e) {}
+    if (seen) return;
+    if (!root.current) return;
+    const hero = root.current.querySelector(".hero");
+    if (!hero) return;
+    const docEl = document.documentElement;
+    let cancelled = false;
+    let raf = 0;
+    let lastSet = null;
+    const markDone = () => {
+      try {
+        window.sessionStorage.setItem("al-arrival-auto", "1");
+      } catch (e) {}
+    };
+    const detach = () => {
+      window.removeEventListener("wheel", cancel);
+      window.removeEventListener("touchstart", cancel);
+      window.removeEventListener("pointerdown", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+    const cancel = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (raf) cancelAnimationFrame(raf);
+      docEl.style.scrollBehavior = "";
+      markDone();
+      detach();
+    };
+    const onKey = (e) => {
+      if (
+        [
+          "ArrowDown",
+          "ArrowUp",
+          "PageDown",
+          "PageUp",
+          " ",
+          "Home",
+          "End",
+        ].includes(e.key)
+      )
+        cancel();
+    };
+    window.addEventListener("wheel", cancel, { passive: true });
+    window.addEventListener("touchstart", cancel, {
+      passive: true,
+    });
+    window.addEventListener("pointerdown", cancel);
+    window.addEventListener("keydown", onKey);
+    const startTimer = setTimeout(() => {
+      if (cancelled) return;
+      // The visitor already scrolled on their own (or the browser
+      // restored a mid-page position): the arrival is theirs now.
+      if (window.scrollY > 2) {
+        cancel();
+        return;
+      }
+      const target =
+        hero.getBoundingClientRect().top + window.scrollY;
+      if (target <= 2) {
+        cancel();
+        return;
+      }
+      // The stylesheet's scroll-behavior:smooth would animate every
+      // step of the tween and fight it; park it until the tween ends.
+      docEl.style.scrollBehavior = "auto";
+      const t0 = performance.now();
+      const DURATION = 1300;
+      const step = (now) => {
+        if (cancelled) return;
+        // A scroll position the tween didn't set means something else
+        // (scrollbar drag, another script) owns the scroll — yield.
+        if (
+          lastSet !== null &&
+          Math.abs(window.scrollY - lastSet) > 4
+        ) {
+          cancel();
+          return;
+        }
+        const p = Math.min(1, (now - t0) / DURATION);
+        const eased =
+          p < 0.5
+            ? 2 * p * p
+            : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const y = Math.round(target * eased);
+        window.scrollTo(0, y);
+        lastSet = y;
+        if (p < 1) {
+          raf = requestAnimationFrame(step);
+        } else {
+          docEl.style.scrollBehavior = "";
+          markDone();
+          detach();
+        }
+      };
+      raf = requestAnimationFrame(step);
+    }, 1600);
+    return () => {
+      clearTimeout(startTimer);
+      if (raf) cancelAnimationFrame(raf);
+      docEl.style.scrollBehavior = "";
+      detach();
     };
   }, []);
   return (
