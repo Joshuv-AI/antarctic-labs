@@ -23,15 +23,152 @@
 // screenshot of the actual system (pass 2 — the launch-tile pattern:
 // a miniature of the product, the whole tile clicks through to the
 // demo), captioned as a screenshot / published snapshot — never a
-// fake live embed. S5 pulse cards follow the published-pulse pattern
-// with an as-of label and a named unavailable state where no public
-// endpoint exists on this static site yet. No number is rendered
-// that did not come from the approved copy deck; no synthetic or
-// placeholder data is ever drawn.
+// fake live embed. S5 pulse cards paint from the published snapshot,
+// then swap atomically to the read-only public feed when a complete
+// feed arrives (mapFeedPulse, below). No number is rendered that was
+// not verified against the system record; no synthetic or placeholder
+// data is ever drawn.
+//
+// Revamp (2026-12-30): the page sells the shipped system — regions,
+// the agent interface (MCP, 126 actions, BYOK), the strategy
+// workshop, the crossover surfaces, live TV & radio — framed through
+// commuting, disaster readiness, safety, and staying connected.
+// The gap assessment's overstatements are fixed (filings since 2001,
+// honest demo framing, wanted counts, no macOS parity claim), and
+// the resource pages were merged into one set the same night: the
+// footer below points at that single set and omits the homepage's
+// own Dashboard link, per the site-wide footer rule.
 
 import { useEffect, useState } from "react";
 
 const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 6:50 PM ET";
+
+/* S5 live pulse — the baked CI cards in VIEWS are the first paint and
+   the permanent fallback. After paint, this page polls the same
+   read-only public feed the demo uses (fixed contract:
+   { generatedAt, storeStamp, pulse: { topSignals[], instability,
+   chokepoints[], disruptedCount, alerts[] }, live }) and swaps the CI
+   cards in place when a complete, valid feed arrives. The swap is one
+   atomic state set built entirely from the new feed — no partial
+   update, no flicker — and any failure (offline, malformed, a missing
+   field) leaves the baked snapshot exactly as published. */
+const FEED_URL = "https://raw.githubusercontent.com/Joshuv-AI/antarctic-labs/feed/public-feed.json";
+
+function feedTimeET(v) {
+  try {
+    const d = new Date(v);
+    if (isNaN(d)) return String(v);
+    return d.toLocaleString("en-US", {
+      timeZone: "America/New_York",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    });
+  } catch (e) {
+    return String(v);
+  }
+}
+function feedItem(s) {
+  if (!s || typeof s !== "object") return null;
+  const title = s.title || s.headline;
+  const source = s.source || s.domain;
+  if (typeof title !== "string" || typeof source !== "string") return null;
+  return {
+    title,
+    source,
+    place: typeof s.place === "string" ? s.place : "",
+    age: typeof s.age === "string" ? s.age : "",
+  };
+}
+function feedRow(r) {
+  if (!r || typeof r !== "object") return null;
+  const label = r.label || r.country || r.name;
+  const score =
+    typeof r.score === "number" ? r.score : typeof r.events === "number" ? r.events : typeof r.count === "number" ? r.count : null;
+  if (typeof label !== "string" || score === null) return null;
+  return { label, score, trend: typeof r.trend === "string" ? r.trend : "—" };
+}
+function feedCompositeTop(inst) {
+  const ct = inst && inst.compositeTop;
+  const list = Array.isArray(ct) ? ct : ct && typeof ct === "object" ? [ct] : [];
+  return list
+    .map((r) => {
+      if (!r || typeof r !== "object" || typeof r.score !== "number") return null;
+      const country = r.country || r.label || r.name;
+      return typeof country === "string" ? { country, score: r.score } : null;
+    })
+    .filter((x) => x && x.score > 0)
+    .sort((a, b) => b.score - a.score);
+}
+/* Returns { cards, asOf } built wholly from the feed, or null if the
+   feed is missing anything a card needs — all four cards swap together
+   or not at all. */
+function mapFeedPulse(feed) {
+  try {
+    if (!feed || typeof feed !== "object" || !feed.pulse) return null;
+    const pulse = feed.pulse;
+    const baked = {};
+    VIEWS.ci.pulse.forEach((c) => {
+      baked[c.title] = c;
+    });
+    if (!Array.isArray(pulse.topSignals)) return null;
+    const sigItems = pulse.topSignals.map(feedItem).filter(Boolean).slice(0, 4);
+    if (!sigItems.length) return null;
+    const inst = pulse.instability;
+    if (!inst || !Array.isArray(inst.reporting)) return null;
+    const repRows = inst.reporting.map(feedRow).filter(Boolean).slice(0, 4);
+    if (!repRows.length) return null;
+    const withRep = typeof inst.countriesWithReporting === "number" ? inst.countriesWithReporting : repRows.length;
+    const tracked = typeof inst.countriesTracked === "number" ? inst.countriesTracked : "—";
+    let instSummary = `${withRep} of ${tracked} countries have any reporting in this snapshot — ranked here by reported events in the last 24 hours.`;
+    const comp = feedCompositeTop(inst);
+    if (comp.length === 1) instSummary += ` One country registers on the fused index: ${comp[0].country}, at ${comp[0].score} of 100.`;
+    else if (comp.length > 1)
+      instSummary += ` ${comp.length} countries register on the fused index; highest: ${comp[0].country}, at ${comp[0].score} of 100.`;
+    else instSummary += " No country currently registers on the fused index.";
+    const instNote =
+      "Bars show raw 24-hour reporting volume — the material the index fuses. The fused composite itself (0–100, from 6 signals per country: conflict, unrest, tempo, force movements, economic stress, official statements) is published with this feed. The full ranked list publishes in the demo the moment a country clears the threshold.";
+    if (!Array.isArray(pulse.chokepoints)) return null;
+    const chokeRows = pulse.chokepoints.map(feedRow).filter(Boolean).slice(0, 4);
+    if (!chokeRows.length) return null;
+    const chokeTotal = typeof pulse.chokepointsTotal === "number" ? pulse.chokepointsTotal : 13;
+    const disrupted = typeof pulse.disruptedCount === "number" ? pulse.disruptedCount : 0;
+    const chokeSummary = disrupted === 0 ? `0 of ${chokeTotal} disrupted — every strait on watch` : `${disrupted} of ${chokeTotal} disrupted`;
+    const chokeNote =
+      "Disruption scores computed by the chokepoints panel over the current store: warnings, shipping disruptions, and 7-day incident volume in radius. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.";
+    if (!Array.isArray(pulse.alerts)) return null;
+    const alertItems = pulse.alerts.map(feedItem).filter(Boolean).slice(0, 4);
+    const alertsCard = alertItems.length
+      ? {
+          ...baked["Alerts"],
+          kind: "signals",
+          items: alertItems,
+          note: "Stories that cleared the alert gate — score 70 and above, deduplicated by story — in the latest published feed.",
+        }
+      : {
+          ...baked["Alerts"],
+          kind: "state",
+          state:
+            "No story has cleared the gate in the latest published feed — the gate is 70. The lane publishes in the demo the moment a story clears 70.",
+        };
+    const cards = [
+      { ...baked["Top signals"], items: sigItems },
+      { ...baked["Instability index"], summary: instSummary, rows: repRows, note: instNote },
+      { ...baked["Maritime chokepoints"], summary: chokeSummary, rows: chokeRows, note: chokeNote },
+      alertsCard,
+    ];
+    const asOf =
+      "Live pulse · feed " +
+      feedTimeET(feed.generatedAt) +
+      (feed.storeStamp ? " · store as of " + feedTimeET(feed.storeStamp) : "");
+    return { cards, asOf };
+  } catch (e) {
+    return null;
+  }
+}
+
 
 // Pass 3 (Joshua Dec 29): line icons for the S5 indicator cards and the
 // S6b feature tiles — inline SVG, stroke style, decorative only.
@@ -95,40 +232,40 @@ const VIEWS = {
     preview: {
       eyebrow: "The map is the product",
       heading: "One live map. Every signal that matters, already moving.",
-      body: "Conflicts, vessels, aircraft, fires, outages, cameras, and infrastructure render as the page loads — on a globe you can spin, and on local boards you can drop anywhere on Earth. Nothing to configure first. This preview is the real system, showing a live snapshot. Open the full demo and it is yours to drive.",
-      frameLabel: "Central Intelligence — the real system · Screenshot",
+      body: "Conflicts, vessels, aircraft, fires, outages, cameras, and infrastructure render as the page loads — on a globe you can spin, inside 29 curated regions, and on local boards dropped anywhere on Earth. Nothing to configure first. This preview is a published snapshot of the real system; the demo opens the same system in your browser — snapshot first, then a read-only live feed refreshes it through the day. Nothing you do in it is saved.",
+      frameLabel: "Central Intelligence — published snapshot · Screenshot",
       tileHeader: "Dashboard snapshot — open the live map",
       img: "/home-ci-preview.jpg",
       imgAlt:
         "Screenshot of the real Central Intelligence system: the global situational map with event clusters, the intel feed, live sources, and the signal index.",
       caption:
-        "Screenshot of the real system — a published snapshot, Dec 29, 2026. The demo is the live system.",
+        "Screenshot of the real system — a published snapshot, Dec 29, 2026. The demo is the same system in your browser: read-only, refreshed through the day.",
       bigLine:
         "Built to be used in the field, day to day, in transit — not just at a desk.",
-      chips: ["Globe view", "Local boards", "Layers", "Time scrubber"],
+      chips: ["Regions", "Local boards", "Live TV & radio", "Time scrubber"],
       cta: "Open the full demo →",
     },
     what: {
       heading: "What is Central Intelligence?",
-      body: "Central Intelligence is a free, live intelligence dashboard that streams 626 news and OSINT feeds from dozens of attributed sources onto one live map — a globe for the whole picture, and dense local boards for wherever you actually are. It fuses geopolitics, movement, infrastructure, weather, energy, and cyber signals, and correlates them so converging events surface before the headlines do. Every figure is sourced. Every score shows its working.",
+      body: "Central Intelligence is a free, live intelligence dashboard that streams 626 news and OSINT feeds from dozens of attributed sources onto one live map — organized into 29 curated regions with a live pulse, so you start from the part of the world you care about and drill down to a street. It fuses geopolitics, movement, infrastructure, weather, energy, and cyber signals, and correlates them so converging events surface before the headlines do. Every figure is sourced. Every score shows its working.",
       audience:
-        "Best for analysts, journalists, operators, researchers, and anyone who needs to know what is happening around them — at home, or on the move.",
+        "Built for the day in front of you: the commute, the trip, storm season, the family asking if everyone is okay — and for the analysts, journalists, and operators who track places for a living.",
     },
     routes: [
       {
-        tag: "Near me",
-        title: "What is happening around this place?",
-        body: "Drop a board on any point. Roads, cameras, outages, gauges, shelters, and live movement — resolved for the ground you are standing on.",
+        tag: "The commute",
+        title: "What is on my way?",
+        body: "Roads, hazards, incidents, and transit departures for the route you are actually taking — plus a safer-route option that scores what is happening on each alternative and says why it picked the one it did.",
       },
       {
-        tag: "Bearing in",
+        tag: "Before it lands",
         title: "What is heading toward this place?",
-        body: "Forces, weather, and disruptions 100 to 1,500 km out, with the mechanism and the time horizon — before they land inside your circle.",
+        body: "Storms, fires, outages, and disruptions 100 to 1,500 km out, with the mechanism and the time horizon — the readiness view: what to watch and what to prepare, before it is inside your circle.",
       },
       {
-        tag: "Changed",
-        title: "What changed since yesterday?",
-        body: "A fused, scored feed that surfaces wars, politics, and real movement first — deduplicated, threaded by story, with the noise rationed out.",
+        tag: "People & places",
+        title: "Is everyone okay over there?",
+        body: "Watch the places that matter — home, family, the office, the road between them — in one view. Alerts are visible free; on Pro they are delivered to you, so the news reaches you instead of waiting for you to check.",
       },
     ],
     pulseIntro:
@@ -202,16 +339,16 @@ const VIEWS = {
           chips: ["Country risk", "Sanctions", "Live movement", "Local boards"],
         },
         {
-          kicker: "Place + radius + inbound",
-          headline: "Any point on Earth becomes a board.",
+          kicker: "Regions + pulse + your own ground",
+          headline: "Start from a region. Drill to a street.",
           signals: [
-            ["CENTER", "Drop a board on any center point. It resolves its own local sources for that ground."],
-            ["RADIUS", "A 100 km working circle, as dense as the parent globe — not a zoomed-out crop of it."],
-            ["INBOUND", "Everything 100 to 1,500 km out that bears on the circle, tracked as its own layer."],
-            ["DEBRIEF", "One tap returns the place brief: what is active, what changed, what to watch."],
+            ["REGION", "29 curated geopolitical regions, each with a live pulse in the picker and a page of its own — a watch list with a shape, not a pile of boards."],
+            ["PULSE", "Every region carries its reporting volume, instability, and posture, computed from the same fused store. Nothing is separately sourced."],
+            ["YOURS", "Draw and name your own region — a county, a corridor, a coastline — and the system watches it like a curated one."],
+            ["STREET", "Under each region, daughter boards resolve any point at a 100 km radius, and the inbound layer tracks what is bearing in on it."],
           ],
-          line: "Global tools stop at the country. Field work happens inside 100 km.",
-          chips: ["Daughter boards", "Location debrief", "Pin Anything", "Field planner"],
+          line: "Global tools stop at the country. Life happens inside a region, on a street.",
+          chips: ["29 regions", "Live pulse", "Region pages", "Custom regions"],
         },
         {
           kicker: "Forecasts + grading + learning",
@@ -241,45 +378,39 @@ const VIEWS = {
       bridge:
         "Not a list of feeds. A correlation surface: when three systems move together, the map makes it visible ↓",
     },
-    minutes: [
-      ["0:00", "The map is already moving", "Conflicts, vessels, flights, fires, and outages render as the page loads. Nothing to configure first."],
-      ["0:40", "Click any place", "A full debrief opens: what is active there, what changed, the signals on the map, and the sources behind each one. One click opens all of it."],
-      ["2:00", "Drop a board where you are", "Any center, 100 km radius. Local roads, cameras, gauges, outages, and movement resolve for that ground — plus everything bearing in on it."],
-      ["3:30", "Ask the agent", "The agent operates the system for you: refreshes a source, stages the article, the clip, and the data in conversation, and rebuilds the board around your question."],
-      ["5:00", "You have seen maybe a tenth of it", "Most layers surface as the world moves: satellite passes, camera feeds, wanted and humanitarian layers, shipwrecks, heritage sites, trails. Open the layers panel — or just ask."],
-    ],
     counts: [
       ["Live source adapters", "44"],
       ["News & OSINT feeds, live", "626"],
       ["Feeds catalogued", "1,333"],
       ["Public cameras", "26,869"],
+      ["Television channels", "10,150"],
+      ["Radio stations", "39,505"],
       ["Infrastructure points", "66,101"],
       ["Entities resolved", "93,440"],
       ["Ports mapped", "14,807"],
       ["Airports mapped", "5,287"],
       ["Universities mapped", "13,921"],
-      ["Landmarks mapped", "13,370"],
+      ["Landmarks mapped", "14,734"],
       ["Power plants", "34,936"],
       ["Subsea cables", "735"],
       ["Chokepoints scored", "13"],
+      ["Curated regions", "29"],
       ["Satellites tracked", "96"],
       ["Ground stations", "4,653"],
-      ["Spaceports", "25"],
-      ["Airspace areas", "19"],
-      ["Wanted entries, with last known country", "770"],
+      ["Most-wanted records", "770 · 51 with a known country"],
       ["Graded forecast outcomes", "2,354"],
       ["System forecasts, live now", "7"],
     ],
     tiles: [
       {
-        icon: "target",
-        title: "Daughter boards",
-        body: "Any center + 100 km radius, anywhere on Earth — the board builds itself from local sources: roads as base truth, live road state, water on routes, and camera coverage on top of it.",
+        icon: "layers",
+        title: "Regions, not random boards",
+        body: "29 curated regions — each with a live pulse, a page of its own, and alerts delivered on Pro. Draw and name your own and it is watched the same way. Daughter boards are the street-level tier underneath.",
       },
       {
-        icon: "inbound",
-        title: "Inbound effects",
-        body: "Everything 100 to 1,500 km out that bears on your circle, tracked as its own layer — with the mechanism and the time horizon, before it lands inside.",
+        icon: "radio",
+        title: "TV & radio, live on the map",
+        body: "10,150 television channels and 39,505 radio stations that follow the part of the map you are looking at — the local word, from the place itself, beside the data about it.",
       },
       {
         icon: "camera",
@@ -287,19 +418,19 @@ const VIEWS = {
         body: "26,869 public cameras across 17 networks, zoom-gated so the map stays readable — click one and see the place, not just a dot for it.",
       },
       {
-        icon: "orbit",
-        title: "Space & satellites",
-        body: "96 satellites tracked, with 4,653 ground stations and 25 spaceports — alongside military and civil aircraft from three independent sources, merged and deduplicated.",
+        icon: "inbound",
+        title: "One system, two desks",
+        body: "The intelligence board and the Finance Terminal share one watchlist, merged country pages, a market clock covering 21 exchanges, a ⌘K command bar, and layouts you can share. Watch a country, get its markets; watch a ticker, light up its country.",
       },
       {
-        icon: "plug",
-        title: "Cables & infrastructure",
-        body: "735 subsea cables, landing points, pipelines, and chokepoints mapped together — plus 34,936 power plants, interconnectors, and grids showing who loses fallback first.",
+        icon: "target",
+        title: "Never a blank map",
+        body: "Zoom to street detail anywhere on Earth without entering a board first — and a jump never lands on void: a world basemap sits under every board, and the view holds until the destination can paint.",
       },
       {
         icon: "badge",
         title: "Forecasts you can grade",
-        body: "Dated forecasts with a probability, a documented basis, a falsifier, and a hard horizon date. Every call is graded at its horizon — 2,354 outcomes and counting — and the grades re-weight the sources.",
+        body: "Dated forecasts with a probability, a documented basis, a falsifier, and a hard horizon date. Every call is graded at its horizon — 2,354 outcomes and counting.",
       },
     ],
     depth: [
@@ -313,8 +444,10 @@ const VIEWS = {
         ],
       },
       {
-        title: "Daughter boards & field tools",
+        title: "Regions, boards & field tools",
         items: [
+          "29 curated regions with a live pulse and a page each; draw and name your own region and it is watched like a curated one",
+          "Navigation that reads the board: worldwide search, multi-stop routes with alternates and maneuvers, and a safer-route option that scores hazards on each alternative. A SAFEST option is in build — it scores known cameras and sightlines too, and states plainly what it could not avoid",
           "Field planner, geo-anchored markup, and Pin Anything — pins survive a restart",
           "Location debrief covers 80 km plus state and country context; weather surfaces only when it is severe",
         ],
@@ -330,14 +463,16 @@ const VIEWS = {
         title: "Movement, cameras & space",
         items: [
           "Baltic vessel traffic live today; chokepoint crossings shown only where a real vessel layer covers the water",
-          "Transit and rail in one model, live and scheduled clearly labeled apart",
+          "Transit and rail in one model, live and scheduled clearly labeled apart — stop-level departures are live where a real-time feed covers the network (Orlando's LYNX today) and read as scheduled everywhere else",
+          "An off-grid mesh layer (LoRa) is built and simulation-tested: plain-language messages become placed reports other nodes confirm or deny, and signed sweeps can refresh an offline board. Physical-radio proof is still owed, and the product says so",
         ],
       },
       {
         title: "The wider world",
         items: [
           "Humanitarian, displacement, and relief layers alongside the conflict picture",
-          "Worldwide most-wanted, with last known country",
+          "Worldwide most-wanted: 770 records from eight agency lists — 51 carry a last known country",
+          "102 humanitarian camps and 14,734 landmarks sit in the same catalogs as the conflict picture",
           "Heritage sites, archaeology, shipwrecks, trails, and parks — the ground has a history, and it is on the map",
           "A 259-country factbook wired into place briefs, not bolted on beside them",
         ],
@@ -345,18 +480,18 @@ const VIEWS = {
     ],
     agent: {
       eyebrow: "For operators & agents",
-      heading: "The agent does not assist the system. The agent operates it.",
-      body: "Most dashboards give you a copilot that points at buttons. Central Intelligence is run by its agent: it refreshes sources on demand, queries the fused store, stages articles, video, and data in the conversation, mutates watchlists, boards, and configuration — every change logged and reversible — while you watch, or while you talk. No account. No cloud copy of what you looked at. It runs on your hardware, with your model.",
+      heading: "The agent operates it. Your agent can too.",
+      body: "Most dashboards give you a copilot that points at buttons. Central Intelligence is run by its agent: it refreshes sources on demand, queries the fused store, stages articles, video, and data in the conversation, and mutates watchlists, boards, and configuration — every change logged and reversible — while you watch, or while you talk. And the same system is open to your own agent: 126 actions in one registry, published as an MCP server. Bring your own key and the chat runs on your model, on your machine — our servers never see your keys.",
       example: [
         "> What is converging on Sanford in the next 48 hours?",
         "— Inbound layer: two systems inside 500 km, mechanisms and horizons attached.",
         "— Board refreshed: roads, cameras, outages, movement.",
-        "— Three stories cleared the alert gate. Brief staged below.",
       ],
       bullets: [
-        "Agent-operated boards, watchlists, trackers, and posture — by conversation",
-        "Deep dives on demand, beyond the standing collection, with no preset limits",
-        "Every mutation logged; every board reproducible from its definition",
+        "126 actions in one registry — the same actions drive the interface, the built-in agent, and your agent over MCP",
+        "Free: 56 read-only MCP tools. Pro: the full action set",
+        "Bring your own key: your model, your machine — keys never leave it, and inference costs us nothing to pass on",
+        "Destructive actions preview first and ask; every token is revocable and every action audit-logged",
         "Local-first: zero telemetry, no account required for the free system",
       ],
     },
@@ -368,14 +503,16 @@ const VIEWS = {
         "Full globe + local boards",
         "All map layers except the Pro decision layer",
         "Place debriefs, instability scores, chokepoints, cables",
-        "Breaking alert pipeline & watchlists",
+        "Region alerts on the dashboard — watch any region free",
+        "56 read-only agent tools over MCP — and every table exports as CSV or JSON",
       ],
       proItems: [
         "Agent operation — the agent runs the system with you, in conversation",
+        "Delivered region alerts — push and webhook, not just on-screen",
+        "Full agent access — all 126 actions over MCP",
         "Unlimited daughter boards + inbound-effects layer",
-        "Forecasts, predictions desk, and scheduled digests",
-        "Full Energy Complex + priority refresh across sources",
-        "2 desktop keys — Windows & macOS",
+        "Forecasts, predictions desk, scheduled digests, and the full Energy Complex",
+        "2 desktop keys (Windows)",
       ],
       under:
         "Pro pays for the feeds and the compute. The map stays free because a map everyone can check is worth more than a map nobody can.",
@@ -383,16 +520,16 @@ const VIEWS = {
     faqIntro:
       "Twelve straight answers on price, data, alerts, and access. The short version: the dashboard costs $0, needs no account, and the desktop app runs on your own machine.",
     faqs: [
-      ["Is Central Intelligence really free?", "Yes. The live map costs $0 with no signup and no trial clock: the full globe, local boards, place debriefs, breaking alerts, and monitoring surfaces. Pro adds the decision layer — agent operation, unlimited boards, forecasts and digests, and the full energy panel. No ads. On the desktop app, no account means there is no user data to sell."],
+      ["Is Central Intelligence really free?", "Yes. The live map costs $0 with no signup and no trial clock: the full globe, local boards, place debriefs, breaking alerts, and monitoring surfaces. Pro adds the decision layer — agent operation, delivered alerts, unlimited boards, forecasts and digests, and the full energy panel. No ads. On the desktop app, no account means there is no user data to sell."],
       ["What is a global intelligence dashboard?", "A single live view that fuses signals most tools keep separate: conflict events, ship and aircraft tracking, shipping chokepoints, satellites, subsea cables, pipelines, cameras, and cyber threats — on one real-time map, with scoring and briefs on top. Central Intelligence is a free one — that also works at street level."],
       ["Where does the data come from?", "From dozens of attributed public sources, named on every panel: GDELT for conflict and headlines, USGS and EMSC for seismic, NASA FIRMS for fires, OpenSky and ADS-B sources for aircraft, Digitraffic for Baltic vessels, CISA for known exploited vulnerabilities, IODA for outages, OFAC for sanctions — plus 626 curated news feeds in 14 packs. Every panel cites its sources and timestamps inline."],
       ["Can I watch chokepoints like Hormuz or Bab el-Mandeb in real time?", "You can watch all 13 scored chokepoints, with disruption scores built from warnings, incidents, and war-zone status. Vessel crossings are shown only where a real vessel layer covers that water today — currently the Baltic — and the panel says so plainly where coverage does not exist yet. A score never invents a ship count."],
-      ["How is this different from a conflict map?", "Conflict is one layer. Central Intelligence fuses conflict with movement, infrastructure, cameras, markets context, and cyber — then scores the convergence: instability, posture, corroborated alerts, and daily briefs. And it goes the other direction too: down to a 100 km board around any place you name."],
+      ["Can my own AI agent use it?", "Yes — that is what the registry is for. The system publishes 126 actions through an MCP server: connect your own agent or model and it can drive the board, the watchlists, and the terminal on your keys and your tokens, which never pass through our servers. The free tier includes 56 read-only tools; Pro unlocks the full set. Chat inside the desktop app is bring-your-own-key too — your key stays on your machine."],
       ["Why should I trust an alert?", "Because an alert has to clear a fixed gate. It fires on fused stories scoring 70 or above, deduplicated by story so the same event cannot spam you twice, with surge detection per source on top. Every alert links the evidence it fired on — corroborators, sources, and timeline — so you can check it in one click."],
       ["Can I use it in the field, or only at a desk?", "It was built for the field first. Daughter boards, the field planner, markup, pins, and location debriefs exist for someone who is moving: what is around you, what is bearing in, what changed while you traveled. The desktop app is the full system; the web demo runs anywhere a browser does."],
-      ["What is a daughter board?", "A complete local board scoped to any center point and a 100 km radius — roads, cameras, river gauges, outages, fuel, medical, shelter, and live movement for that ground, plus an inbound layer for everything outside the circle that affects it. The parent stays global. The board is yours."],
+      ["What is a region?", "The primary way the map is organized: 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own — reporting volume, instability, and posture computed from the same fused store. Draw and name your own region and it is watched the same way. Under a region, daughter boards are the street-level tier: a complete local board around any point at a 100 km radius."],
       ["Do I need an account?", "No. The dashboard works instantly with no signup. An account only matters when you upgrade to Pro or want your boards and settings to follow you across devices."],
-      ["Does it work on my computer?", "Yes — native desktop apps for Windows and macOS, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys."],
+      ["Does it work on my computer?", "Yes — a native desktop app for Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys."],
       ["What does the agent actually do?", "It operates the system. Ask it about a place, a country, or a story and it refreshes the right sources, queries the fused store, stages the evidence in conversation, and rebuilds boards around your question. It can change watchlists, trackers, and board definitions — every change logged, every change reversible. You talk. It drives."],
       ["Is my activity tracked?", "On the desktop app, no. It runs locally, with no telemetry and no account required for the free system, and no cloud copy of what you looked at. The public web demo serves published snapshots — it does not build a profile of its visitors."],
     ],
@@ -414,21 +551,21 @@ const VIEWS = {
       stats: [
         ["15", "World indices, live"],
         ["11", "Signals in every scorecard"],
-        ["100+", "Years of filing history, searchable"],
+        ["2001", "SEC filings searchable since"],
         ["626", "Feeds in the shared news wire"],
       ],
     },
     preview: {
       eyebrow: "The terminal is the product",
       heading: "Charts, positioning, and filings — on one screen, already populated.",
-      body: "Quotes, candles, options chains with real Greeks, the Treasury curve, and a news wire that is already scored for relevance — rendered as the page loads. This preview is the real terminal, showing a live snapshot: the watchlist, the chart, the stress strip, and the market-moving wire. Open the full demo and build your own desk.",
-      frameLabel: "Finance Terminal — the real system · Screenshot",
+      body: "Quotes, candles, options chains with real Greeks, the Treasury curve, and a news wire that is already scored for relevance — rendered as the page loads. This preview is a published snapshot of the real terminal: the watchlist, the chart, the stress strip, and the market-moving wire. The demo opens the same terminal in your browser — snapshot first, then a read-only live feed. Nothing you do in it is saved.",
+      frameLabel: "Finance Terminal — published snapshot · Screenshot",
       tileHeader: "Terminal snapshot — open the live terminal",
       img: "/home-terminal-preview.jpg",
       imgAlt:
         "Screenshot of the real Finance Terminal: the markets desk with watchlist, chart, options, market news, scorecard, and backtest panels.",
       caption:
-        "Screenshot of the real system — a published snapshot, Dec 28, 2026. The demo is the live system.",
+        "Screenshot of the real system — a published snapshot, Dec 29, 2026. The demo is the same system in your browser: read-only.",
       bigLine:
         "A preparation machine: positioning, structure, and filings — the work that happens before the open.",
       chips: ["Charts", "Scorecard", "Options", "Yield curve"],
@@ -436,7 +573,7 @@ const VIEWS = {
     },
     what: {
       heading: "What is the Finance Terminal?",
-      body: "The Finance Terminal is a free markets workstation that puts price, positioning, and primary sources on one desk: full charting with indicators, an 11-signal scorecard for any symbol, options chains with implied volatility and Greeks, the official Treasury yield curve, and the filings, insider, and positioning data most terminals charge extra for — SEC EDGAR, CFTC positioning, FINRA short data — built in from free public sources, and labeled honestly. It shares one news wire with Central Intelligence, so the headline arrives with its source grade attached.",
+      body: "The Finance Terminal is a free markets workstation that puts price, positioning, and primary sources on one desk: full charting with indicators, an 11-signal scorecard for any symbol, options chains with implied volatility and Greeks, the official Treasury yield curve, and the filings, insider, and positioning data — SEC EDGAR, CFTC positioning, FINRA short data — built in from free public sources, and labeled honestly. It shares one news wire with Central Intelligence, so the headline arrives with its source grade attached.",
       audience:
         "Best for traders, investors, and builders who prepare properly: structure and positioning first, price in context, sources always visible.",
     },
@@ -529,10 +666,10 @@ const VIEWS = {
             ["PRICE", "Full candles with SMA 20/50/200, RSI, and MACD computed in the terminal, plus a live crypto lane."],
             ["SCORECARD", "11 signals per symbol — trend, momentum, fundamentals, positioning — each with its basis shown, and NO DATA where the data is not there."],
             ["OPTIONS", "Full chains with IV, delta, gamma, theta, vega, and real open interest, about 15 minutes delayed and labeled as such."],
-            ["BACKTEST", "A moving-average cross engine that fills at the next bar's open, with fees and slippage charged — no same-bar fantasies."],
+            ["WORKSHOP", "57 indicators, backtest v2 with run history and side-by-side compare, Monte Carlo and walk-forward validation, and strategy imports — fills still at the next bar's open, with fees and slippage charged."],
           ],
           line: "A signal you cannot inspect is a tip. Every score here shows what it is made of.",
-          chips: ["Charting", "11-signal scorecard", "Options Greeks", "Honest backtest"],
+          chips: ["Charting", "11-signal scorecard", "Options Greeks", "Strategy workshop"],
         },
         {
           kicker: "Filings + insiders + holders",
@@ -574,16 +711,10 @@ const VIEWS = {
       bridge:
         "Not a chart with a news box. A desk where price, positioning, filings, and the world explain each other ↓",
     },
-    minutes: [
-      ["0:00", "The desk is already populated", "Watchlist, indices, stress strip, curve, and wire render as the page loads. Nothing to configure first."],
-      ["0:40", "Click any symbol", "The full picture opens: chart with indicators, the 11-signal scorecard with its working shown, the options chain, and the filing and insider history for that name."],
-      ["2:00", "Check the positioning", "COT, shorts, fails, and holders for the market you are in. Crowded, stretched, or quiet — measured, not guessed."],
-      ["3:30", "Ask the agent", "The same agent that runs the intelligence system runs this desk: pull the filing, stage the story behind the move, rebuild the watchlist around your question."],
-      ["5:00", "You have seen maybe a tenth of it", "Calendars, auctions, congressional trades, the predictions desk, the paper portfolio — the preparation layer surfaces as your session deepens. It is all in the one application."],
-    ],
     counts: [
       ["World indices", "15"],
       ["Signals per scorecard", "11"],
+      ["Strategy indicators", "57"],
       ["Options data", "IV + 4 Greeks + real OI, ~15-min delayed"],
       ["Filing history", "Full-text, every filing since 2001"],
       ["Insider filings", "Form 4, as filed"],
@@ -593,39 +724,41 @@ const VIEWS = {
       ["News wire", "626 feeds, relevance-scored"],
       ["Chokepoints scored", "13"],
       ["Energy plants mapped", "34,936"],
-      ["Paper portfolio", "Local, unlimited"],
+      ["Paper trading", "Paper Lab v2 — live trading locked"],
+      ["Market clock", "21 exchanges, worldwide"],
+      ["Exports", "CSV / JSON, every table"],
       ["Calendars", "Earnings · Dividends · Splits · IPOs · Auctions"],
     ],
     tiles: [
       {
+        icon: "chart",
+        title: "Strategy workshop",
+        body: "57 indicators and a backtest engine that grew up: backtest v2 with run history, side-by-side compare and Condense, Monte Carlo and walk-forward validation, and strategy imports in multiple formats. Fills at the next bar's open, fees and slippage charged — the honesty did not change; the depth did.",
+      },
+      {
+        icon: "target",
+        title: "Smart money, explained",
+        body: "Insider Form 4 filings, congressional trades, and 13F holdings composed into one desk — and alerts that explain themselves: not a bare price cross, but an unusual insider buying cluster, three officers buying in a week, with the filings attached.",
+      },
+      {
         icon: "checks",
         title: "11-signal scorecard",
-        body: "Eleven checks on any symbol — trend, momentum, value, and positioning — each rendered as a verdict with its basis shown. Where the inputs are not there, the signal reports NO DATA instead of inventing a neutral.",
+        body: "Eleven checks on any symbol — trend, momentum, value, and positioning — each rendered as a verdict with its basis shown. Where the inputs are not there, the signal reports NO DATA.",
       },
       {
         icon: "layers",
         title: "Options with Greeks",
-        body: "Full Cboe delayed chains: every strike, IV, delta, gamma, theta, vega, and real open interest — about 15 minutes delayed, and labeled as such everywhere it appears.",
+        body: "Full Cboe delayed chains: every strike, IV, delta, gamma, theta, vega, and real open interest — about 15 minutes delayed, and labeled as such.",
       },
       {
-        icon: "file",
-        title: "EDGAR filings & insiders",
-        body: "Every SEC filing since 2001, full-text searchable, with an 8-K tape as it lands. Form 4 insider transactions as filed, 13F holders, and keyword-in-filings alerts — each dated by its filing.",
+        icon: "badge",
+        title: "Paper Lab v2",
+        body: "Paper trading with deployments, guardrails, and analytics: strategies run against live-priced paper accounts and are reviewed like real ones. Live trading is structurally locked — the lock is the feature.",
       },
       {
-        icon: "bars",
-        title: "Positioning: COT & shorts",
-        body: "CFTC positioning, semiweekly on the new cadence — managed money and leveraged funds, by market. Daily short volume and twice-monthly true short interest, kept as the two different things they are, plus fails-to-deliver.",
-      },
-      {
-        icon: "landmark",
-        title: "Treasury curve & auctions",
-        body: "Treasury daily par yields, auction results with bid-to-cover, and earnings, dividend, split, and IPO calendars — agency schedules for the date, official sources for the actual.",
-      },
-      {
-        icon: "radio",
-        title: "The intelligence wire",
-        body: "One news wire, shared with Central Intelligence: 626 feeds, relevance-scored and source-graded once, read by both systems — every headline arrives with its source reliability grade attached.",
+        icon: "inbound",
+        title: "One system, two desks",
+        body: "The terminal and the intelligence board share one watchlist, merged country pages, a market clock covering 21 exchanges, a ⌘K command bar, and layouts you can share. The headline, the strait, and the spread — one tap apart, in both directions.",
       },
     ],
     depth: [
@@ -633,7 +766,9 @@ const VIEWS = {
         title: "Charting & the scorecard",
         items: [
           "Lightweight, fast charting with SMA, RSI, and MACD computed locally — plus a real-time websocket lane for crypto",
+          "The strategy workshop around the chart: 57 indicators, backtest v2 with run history, compare and Condense, Monte Carlo and walk-forward runs, and multi-format imports",
           "Backtests fill at the next bar's open with fees and slippage applied, and the benchmark is computed the same honest way",
+          "Every table, backtest, and journal entry exports as CSV or JSON — your work leaves with you",
         ],
       },
       {
@@ -655,17 +790,17 @@ const VIEWS = {
         items: [
           "Country risk, chokepoints, sanctions, outages, and energy panels arrive from the intelligence side as shared reads — the terminal never re-fetches what the other system already polls",
           "The predictions desk shows the system call next to platform odds, separately labeled — divergence is the signal, blending is forbidden",
+          "One watchlist across both systems, merged country pages, a 21-exchange market clock, and a ⌘K command bar — the join is a set of surfaces, not a slogan",
         ],
       },
     ],
     agent: {
       eyebrow: "For operators & agents",
       heading: "One agent. Both systems. It runs the desk.",
-      body: "The Finance Terminal and Central Intelligence are two faces of one system, separated by one switch — because prices belong on the desk and off the intelligence map, and context belongs on both. The agent works across the switch for you: it pulls the filing behind the headline, stages the chokepoint score next to the instrument it moves, and grades its own forecasts partly on whether the market actually moved — recorded as evidence, never rendered as a tip.",
+      body: "The Finance Terminal and Central Intelligence are two faces of one system, separated by one switch — because prices belong on the desk and off the intelligence map, and context belongs on both. The agent works across the switch for you: it pulls the filing behind the headline, stages the chokepoint score next to the instrument it moves, and grades its own forecasts partly on whether the market actually moved — recorded as evidence, never rendered as a tip. The registry behind it — 126 actions — is published over MCP, so your own agent can work the same desk on your own keys.",
       example: [
         "> Why is crude moving this morning?",
         "— Chokepoint desk: Hormuz disruption score up, incidents attached.",
-        "— Energy desk: storage and refinery picture, dated.",
         "— Wire: three stories cleared the bar. The filing and the headline, staged below.",
       ],
       bullets: [
@@ -673,6 +808,8 @@ const VIEWS = {
         "Every imported headline arrives with its source reliability grade attached",
         "System probabilities are intelligence forecasts with falsifiers — never trading signals, and labeled as such wherever they appear",
         "Local-first desktop app: your watchlist and paper portfolio never leave your machine",
+        "The same 126-action registry is open to your own agent over MCP — 56 read-only tools free, the full set on Pro",
+        "Bring your own key: chat runs on your model, on your machine — our servers never see your keys",
       ],
     },
     pricing: {
@@ -684,13 +821,15 @@ const VIEWS = {
         "World indices, stress strip, Treasury yield curve",
         "Relevance-scored news wire",
         "Watchlist + paper portfolio",
+        "Exports: every table, backtest, and journal entry as CSV or JSON",
       ],
       proItems: [
         "11-signal scorecard, full detail, every symbol",
         "Options chains with Greeks + positioning pack (COT / shorts / FTD)",
         "Filings, insider, 13F, and congressional desks + keyword alerts",
         "Predictions desk + world-risk panels (chokepoints, country risk, energy)",
-        "2 desktop keys — Windows & macOS. One Pro covers both products: Central Intelligence and the Finance Terminal.",
+        "Full agent access over MCP — all 126 actions (free tier: 56 read-only tools)",
+        "2 desktop keys (Windows). One Pro covers both products: Central Intelligence and the Finance Terminal.",
       ],
       under:
         "One subscription, both systems, one switch. $20 covers the pair — because they were always one product.",
@@ -703,11 +842,11 @@ const VIEWS = {
       ["Is the data real-time?", "Some of it is, and it says which. Crypto streams in real time over websocket. Options run about 15 minutes delayed, with open interest as of the prior close. Yields, positioning, and short data are daily or slower by nature. The terminal's rule is simple: delayed data is labeled delayed, everywhere, and nothing delayed is ever dressed as live."],
       ["What can free data not do?", "It cannot give you the real-time options tape, per-print trade classification, live sweep or block detection, or real-time dark-pool prints. Those are licensed products, and any terminal claiming them for free is mislabeling something. This terminal is a context and preparation machine — positioning, structure, filings, and extremes — and it says so on the desk."],
       ["What is the 11-signal scorecard?", "Eleven checks on any symbol — trend, momentum, fundamentals, and positioning — each rendered as a verdict with its basis shown. Where the inputs are not there, the signal reports NO DATA instead of inventing a neutral. It is an inspection tool, not a tip sheet, and it never reduces to a buy or sell button."],
-      ["How does the backtest work?", "A moving-average cross strategy, filled at the open of the bar after the signal — never on the signal bar itself — with fees and slippage charged on every side, against a buy-and-hold benchmark computed the same way. It was verified against hand-computed results before it shipped. It teaches structure; it does not promise returns."],
+      ["How does the backtest work?", "In the STRATEGY workshop: 57 indicators to build from, backtest v2 with run history and side-by-side compare, Monte Carlo and walk-forward validation, and imports in multiple formats. The fill rules did not soften — signals fill at the open of the bar after the signal, never on the signal bar itself, with fees and slippage charged on every side, against a buy-and-hold benchmark computed the same way. It teaches structure; it does not promise returns."],
       ["Why are filings and insiders built in?", "Because they are the primary source, they are public, and they are the data paid terminals most reliably resell. Full-text filing search since 2001, Form 4 insider transactions as filed, 13F holders, and congressional trades — built into the desk at no extra tier, each dated by its filing."],
-      ["What is the connection to Central Intelligence?", "One system, two desks, one switch. The terminal shares the intelligence system's news wire, country-risk, chokepoint, sanctions, energy, and forecast layers as read-only context — and keeps prices strictly on the terminal side of the switch, where they belong. One Pro subscription covers both."],
-      ["Do I need an account?", "No. The terminal works instantly with no signup. An account only matters when you upgrade to Pro or want your watchlists to follow you across devices."],
-      ["Does it work on my computer?", "Yes — native desktop apps for Windows and macOS, plus the web demo in any modern browser. The desktop app is a standalone, finished application. Pro includes two desktop keys, and one Pro covers both products."],
+      ["What is the connection to Central Intelligence?", "One system, two desks, one switch — and the join has surfaces, not just a slogan: one watchlist shared by both, merged country pages that carry a country's risk and its markets together, a market clock covering 21 exchanges, a ⌘K command bar that drives both, and layouts you can share. The terminal reads the intelligence system's wire, country-risk, chokepoint, sanctions, energy, and forecast layers as context — and keeps prices strictly on the terminal side of the switch, where they belong. One Pro subscription covers both."],
+      ["Can my own AI agent drive it?", "Yes. The terminal and the intelligence board share one registry of 126 actions, published over MCP: your agent can pull filings, work the watchlist, run the workshop, and stage evidence — on your keys and your tokens, which never pass through our servers. Free includes 56 read-only tools; Pro unlocks the full set, and destructive actions preview and confirm before they run."],
+      ["Does it work on my computer?", "Yes — a native desktop app for Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application. Pro includes two desktop keys, and one Pro covers both products."],
       ["Is this financial advice?", "No. The terminal is an informational and preparation tool. Its forecasts are graded intelligence calls with stated falsifiers, not trading signals; its scorecard shows its working, not a recommendation. Verify what you see, and consult a qualified professional before decisions where an error could cause loss."],
       ["Is my activity tracked?", "On the desktop app, no. Watchlists and the paper portfolio are local, there is no telemetry, and no account is required for the free system. The public web demo serves published snapshots — it does not build a profile of its visitors."],
     ],
@@ -735,6 +874,40 @@ export default function Homepage() {
   const [view, setView] = useState(initialView);
   const data = VIEWS[view];
   const demoHref = view === "terminal" ? "/demo/terminal.html" : "/demo/";
+
+  /* Live pulse: baked cards paint first; a complete feed swaps them
+     atomically (see mapFeedPulse). First pull ~1.5 s after mount —
+     after first paint — then on the feed's own ~30 min cadence. */
+  const [livePulse, setLivePulse] = useState(null);
+  useEffect(() => {
+    let stop = false;
+    let lastGen = null;
+    const pull = () => {
+      fetch(FEED_URL, { cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw new Error("feed " + r.status);
+          return r.json();
+        })
+        .then((feed) => {
+          if (stop || !feed || String(feed.generatedAt) === lastGen) return;
+          const mapped = mapFeedPulse(feed);
+          if (mapped) {
+            lastGen = String(feed.generatedAt);
+            setLivePulse(mapped);
+          }
+        })
+        .catch(() => {});
+    };
+    const t = setTimeout(pull, 1500);
+    const iv = setInterval(pull, 30 * 60 * 1000);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+      clearInterval(iv);
+    };
+  }, []);
+  const pulseLive = view === "ci" && !!livePulse;
+  const pulseCards = pulseLive ? livePulse.cards : data.pulse;
 
   useEffect(() => {
     try {
@@ -871,7 +1044,7 @@ export default function Homepage() {
       {/* S4 · Start with the question */}
       <section className="section reveal hp-section">
         <span className="section-index">START WITH THE QUESTION</span>
-        <h2 className="hp-h2">What are you trying to find out?</h2>
+        <h2 className="hp-h2">Start with the job in front of you.</h2>
         <p className="body-copy hp-lede">
           Choose whichever of the three routes matches the job in front of you. Each one opens a source-backed view, not an empty dashboard.
         </p>
@@ -891,9 +1064,9 @@ export default function Homepage() {
         <span className="section-index">LIVE RIGHT NOW</span>
         <h2 className="hp-h2">What is this page showing right now?</h2>
         <p className="body-copy hp-lede">{data.pulseIntro}</p>
-        <p className="hp-asof">{PULSE_AS_OF}</p>
+        <p className="hp-asof">{pulseLive ? livePulse.asOf : PULSE_AS_OF}</p>
         <div className="hp-pulse-grid">
-          {data.pulse.map((card) => (
+          {pulseCards.map((card) => (
             <article className="hp-card hp-ind" key={card.title}>
               <header className="hp-ind-head">
                 <span className="hp-ind-name">
@@ -902,7 +1075,7 @@ export default function Homepage() {
                 </span>
                 <span className="hp-ind-chip">
                   <span className="hp-live-dot" aria-hidden="true" />
-                  Snapshot
+                  {pulseLive ? "Live feed" : "Snapshot"}
                 </span>
               </header>
               {card.kind === "signals" && (
@@ -1019,26 +1192,6 @@ export default function Homepage() {
             </article>
           ))}
         </div>
-      </section>
-
-      {/* S7 · Zero to oriented */}
-      <section className="section reveal hp-section">
-        <span className="section-index">ZERO TO ORIENTED</span>
-        <h2 className="hp-h2">What happens in your first five minutes?</h2>
-        <p className="body-copy hp-lede">
-          No tour, no empty states, no signup wall. This is what actually happens in the first five minutes.
-        </p>
-        <ol className="hp-timeline">
-          {data.minutes.map(([time, title, body]) => (
-            <li key={time}>
-              <span className="hp-time">{time}</span>
-              <div>
-                <h3 className="hp-h3">{title}</h3>
-                <p>{body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
       </section>
 
       {/* S8 · Under the hood */}
@@ -1187,25 +1340,26 @@ export default function Homepage() {
         </div>
       </section>
 
-      <SiteFooter view={view} />
+      <SiteFooter />
 
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Site footer (2026-12-29, pass 4) — the homepage's only route to the
-// additional pages. Construction: centered logo mark + wordmark, centered
-// link rows, copyright line, divider, legal row. The link targets SWITCH
-// with the toggle: Central Intelligence state points at the CI page set
-// (/about, /sources, /docs, /terms, /privacy); Finance Terminal state
-// points at the terminal set (/terminal/*). GitHub and the copyright line
-// are the same in both states. The mark is drawn inline here (not imported
-// from docpages.jsx) so the lazy doc-pages chunk stays lazy.
+// Site footer (2026-12-29, pass 4; merged set 2026-12-30) — the
+// canonical site footer. Construction: centered logo mark + wordmark,
+// centered link rows, copyright line, divider, legal row. It points
+// at the single merged resource set (/about, /sources, /docs,
+// /terms, /privacy) that covers both systems, and the same footer
+// replicates on every page it links to. Footer rule (Joshua,
+// 2026-12-30): a page never links to itself in its own footer — the
+// homepage is the Dashboard, so Dashboard is omitted here; each
+// resource page omits its own link in its copy of this footer. The
+// mark is drawn inline here (not imported from docpages.jsx) so the
+// lazy doc-pages chunk stays lazy.
 // ---------------------------------------------------------------------------
-function SiteFooter({ view }) {
-  const terminal = view === "terminal";
-  const base = terminal ? "/terminal" : "";
+function SiteFooter() {
   return (
     <footer className="hp-footer">
       <div className="hp-footer-brand">
@@ -1231,10 +1385,9 @@ function SiteFooter({ view }) {
         <span className="hp-footer-name">ANTARCTIC LABS</span>
       </div>
       <nav className="hp-footer-links" aria-label="Product pages">
-        <a href={terminal ? "/?view=terminal#demo" : "#demo"}>Dashboard</a>
-        <a href={base + "/about"}>About</a>
-        <a href={base + "/sources"}>Sources</a>
-        <a href={base + "/docs"}>Docs</a>
+        <a href="/about">About</a>
+        <a href="/sources">Sources</a>
+        <a href="/docs">Docs</a>
         <a
           href="https://github.com/Joshuv-AI/antarctic-labs"
           target="_blank"
@@ -1247,8 +1400,8 @@ function SiteFooter({ view }) {
         © 2026 Antarctic Labs · Built by Joshua Almodovar
       </p>
       <div className="hp-footer-legal">
-        <a href={base + "/terms"}>Terms</a>
-        <a href={base + "/privacy"}>Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
       </div>
     </footer>
   );

@@ -269,13 +269,17 @@ const Government = lazyPage("Government");
 const ContactPage = lazyPage("ContactPage");
 const RightsPage = lazyPage("RightsPage");
 const TowerApiPage = lazyPage("TowerApiPage");
-// Doc pages (2026-12-29, homepage pass 4): the footer-linked page system
-// lives in ./docpages.jsx — two independent sets (Central Intelligence:
-// /about /sources /docs /terms /privacy; Finance Terminal: /terminal/*)
-// sharing one docs-style sidebar shell. About, Privacy and Terms now
-// resolve from this chunk; their old pages.jsx implementations are
-// retired in place (no longer imported anywhere). Same shared-promise
-// discipline as the pages chunk: one import, one recovery decision.
+// Doc pages (2026-12-29, homepage pass 4; MERGED 2026-12-30): the
+// footer-linked page system lives in ./docpages.jsx — ONE merged set
+// (/about /sources /docs /terms /privacy) covering both Central
+// Intelligence and the Finance Terminal, in the docs-style sidebar
+// shell, each page carrying the canonical site footer with its own
+// link omitted. The old /terminal/* set is deleted; those URLs 301 at
+// the edge (functions/_middleware.js) with a client-side fallback
+// below. About, Privacy and Terms resolve from this chunk; their old
+// pages.jsx implementations are retired in place (no longer imported
+// anywhere). Same shared-promise discipline as the pages chunk: one
+// import, one recovery decision.
 const importDocChunk = () => importWithChunkRetry(() => import("./docpages.jsx"));
 let docChunkPromise = null;
 const sharedDocChunk = () => {
@@ -296,11 +300,6 @@ const PrivacyPage = lazyDoc("CIPrivacy");
 const TermsPage = lazyDoc("CITerms");
 const SourcesPage = lazyDoc("CISources");
 const DocsPage = lazyDoc("CIDocs");
-const TermAboutPage = lazyDoc("TermAbout");
-const TermSourcesPage = lazyDoc("TermSources");
-const TermDocsPage = lazyDoc("TermDocs");
-const TermTermsPage = lazyDoc("TermTerms");
-const TermPrivacyPage = lazyDoc("TermPrivacy");
 // FaqBlock stays available from the shared lazy pages chunk for the
 // pages that still render one; the homepage no longer renders an FAQ.
 const FaqBlock = lazyPage("FaqBlock");
@@ -365,6 +364,17 @@ function warmCatalogBrowse() {
 
 function App() {
   const [path, setPath] = useState(window.location.pathname);
+  // Page-set merge (2026-12-30): the edge 301s /terminal/about etc. to
+  // the merged pages; if an old URL ever reaches the SPA, follow it
+  // client-side rather than rendering a dead route.
+  useEffect(() => {
+    if (path.startsWith("/terminal/")) {
+      const merged = "/" + path.slice("/terminal/".length);
+      if (["/about", "/sources", "/docs", "/terms", "/privacy"].includes(merged)) {
+        window.location.replace(merged);
+      }
+    }
+  }, [path]);
   const [transitioning, setTransitioning] = useState(false);
   // Tower of Babel in-app boot loader: shown when the library is entered
   // via client-side navigation (the index.html overlay only covers the
@@ -866,21 +876,6 @@ function App() {
         {path === "/docs" && (
           <DocsPage go={go} />
         )}
-        {path === "/terminal/about" && (
-          <TermAboutPage go={go} />
-        )}
-        {path === "/terminal/sources" && (
-          <TermSourcesPage go={go} />
-        )}
-        {path === "/terminal/docs" && (
-          <TermDocsPage go={go} />
-        )}
-        {path === "/terminal/terms" && (
-          <TermTermsPage go={go} />
-        )}
-        {path === "/terminal/privacy" && (
-          <TermPrivacyPage go={go} />
-        )}
         {(path === "/404" ||
           (matchedPattern === null &&
             path !== "/")) && <NotFound go={go} />}
@@ -896,7 +891,11 @@ function App() {
           (the library entry route) the footer line and everything
           below it come off entirely — the reading page ends with the
           book. Every other route keeps the footer untouched. */}
-      {matchedPattern !== "/tower-of-babel/library/:id" && path !== "/" && (
+      {matchedPattern !== "/tower-of-babel/library/:id" &&
+        path !== "/" &&
+        !["/about", "/sources", "/docs", "/terms", "/privacy"].includes(
+          path
+        ) && (
         <footer className="site-footer">
           {/* Footer self-link rule (Joshua 2026-11-20): the footer never
               links to the page you are already on — on each trust page its

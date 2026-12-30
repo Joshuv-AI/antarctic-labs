@@ -74,7 +74,62 @@ const TRUST_LABELS = {
   "/terms": "Terms",
   "/rights-and-sources": "Rights &amp; Sources",
 };
+// Canonical product footer (2026-12-30, page-set merge): the merged
+// product pages (and the homepage) carry the homepage footer — mark,
+// wordmark, Dashboard / About / Sources / Docs / GitHub, copyright
+// line, divider, Terms / Privacy — with the current page's own link
+// omitted, homepage included (its own link is Dashboard). Dashboard
+// points at /demo/ here for the same reason as FOOT404: these static
+// documents have no #demo anchor of their own.
+const PRODUCT_PATHS = ["/", "/about", "/sources", "/docs", "/terms", "/privacy"];
+const PRODUCT_OMIT = {
+  "/": "/#demo",
+  "/about": "/about",
+  "/sources": "/sources",
+  "/docs": "/docs",
+  "/terms": "/terms",
+  "/privacy": "/privacy",
+};
+function footProduct(path) {
+  const omit = PRODUCT_OMIT[path];
+  const links = [
+    ["/demo/", "Dashboard"],
+    ["/about", "About"],
+    ["/sources", "Sources"],
+    ["/docs", "Docs"],
+    ["https://github.com/Joshuv-AI/antarctic-labs", "GitHub"],
+  ]
+    .filter(([href]) => href !== omit && !(path === "/" && href === "/demo/"))
+    .map(([href, label]) => `<a href="${href}">${label}</a>`)
+    .join(" · ");
+  const legal = [
+    ["/terms", "Terms"],
+    ["/privacy", "Privacy"],
+  ]
+    .filter(([href]) => href !== omit)
+    .map(([href, label]) => `<a href="${href}">${label}</a>`)
+    .join(" · ");
+  return `<footer style="text-align: center; margin-top: 3rem;">
+<div>
+<svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+<circle cx="24" cy="24" r="21" stroke="#0f5d75" stroke-width="1.6" opacity="0.9" />
+<ellipse cx="24" cy="24" rx="21" ry="8.5" stroke="#0f5d75" stroke-width="1" opacity="0.55" />
+<ellipse cx="24" cy="24" rx="8.5" ry="21" stroke="#0f5d75" stroke-width="1" opacity="0.55" />
+<path d="M7 26 L17 26 L20.5 19 L25 31 L28.5 24.5 L31 26 L41 26" stroke="#0f5d75" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+</svg>
+<div style="letter-spacing: 0.18em; font-size: 0.85rem; margin-top: 0.35rem;">ANTARCTIC LABS</div>
+</div>
+<nav aria-label="Product pages" style="margin-top: 1rem;">
+${links}
+</nav>
+<p>© 2026 Antarctic Labs · Built by Joshua Almodovar</p>
+<hr />
+<p>${legal}</p>
+</footer>`;
+}
+
 function footFor(path) {
+  if (PRODUCT_PATHS.includes(path)) return footProduct(path);
   if (!TRUST_PATHS.includes(path)) return FOOT;
   const anchor = `<a href="${path}">${TRUST_LABELS[path]}</a>`;
   return FOOT.replace(` · ${anchor}`, "").replace(`${anchor} · `, "");
@@ -132,7 +187,7 @@ const API_FAQS = [
 const HOME_FAQS = [
   {
     q: "Is Central Intelligence really free?",
-    a: "Yes. The live map costs $0 with no signup and no trial clock: the full globe, local boards, place debriefs, breaking alerts, and monitoring surfaces. Pro adds the decision layer — agent operation, unlimited boards, forecasts and digests, and the full energy panel. No ads. On the desktop app, no account means there is no user data to sell.",
+    a: "Yes. The live map costs $0 with no signup and no trial clock: the full globe, local boards, place debriefs, breaking alerts, and monitoring surfaces. Pro adds the decision layer — agent operation, delivered alerts, unlimited boards, forecasts and digests, the full energy panel, and the full agent interface. No ads. On the desktop app, no account means there is no user data to sell.",
   },
   {
     q: "What is a global intelligence dashboard?",
@@ -168,11 +223,11 @@ const HOME_FAQS = [
   },
   {
     q: "Does it work on my computer?",
-    a: "Yes — native desktop apps for Windows and macOS, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys.",
+    a: "The desktop app is Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys (Windows).",
   },
   {
     q: "What does the agent actually do?",
-    a: "It operates the system. Ask it about a place, a country, or a story and it refreshes the right sources, queries the fused store, stages the evidence in conversation, and rebuilds boards around your question. It can change watchlists, trackers, and board definitions — every change logged, every change reversible. You talk. It drives.",
+    a: "It operates the system. Ask it about a place, a country, or a story and it refreshes the right sources, queries the fused store, stages the evidence in conversation, and rebuilds boards around your question. It can change watchlists, trackers, and board definitions — every change logged, every change reversible. The same 126 actions are published to your own agent over MCP — 56 read-only tools free, the full set on Pro — and chat runs on your own model key, which never leaves your machine. You talk. It drives.",
   },
   {
     q: "Is my activity tracked?",
@@ -293,11 +348,11 @@ const PAGES = {
 <p>By the time it is news, you already knew. Free · No signup · Loads in seconds.</p>
 <p>Central Intelligence is a free, live intelligence dashboard that streams 626 news and OSINT feeds from dozens of attributed sources onto one live map — a globe for the whole picture, and dense local boards for wherever you actually are. It fuses geopolitics, movement, infrastructure, weather, energy, and cyber signals, and correlates them so converging events surface before the headlines do. Every figure is sourced. Every score shows its working. Best for analysts, journalists, operators, researchers, and anyone who needs to know what is happening around them — at home, or on the move. Built to be used in the field, day to day, in transit — not just at a desk.</p>
 <h2>The system in numbers</h2>
-<p>44 live source adapters · 626 news &amp; OSINT feeds, live · 1,333 feeds catalogued · 26,869 public cameras · 66,101 infrastructure points · 93,440 entities resolved · 14,807 ports · 5,287 airports · 34,936 power plants · 735 subsea cables · 13 chokepoints scored · 96 satellites tracked · 4,653 ground stations · 2,354 graded forecast outcomes · 7 system forecasts live now.</p>
+<p>44 live source adapters · 626 news &amp; OSINT feeds, live · 1,333 feeds catalogued · 26,869 public cameras · 66,101 infrastructure points · 93,440 entities resolved · 14,807 ports · 5,287 airports · 34,936 power plants · 735 subsea cables · 13 chokepoints scored · 29 curated regions · 10,150 TV channels · 39,505 radio stations · 96 satellites tracked · 4,653 ground stations · 2,354 graded forecast outcomes · 7 system forecasts live now.</p>
 <h2>Two products, one switch</h2>
 <p>The homepage toggles between Central Intelligence and the Finance Terminal — a free markets workstation with full charting, an 11-signal scorecard, options chains with Greeks, the official Treasury yield curve, and SEC EDGAR, CFTC, and FINRA desks built in. One Pro subscription covers both products.</p>
 <h2>Access</h2>
-<p>Free is the observatory. Pro is the operations room. The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro ($20/month) adds agent operation, unlimited daughter boards with the inbound-effects layer, forecasts, the predictions desk, scheduled digests, the full Energy Complex, priority refresh, and 2 desktop keys for Windows &amp; macOS.</p>
+<p>Free is the observatory. Pro is the operations room. The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro ($20/month) adds agent operation, delivered region alerts (push and webhook), the full 126-action agent interface (free includes 56 read-only tools), unlimited daughter boards with the inbound-effects layer, forecasts, the predictions desk, scheduled digests, the full Energy Complex, priority refresh, and 2 desktop keys (Windows).</p>
 <p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>
 <details class="home-faq-static">
 <summary>Questions, answered</summary>
@@ -316,12 +371,16 @@ ${faqSection(HOME_FAQS)}
 <p>Most intelligence tools show one slice of reality: a conflict map, a ship tracker, a market terminal, a weather feed. Central Intelligence puts the slices on one surface so they can explain each other.</p>
 <h3>Geopolitics and conflict</h3>
 <p>A posture assessment for 186 countries and an instability score with a published formula, computed from a fused event store — conflict, unrest, force movements, and official statements, each graded with its corroboration shown.</p>
+<h3>Regions</h3>
+<p>The map is organized into 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own — reporting volume, instability, and posture computed from the same fused store. You can draw and name your own region and have it watched the same way; daughter boards are the street-level tier underneath.</p>
 <h3>Movement</h3>
 <p>Civil and military aircraft merged from three independent sources and deduplicated, Baltic vessel traffic, transit and rail in one model with live and scheduled traffic labeled apart, and 13 maritime chokepoints under continuous scoring.</p>
 <h3>Infrastructure</h3>
 <p>66,101 infrastructure points on the map: 735 subsea cables, pipelines, 34,936 power plants, ports, airports, and the grids that connect them — so a disruption can be read against what it actually runs through.</p>
 <h3>Cameras and the ground</h3>
 <p>26,869 public cameras across 17 networks, zoom-gated so the map stays readable, and daughter boards: a complete local picture built around any point on Earth at a 100 km radius — roads, gauges, outages, fuel, medical, shelter.</p>
+<h3>Live media</h3>
+<p>10,150 television channels and 39,505 radio stations carried on the same map, following the part of the world you are looking at — the local word from the place itself, beside the data about it. Catalog counts, dated on the Sources page; a listing never promises a stream plays.</p>
 <h3>Space</h3>
 <p>96 tracked satellites, 4,653 ground stations, and 25 spaceports, with airspace areas and the orbital layer carried on the same globe as everything else.</p>
 <h3>Energy, hazards, and cyber</h3>
@@ -333,27 +392,27 @@ ${faqSection(HOME_FAQS)}
 <li><strong>Sources named on every panel.</strong> Every panel cites the sources behind it and timestamps its readings inline. Where a lane is down, the panel names it down.</li>
 <li><strong>Convergence over noise.</strong> An alert has to clear a fixed gate: fused stories scoring 70 or above, deduplicated by story, with surge detection per source on top. Every alert links the evidence it fired on.</li>
 <li><strong>Forecasts with a record.</strong> System forecasts carry a probability, a documented basis, a falsifier, and a hard horizon date — and the ledger grades them: 2,354 outcomes scored so far.</li>
-<li><strong>Agent-operated, not agent-assisted.</strong> The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible.</li>
+<li><strong>Agent-operated, and open to your agent.</strong> The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible. The same registry — 126 actions — is published to your own agent over MCP: 56 read-only tools on the free tier, the full set on Pro, every token revocable and every action audit-logged. Chat runs bring-your-own-key: your model, on your machine, and our servers never see your keys.</li>
 </ul>
 <h2>Two products, one switch</h2>
 <table>
 <tr><th>Product</th><th>What it is</th></tr>
 <tr><td>Central Intelligence</td><td>The live world picture: geopolitics, movement, infrastructure, cameras, and cyber on one map, with scoring and briefs on top.</td></tr>
-<tr><td>Finance Terminal</td><td>The markets workstation: full charting, an 11-signal scorecard, options with Greeks, the Treasury curve, and the SEC, CFTC, and FINRA desks — reached from the same homepage switch.</td></tr>
+<tr><td>Finance Terminal</td><td>The markets workstation: full charting, an 11-signal scorecard, options with Greeks, the Treasury curve, the strategy workshop, Paper Lab v2, and the SEC, CFTC, and FINRA desks — reached from the same homepage switch. The two systems share one watchlist, merged country pages, a 21-exchange market clock, and a command bar.</td></tr>
 </table>
-<p>It runs wherever you work: the web demo in any modern browser, free with no signup; a standalone desktop application for Windows and macOS; and in the field, through daughter boards, the field planner, markup, pins, and location debriefs.</p>
-<p>44 source adapters · 626 news &amp; OSINT feeds · 26,869 public cameras · 66,101 infrastructure points.</p>
+<p>It runs wherever you work: the web demo in any modern browser, free with no signup — the same system, read-only, refreshed through the day; a standalone desktop application for Windows; and in the field, through daughter boards, the field planner, markup, pins, and location debriefs.</p>
+<p>44 source adapters · 626 news &amp; OSINT feeds · 26,869 public cameras · 66,101 infrastructure points · 29 curated regions · 49,655 TV &amp; radio stations. Counts read from the running system's own catalogs, December 30, 2026.</p>
 <h2>Free is the observatory. Pro is the operations room.</h2>
-<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro, at $20 a month, adds agent operation, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys for Windows and macOS. One Pro subscription covers both products.</p>
+<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro, at $20 a month, adds agent operation, delivered region alerts (push and webhook), full agent access — all 126 actions over MCP, where free includes 56 read-only tools — unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys (Windows). One Pro subscription covers both products.</p>
 <h2>Origin</h2>
 <p>Antarctic Labs began in October 2026, as a proprietary trading and computing firm working from one position: own the hardware, own the systems, and let the results decide what grows. Central Intelligence and the Finance Terminal are the systems the firm built for its own work — watching the world its capital moves through, and the markets it moves through it in — released as public products, with the map free.</p>
 <h2>Mission</h2>
 <p>A clear picture of the world should not be a luxury good, priced for governments and funds and out of everyone else's reach. The goal is a credible, live picture of the world that anyone with a browser can open — with every figure sourced, every score showing its working, and nothing behind the map hidden from the people reading it.</p>
 <h2>Who builds it</h2>
-<p>Antarctic Labs is built and run by Joshua Almodovar, its founder — operations, logistics, and accounting, and the direction of the firm. Andrew Owens leads engineering and systems: the trading algorithms developed in-house, the server build, and the systems the firm runs on. Jay is the firm's partner on the ground in the Philippines — location, infrastructure sourcing, and compliance — where the firm is establishing a commercial office and a small data center around machines it owns and operates.</p>
+<p>Antarctic Labs is built and run by Joshua Almodovar, its founder — operations, logistics, and accounting, and the direction of the firm. Andrew Owens leads engineering and systems: the trading algorithms developed in-house, the server build, and the systems the firm runs on.</p>
 <table>
 <tr><th scope="row">Structure</th><td>Private partnership</td></tr>
-<tr><th scope="row">Bases</th><td>United States · Philippines</td></tr>
+<tr><th scope="row">Base</th><td>United States</td></tr>
 <tr><th scope="row">Client work</th><td>None</td></tr>
 <tr><th scope="row">Founded</th><td>October 2026</td></tr>
 </table>
@@ -401,7 +460,7 @@ PAGES["/privacy"] = {
   description:
     "Privacy Policy for Central Intelligence and antarctic-labs.com: no account on the free tier, no sale of personal data, preferences stored on your device, and Pro payments processed by Stripe.",
   body: `<h1>Privacy policy</h1>
-<p>Last updated: December 29, 2026. This policy explains how Antarctic Labs handles information when you use Central Intelligence and this website. It is written in plain language and is not legal advice.</p>
+<p>Last updated: December 30, 2026. This policy explains how Antarctic Labs handles information when you use Central Intelligence, the Finance Terminal, and this website. It is written in plain language and is not legal advice.</p>
 <h2>The short version</h2>
 <ul>
 <li>The free dashboard works without an account and without signup.</li>
@@ -415,6 +474,8 @@ PAGES["/privacy"] = {
 <p><strong>Usage and diagnostics.</strong> This website uses PostHog for privacy-oriented, anonymous visitor analytics — page views and an anonymous identifier kept between visits — and our host, Cloudflare, keeps standard server and request logs (IP address, user agent, request metadata) for security and reliability. The Tower of Babel library pages show advertising served by Google AdSense, which uses cookies as described below; the dashboard pages carry no advertising.</p>
 <p><strong>Preferences.</strong> Settings such as your homepage view choice, watchlists, and board definitions are stored in your browser's local storage or in the desktop app on your device — not on our servers.</p>
 <p><strong>The desktop app.</strong> The desktop application runs locally, with no telemetry and no account required for the free system. There is no cloud copy of what you looked at.</p>
+<p><strong>Bring-your-own-key.</strong> Agent chat and agent operation support bring-your-own-key model access: you supply your own model provider key, it is stored and used on your machine, and requests go from your machine to your provider. Our servers never receive, transmit, log, or store your provider keys.</p>
+<p><strong>Agent-interface tokens.</strong> Tokens for the programmatic agent interface are credentials we issue: they are stored hashed, shown once at issue, and revocable by you at any time from within the app. We never share them.</p>
 <p><strong>Cookies.</strong> Essential storage keeps the site working and remembers preferences on this device. Analytics storage is the anonymous PostHog identifier described above. On the library pages only, Google AdSense advertising cookies apply: you may opt out of personalized advertising at <a href="https://adssettings.google.com">Google Ads Settings</a> and <a href="https://www.aboutads.info">aboutads.info</a>, and you can refuse or delete cookies in your browser at any time, though some features may work less well without them.</p>
 <h2>How we use information</h2>
 <p>To operate and secure the service, process subscriptions, understand anonymous traffic patterns well enough to keep the site fast and reliable, and answer you when you write to us. That is the whole list.</p>
@@ -446,7 +507,7 @@ PAGES["/terms"] = {
   description:
     "Terms of use for Central Intelligence and antarctic-labs.com: free access as-is, Pro subscriptions billed through Stripe, acceptable use, and the intelligence disclaimer.",
   body: `<h1>Terms of use</h1>
-<p>Last updated: December 29, 2026. These terms govern your use of Central Intelligence — the dashboard, the desktop application, and the public pages at antarctic-labs.com — operated by Antarctic Labs. They are written in plain language. This page is not legal advice.</p>
+<p>Last updated: December 30, 2026. These terms govern your use of Central Intelligence and the Finance Terminal — the dashboard, the desktop application, the terminal, and the public pages at antarctic-labs.com — operated by Antarctic Labs. They are written in plain language. This page is not legal advice.</p>
 <h2>Accepting these terms</h2>
 <p>You accept these terms by opening the dashboard, launching the desktop application, or subscribing to Pro. If you do not agree, do not use the service. If you accept on behalf of an organization, you confirm you are authorized to bind it, and "you" then means that organization.</p>
 <h2>The service</h2>
@@ -459,6 +520,8 @@ PAGES["/terms"] = {
 <p>You agree not to: use the service unlawfully, or to harm, harass, surveil, or endanger any person; use the service in a high-risk system — one where failure or inaccuracy could result in death, serious injury, or severe physical or environmental damage; circumvent plan limits, access controls, or the gated decision layer; scrape or redistribute the service's fused data as a standalone database or feed; disrupt, overload, or attempt to gain unauthorized access to the service or its infrastructure; or misrepresent affiliation with or endorsement by Antarctic Labs. Nothing here prohibits lawful journalism, academic research, or regulatory compliance work using the public information the service surfaces.</p>
 <h2>Intelligence disclaimer</h2>
 <p><strong>Read this carefully.</strong> The service aggregates data from third-party and open sources and generates automated analysis. That information is provided as-is and as-available, without warranty of accuracy, completeness, or timeliness; it may be delayed, incomplete, wrong, or misattributed, and may reflect the errors of its underlying sources; and it is not professional advice — not financial, investment, legal, security, medical, or safety advice. <strong>Do not rely on the service for decisions where errors could cause loss or harm — including trading, travel, security, or life-safety decisions — without independently verifying the information.</strong> Scores and forecasts are probabilistic and can be confidently wrong. You are responsible for how you use the information.</p>
+<h2>Agent interface and programmatic access</h2>
+<p>The service publishes a programmatic agent interface (MCP), accessed by token. A token is a credential: keep yours confidential; you are responsible for everything done with it. Tier gates and rate limits apply — read-only tools on the free tier, the full action registry on Pro. Acceptable use: call the interface for your own analysis and operation of your own boards, watchlists, and alerts. You may not resell or redistribute the service's fused data as a standalone feed, use tokens to circumvent plan limits, or use the interface to disrupt the service. You may revoke any of your tokens at any time from within the app; revocation is immediate. We may revoke or suspend a token used in breach of these terms, with the action and its reason recorded in the audit log your account can read. Bring-your-own-key model access uses your own provider key, supplied and used on your machine; we never receive it. The Finance Terminal is covered by these terms as well: it is not a brokerage, places no orders, and all of its trading is paper trading; backtest results are historical simulations, not a promise of future performance.</p>
 <h2>Third-party sources</h2>
 <p>The data on the map belongs to the sources that publish it; the service keeps their attribution attached and names them on every panel, and the full inventory is on the <a href="/sources">Sources</a> page. Links to outside sites are not under our control, and we are not responsible for their content or practices.</p>
 <h2>The rest of this site</h2>
@@ -632,197 +695,19 @@ PAGES["/tower-of-babel/donate"] = {
 // Full HTML document for a main route, or null when the path is not a
 // server-rendered main route.
 
-// Doc pages (2026-12-29, homepage pass 4): static mirrors of the
-// footer-linked page system — /sources, /docs and the Finance Terminal
-// set under /terminal/*. Copy mirrors src/docpages.jsx; keep in sync.
-PAGES["/terminal/about"] = {
-  path: "/terminal/about",
-  title: "About — Finance Terminal | ANTARCTIC LABS",
-  description:
-    "Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, free to open.",
-  body: `<h1>The market, with its paperwork attached.</h1>
-<p>Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, and free to open.</p>
-<h2>What it is</h2>
-<p>Finance Terminal is not a brokerage. You cannot buy or sell anything in it, and it never touches an exchange order book. It is an intelligence workspace for the part of trading that happens before a decision: reading the tape, checking who is positioned where, reading what a company actually filed, and knowing what prints next on the calendar.</p>
-<p>Five views, one desk:</p>
-<ul>
-<li><strong>MARKETS</strong> — the home desk. Watchlist, chart with indicators, an 11-signal scorecard, the options desk, the Treasury yield curve, world indices, and the news wire — on one screen.</li>
-<li><strong>CALENDAR</strong> — what happens next: earnings, dividends, splits, IPOs, and the macro week ahead, with the next major release always in view.</li>
-<li><strong>STRATEGY</strong> — backtesting with honest fills. Rules are tested against history the way a fill would actually happen — at the next bar's open, with costs taken out.</li>
-<li><strong>BOTS</strong> — the Paper Lab. Automated strategies run against live-priced paper accounts. Paper only: live trading is locked, by design.</li>
-<li><strong>JOURNAL</strong> — the record. Paper trades, notes, and reviews, kept next to the data that produced them.</li>
-</ul>
-<h2>Built on public data</h2>
-<p>Almost everything a retail terminal charges for at the data layer is sitting in free, public sources — exchange-published delayed quotes, the SEC's own filing system, the Treasury's own yield files, the CFTC's own positioning reports. Finance Terminal is wired to those primary sources directly, and every panel names its source and its delay. Where a number is delayed, the page says delayed. Where a source is unreachable, the panel says so instead of drawing something plausible.</p>
-<p>21 data routes · 15 world indices · 11 scorecard signals · 5 views.</p>
-<h2>Free and Pro</h2>
-<p>The terminal is free to open — no signup, no account. Pro ($20/mo) unlocks the deeper desks: the full scorecard and options views, the complete filings and positioning history, and the strategy tooling. Free is the desk. Pro is the research department behind it.</p>
-<p><strong>Delayed data, zero delay in honesty.</strong></p>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
-};
-
-PAGES["/terminal/sources"] = {
-  path: "/terminal/sources",
-  title: "Sources — Finance Terminal | ANTARCTIC LABS",
-  description:
-    "Where every Finance Terminal number comes from: 21 data routes over named public sources — Yahoo, Cboe, Treasury, FRED, SEC EDGAR, CFTC, FINRA, Nasdaq — with every delay stated on its face.",
-  body: `<h1>Where every number comes from.</h1>
-<p>Every panel in Finance Terminal is fed by a named public source. This page is the full inventory: what each source is, what it feeds, and how old the data can be before we stop calling it current. Inventory reconciled with the routes the terminal actually calls — if a source is not listed here, the terminal is not using it.</p>
-<p>21 data routes · 9 primary source systems · 0 paid data feeds · 15 world indices · 13 calendar &amp; macro routes · ~15 min options delay (labeled, always).</p>
-<h2>Market data</h2>
-<h3>US equities &amp; indices — Yahoo chart API</h3>
-<p>Quotes, candle history, and the 15 world indices. An unofficial public endpoint; prices are exchange-delayed (typically ~15 minutes) and the terminal labels them as such. The same endpoint family already feeds the market stress strip (VIX, oil, gold, bitcoin, the dollar index).</p>
-<h3>Crypto — Kraken, Coinbase Exchange, Binance Vision</h3>
-<p>Public exchange APIs, keyless and official. The one genuinely real-time class in the terminal; a live websocket lane (Binance) feeds crypto charts.</p>
-<h3>Forex — Frankfurter (ECB and central-bank reference rates)</h3>
-<p>Daily reference rates, not interbank streaming quotes — the terminal presents them as reference rates, because that is what they are. No lawful free real-time FX feed exists, and we do not pretend otherwise.</p>
-<h2>Options</h2>
-<h3>Cboe delayed chains</h3>
-<p>Full option chains with implied volatility, delta/gamma/theta/vega, and real open interest, published by the exchange on a ~15-minute delay; open interest is end-of-day. This is delayed data and the options desk says so on its face. There is no real-time OPRA tape in this terminal, at any price tier — per-print flow classification, sweep detection, and streaming greeks are paid-tape products and are not simulated here.</p>
-<h2>Rates</h2>
-<h3>US Treasury — daily par yield curve</h3>
-<p>From the Treasury's own published files: the curve the terminal draws is the government's own numbers.</p>
-<h3>TreasuryDirect &amp; the FiscalData API</h3>
-<p>Auction results and issuance and demand data (bid-to-cover included).</p>
-<h3>FRED (Federal Reserve Bank of St. Louis)</h3>
-<p>The fredgraph series feed for rate history and macro series; the cleanest public backbone in finance data.</p>
-<h2>Filings &amp; insiders</h2>
-<h3>SEC EDGAR — the full stack</h3>
-<p>Company submissions, XBRL fundamentals (revenue growth, net margin feed the scorecard), full-text filing search back to 2001, Form 4 insider transactions, 13F datasets. Keyless and public; EDGAR asks only for a declared user-agent and a fair-access rate (≤10 requests/second), and the terminal stays well inside both. Filings appear minutes after a company files them — the same data paid terminals resell.</p>
-<h2>Positioning</h2>
-<h3>CFTC Commitments of Traders</h3>
-<p>Disaggregated futures positioning (managed money, swap dealers, producers) by market. Cadence note: as of December 16, 2026 the COT publishes semiweekly — Monday positions on Wednesday, Wednesday positions on Friday, 3:30 PM ET. Most terminals still describe it as weekly; this page won't.</p>
-<h3>FINRA short stack</h3>
-<p>Daily Reg SHO short-volume files and twice-monthly short interest. The terminal never labels short volume as short interest; FINRA itself warns they are different numbers, and the panels keep them apart.</p>
-<h2>Calendars &amp; macro</h2>
-<h3>Nasdaq calendar APIs</h3>
-<p>Earnings (with EPS forecasts), dividends, splits, IPOs. An undocumented website API under personal-use terms; labeled as such here because provenance is part of the product.</p>
-<h3>Forex Factory / FairEconomy macro feed</h3>
-<p>The week-ahead macro spine: central-bank decisions, CPI, payrolls, with the forecast column. The forecast column is the one unofficial input in the calendar; official release dates and actuals come from the agencies and FRED.</p>
-<h2>News wire</h2>
-<h3>The wire</h3>
-<p>Headline tape from keyless RSS (CNBC, MarketWatch, Nasdaq, Benzinga among them), the GlobeNewswire releases firehose, and primary sources with zero lag at origin: Federal Reserve and SEC press feeds, and market-moving EDGAR filings (8-K, Form 4, 13D/G) as they land. Per-symbol wires ride Seeking Alpha and Yahoo ticker feeds. In the terminal, the wire is scored and sorted next to the chart it is likely to move.</p>
-<h2>Freshness rules</h2>
-<p>Applies to every source above: every route answers inside a hard deadline. If a source misses it, the terminal serves the last good payload <strong>labeled STALE with its age</strong>, or a named error if there is nothing good to serve. A panel never draws a synthetic series, a placeholder price, or a smoothed-over gap. No data is a state the interface says out loud.</p>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
-};
-
-PAGES["/terminal/docs"] = {
-  path: "/terminal/docs",
-  title: "Docs — Finance Terminal | ANTARCTIC LABS",
-  description:
-    "Finance Terminal documentation: the five views (Markets, Calendar, Strategy, Bots, Journal), paper trading, backtesting with honest fills, and exactly how fresh every number is.",
-  body: `<h1>Documentation</h1>
-<p>How the terminal is organized, how to work each view, and exactly how fresh every number on the screen is.</p>
-<h2>Introduction</h2>
-<p>Finance Terminal is a markets workspace built on public data: quotes and candles, options chains, the Treasury curve, SEC filings, CFTC positioning, and the macro calendar — arranged as five views over one data layer, with the delay of every feed printed next to it.</p>
-<h2>Getting started</h2>
-<ol>
-<li>Open the demo — no signup, no account, nothing to install for the web version.</li>
-<li>Start in <strong>MARKETS</strong>: pick a symbol from the watchlist, read the chart, then the scorecard.</li>
-<li>Check <strong>CALENDAR</strong> before you form a view — earnings and macro prints move more charts than opinions do.</li>
-<li>Test any rule you believe in <strong>STRATEGY</strong> before you trust it, and let <strong>BOTS</strong> run it on paper before it matters.</li>
-</ol>
-<h2>The five views</h2>
-<h3>MARKETS</h3>
-<p>Watchlist (the terminal keeps its own), chart (candles with SMA 20/50/200, RSI, MACD computed in your browser), the <strong>11-signal scorecard</strong> (each signal votes bullish, bearish, neutral — or NO DATA when its inputs don't exist; two analyst-consensus signals stay NO DATA until a keyless consensus source exists, and the scorecard says so rather than guessing), the <strong>options desk</strong> (nearest expiry, calls/puts, IV, Greeks, open interest — ~15-minute delayed), the <strong>Treasury yield curve</strong>, <strong>15 world indices</strong>, and the <strong>news wire</strong> (the shared intelligence wire, plus a per-symbol tab).</p>
-<h3>CALENDAR</h3>
-<p>Earnings, dividends, splits, and IPOs by date; the macro week and the next release, from the Forex Factory spine with official actuals.</p>
-<h3>STRATEGY</h3>
-<p>The backtester. Moving-average crossover rules over up to ten years of daily bars. Fills happen at the <strong>open of the bar after the signal</strong> — never on the signal bar — and 0.1% combined fee and slippage comes out of every side. If a strategy only works with same-bar fills and no costs, it doesn't work, and this backtester will be the one to tell you.</p>
-<h3>BOTS</h3>
-<p>The Paper Lab: automated strategies running on paper accounts priced from the same delayed feeds as the rest of the terminal. <strong>Live trading is locked.</strong> There is no switch to find; the lock is the feature.</p>
-<h3>JOURNAL</h3>
-<p>Paper trades and notes, reviewable against the scorecard, filings, and calendar state at the time — the record that turns activity into evidence.</p>
-<h2>Paper trading</h2>
-<p>Paper accounts use simulated money only. No real funds are deposited, held, or at risk, and no order from the Paper Lab ever reaches an exchange. Paper prices inherit the terminal's delays (~15 minutes on equities and options), so paper results are evidence about a strategy's logic — not a promise about live execution.</p>
-<h2>Backtesting</h2>
-<p>Backtest results are historical simulations over delayed/end-of-day data with the fill and cost rules stated above. Past simulated performance does not predict future returns, and a backtest cannot model slippage shocks, halts, or liquidity gaps. The STRATEGY view exists to kill bad ideas cheaply, not to certify good ones.</p>
-<h2>Data &amp; freshness</h2>
-<ul>
-<li>Equities and indices: exchange-delayed, typically ~15 minutes.</li>
-<li>Options: ~15-minute delayed; open interest is end-of-day.</li>
-<li>Crypto: real-time public exchange feeds.</li>
-<li>Rates: official daily files (Treasury, FRED).</li>
-<li>Filings: minutes after filing (EDGAR).</li>
-<li>Positioning: COT semiweekly (see Sources); short interest twice-monthly.</li>
-<li>Any panel can show <strong>STALE · SERVING LAST GOOD</strong> — that label means the source missed its deadline and you are looking at the last verified payload, with its age. An error state names the source that failed. Nothing in the terminal is ever silently old.</li>
-</ul>
-<h2>Free vs Pro</h2>
-<p>Free: the full MARKETS desk, the calendar, and the wire — no signup. Pro ($20/mo): the complete scorecard and options desks, full filings/positioning history, and the strategy tooling. Prices and delays are identical across tiers — Pro buys depth, never fresher data, because the data's delay belongs to the source, not the paywall.</p>
-<h2>Quick links</h2>
-<ul>
-<li><strong>New here?</strong> Getting started, above.</li>
-<li><strong>Want to know where a number came from?</strong> <a href="/terminal/sources">Sources</a>.</li>
-<li><strong>Paper or live?</strong> Paper. Always. See Paper trading, above.</li>
-<li><strong>Is this financial advice?</strong> No — see <a href="/terminal/terms">Terms</a>.</li>
-</ul>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
-};
-
-PAGES["/terminal/terms"] = {
-  path: "/terminal/terms",
-  title: "Terms of Use — Finance Terminal | ANTARCTIC LABS",
-  description:
-    "Finance Terminal terms of use: not a brokerage, not investment advice, delayed data as-is, paper trading and backtesting limits, and Pro subscriptions billed through Stripe.",
-  body: `<h1>Terms of use</h1>
-<p>Last updated: December 29, 2026. Plain language, headed sections. These terms cover the Finance Terminal product, operated by Antarctic Labs.</p>
-<h2>What the terminal is</h2>
-<p>Finance Terminal is an information and analysis tool. It is not a brokerage, an exchange, an investment adviser, or a bank. No account with Antarctic Labs holds money, securities, or crypto assets, and no feature of the terminal places, routes, or executes orders.</p>
-<h2>Not investment advice</h2>
-<p>Everything the terminal displays — quotes, scorecards, backtests, positioning, filings summaries, calendar data — is general market information, not a recommendation to buy, sell, or hold any security or asset, and not personalized investment, legal, or tax advice. Decisions you make with this information are yours. Consult a licensed professional for advice about your situation.</p>
-<h2>Data: delayed, sourced, as-is</h2>
-<p>Market data comes from the public sources listed on the Sources page, with the delays stated there (equities and options typically ~15 minutes delayed; open interest end-of-day; reference FX is a daily rate). Data is provided as-is, without warranty of accuracy, completeness, or timeliness. Sources can be wrong, late, or unavailable; the terminal labels stale and unavailable states, but labeling is not a guarantee. Do not use this terminal as the sole basis for time-sensitive trading decisions.</p>
-<h2>Paper trading</h2>
-<p>The Paper Lab (BOTS view) and the paper portfolio are simulations using simulated funds and delayed prices. Paper results do not reflect real execution, liquidity, fees charged by any broker, or market impact, and are not a promise of live results. Live trading is not offered and is locked in the product.</p>
-<h2>Backtesting</h2>
-<p>Backtests are hypothetical historical simulations subject to the fill and cost rules stated in the Docs. Hypothetical performance has inherent limitations: it is prepared with the benefit of hindsight, does not involve financial risk, and cannot account for all market factors. It does not represent actual trading and may not be relied on as an indication of future results.</p>
-<h2>Pro subscriptions</h2>
-<p>Pro is a monthly subscription billed through Stripe. Antarctic Labs never receives or stores your full card number. Cancellation stops the next renewal; access continues to the end of the paid period. Prices may change with notice on this page and in the product before your next renewal.</p>
-<h2>Acceptable use</h2>
-<p>Do not scrape the terminal at rates that degrade it for others, misrepresent its delayed data as real-time data to third parties, or use it to violate the terms of the upstream public sources it draws on (including SEC fair-access rules).</p>
-<h2>Liability</h2>
-<p>To the maximum extent permitted by law, Antarctic Labs' liability arising from use of the terminal is limited to the amount you paid in the twelve months before the claim. The terminal is provided "as is" and "as available."</p>
-<h2>Changes</h2>
-<p>These terms may be updated; the current version always lives at this URL, and material changes will be noted in the product before they take effect.</p>`,
-};
-
-PAGES["/terminal/privacy"] = {
-  path: "/terminal/privacy",
-  title: "Privacy Policy — Finance Terminal | ANTARCTIC LABS",
-  description:
-    "Finance Terminal privacy policy: local-first data, no accounts on the free tier, no sale of personal data, and Pro payments handled by Stripe.",
-  body: `<h1>Privacy policy</h1>
-<p>Last updated: December 29, 2026. The short version: the terminal is local-first, the free tier has no accounts, and we do not sell personal data. The long version is below, in the same order of importance.</p>
-<h2>What we collect</h2>
-<ul>
-<li><strong>Free tier:</strong> no account, no signup. Your watchlist, paper accounts, journal entries, and settings live in the product's local store on your device.</li>
-<li><strong>Pro tier:</strong> an email address for your subscription and receipts. Payment is processed by Stripe; your card details go to Stripe and never touch our servers.</li>
-<li><strong>Basic operational logs:</strong> the site keeps standard server logs (pages and data routes requested, timestamps, error states) to keep the service running and honest about its own uptime.</li>
-</ul>
-<h2>What we do not do</h2>
-<ul>
-<li>We do not sell personal data. We do not rent it, trade it, or share it with data brokers.</li>
-<li>We do not track your trades, paper or otherwise, for anyone else. Your journal is yours.</li>
-<li>We do not run third-party advertising trackers in the terminal.</li>
-</ul>
-<h2>Your data, your device</h2>
-<p>Because the terminal's working data (watchlists, paper portfolios, journal) is stored locally, uninstalling or clearing the product removes it. Subscription records (email, billing status, invoices) are retained as long as tax and accounting rules require, and no longer.</p>
-<h2>Upstream sources</h2>
-<p>When the terminal fetches public data (SEC EDGAR, CFTC, Treasury, exchanges), those requests go to public endpoints for public files. EDGAR asks every client to declare a user-agent with a contact; that contact string is ours, not yours — your identity is not sent to data sources.</p>
-<h2>Cookies</h2>
-<p>The site uses only the cookies it needs to function (session and preference state). No advertising cookies.</p>
-<h2>Changes and contact</h2>
-<p>Material changes to this policy will be noted in the product before they take effect. Questions about privacy reach us through the GitHub repository linked in the sidebar.</p>`,
-};
-
+// Page-set merge (2026-12-30): the Terminal doc set was deleted
+// into the single merged set below (/about /sources /docs /terms
+// /privacy). The old /terminal/* URLs 301 to the merged pages
+// in functions/_middleware.js (LEGACY_REDIRECTS), so no static
+// renders exist for them. Copy mirrors src/docpages.jsx; keep
+// in sync.
 PAGES["/sources"] = {
   path: "/sources",
   title: "Sources — Every Source Behind the Map | ANTARCTIC LABS",
   description:
     "The full Central Intelligence source inventory: 44 adapters, 626 live feeds in 14 packs, posture coverage for 186 countries, 13 scored chokepoints, and the tools.",
   body: `<h1>Every source behind the map, named.</h1>
-<p>The map is only as useful as the signals behind it. Central Intelligence combines 44 source adapters and 626 live news and OSINT feeds — 1,333 catalogued — spanning conflict, movement, infrastructure, space, energy, hazards, and cyber. Inventory snapshot · December 28, 2026 · 626 feeds live of 1,333 catalogued. Counts are read from the feed catalog the system actually runs — if a source is not listed here, the system is not using it.</p>
+<p>The map is only as useful as the signals behind it. Central Intelligence combines 44 source adapters and 626 live news and OSINT feeds — 1,333 catalogued — spanning conflict, movement, infrastructure, space, energy, hazards, and cyber. Inventory snapshot · December 30, 2026 · feed counts from the December 28, 2026 census · 626 feeds live of 1,333 catalogued. Counts are read from the catalogs the system actually runs; this page inventories the feed packs, the principal adapters, and the catalog classes behind the map's layers.</p>
 <p>44 source adapters · 626 live feeds · 14 feed packs · 26,869 public cameras · 66,101 infrastructure points.</p>
 <h2>Fourteen packs. One operating picture.</h2>
 <p>The news wire is organized into fourteen packs — by region, and by the kind of attention the feed deserves. Every feed in the catalog carries a tier, a class, and a language, and every story it produces carries a grade with the working shown: corroborators, cluster, connections, timeline.</p>
@@ -872,9 +757,11 @@ PAGES["/sources"] = {
 </table>
 <h2>How the situation picture is assembled.</h2>
 <p>The situation picture is a fused store, not a pile of tabs. In the December 28, 2026 snapshot the store holds 1,342 events, each one merged from its reporting, deduplicated, and graded — with the corroborators, the cluster it belongs to, and its timeline kept attached, so any event can be audited back to the reports that built it.</p>
-<p>Around the store sit the catalogs that give events their context: 93,440 resolved entities — among them 770 most-wanted entries with last known country, 13,921 universities, 14,807 ports, 5,287 airports, and 25,000 military bases — plus a region-level armed-group presence panel covering 92 groups (presence by region, never zones or lines), 76 humanitarian camps, and UNHCR country data for 114 countries.</p>
+<p>Around the store sit the catalogs that give events their context: 93,440 resolved entities — among them 770 most-wanted entries, 51 of them with a known country, 13,921 universities, 14,807 ports, 5,287 airports, 25,000 military bases, and 14,734 landmarks — plus a region-level armed-group presence panel covering 92 groups (presence by region, never zones or lines), 102 humanitarian camps, and UNHCR country data for 114 countries.</p>
 <p>On top of the store, the forecasts desk keeps the system's own calls on the record: seven live forecasts with horizons from January 26 to March 27, 2027, each carrying a probability, a documented basis, a falsifier, and a hard date. The ledger behind them holds 2,354 graded outcomes — the evidence the system's source weighting learns from, per source and per domain.</p>
-<h2>Tools that answer one question each.</h2>
+<h2>Regions, media, and movement data.</h2>
+<p>Above the country layer sit the 29 curated regions. A region's pulse — reporting volume, instability, posture — is computed from the same fused store, rolled up over the region's own boundary rather than averaged from country scores; custom regions drawn by a user are computed the same way. The media layer carries 10,150 television channels and 39,505 radio stations, catalogued in the December 28, 2026 build census: a catalog entry is a listing, not a promise a stream plays, and playability is labeled on the panel. Road speeds come from measurement where a public measured feed exists — the Netherlands' national feed contributes 12,399 measured-flow segments, live — and fall back to labeled free-flow estimates where none does. Transit runs on GTFS schedules with real-time overlays where agencies publish them: departures are labeled LIVE only where a real-time feed is proven (LYNX, in Orlando) and SCHED where the times are the published schedule (SunRail among them). Transit is information only — the system never sells or books a ticket.</p>
+<h2>Board tools that answer one question each.</h2>
 <h3>Daughter boards</h3>
 <p>A complete local board scoped to any center point and a 100 km radius — roads, cameras, river gauges, outages, fuel, medical, shelter, and live movement for that ground. The parent stays global; the board is yours.</p>
 <h3>Inbound effects</h3>
@@ -913,7 +800,7 @@ PAGES["/docs"] = {
 <li><strong>Let the agent drive</strong> — ask about a place, a country, or a story, and the agent refreshes the right sources, queries the fused store, and stages the evidence in conversation.</li>
 </ul>
 <h2>Getting started</h2>
-<p>Open the demo. There is nothing to install for the web version, no signup, and no trial clock — the map is the product, and it loads with the signals already moving. The desktop app is the full system as a standalone application for Windows and macOS.</p>
+<p>Open the demo. There is nothing to install for the web version, no signup, and no trial clock — the map is the product, and it loads with the signals already moving. The desktop app is the full system as a standalone application for Windows.</p>
 <ul>
 <li><strong>0:00 — The map is already moving.</strong> Conflicts, vessels, flights, fires, and outages render as the page loads. Nothing to configure first.</li>
 <li><strong>0:40 — Click any place.</strong> A full debrief opens: what is active there, what changed, the signals on the map, and the sources behind each one.</li>
@@ -925,16 +812,22 @@ PAGES["/docs"] = {
 <p>The system has two ways of looking at the same store. The globe is the whole picture: every layer, every region, scored and briefed. A local board is the same data at street level, scoped to a center and a radius, built from the sources that cover that ground. The parent stays global; the board is yours — and the inbound layer keeps the two connected, carrying what is outside the circle that will reach inside it.</p>
 <table>
 <tr><th>Surface</th><th>What it is</th><th>Start here</th></tr>
-<tr><td>Web demo</td><td>The live system in any modern browser, free, no signup</td><td><a href="/#demo">Launch the demo</a></td></tr>
-<tr><td>Desktop app</td><td>The full system as a standalone application — Windows and macOS, local-first, agent included</td><td><a href="/#download">Download</a></td></tr>
+<tr><td>Web demo</td><td>The real interface in any modern browser, free, no signup — read-only, running on the public feed, refreshed through the day</td><td><a href="/#demo">Launch the demo</a></td></tr>
+<tr><td>Desktop app</td><td>The full system as a standalone application — Windows, local-first, agent included</td><td><a href="/#download">Download</a></td></tr>
 <tr><td>Documentation</td><td>These pages: the system, its sources, and its terms</td><td><a href="/sources">Sources</a></td></tr>
 </table>
-<p>The homepage switch at the top of the home page flips the whole page between this system and the lab's markets workstation; each product keeps its own pages, linked from its own footer.</p>
+<p>The homepage switch at the top of the home page flips the whole page between this system and the lab's markets workstation. Both products share one set of pages — About, Sources, Docs, Terms, and Privacy, each covering both systems — linked from the footer on every page.</p>
+<h2>Regions</h2>
+<p>Regions are the primary way in: 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own, and the viewport intel feed follows the map — what matters in the part of the world on screen leads, with critical items pinned. Draw your own boundary and the system watches it the same way, as a custom region. Navigation is built into the map: worldwide place search, multi-stop routes with alternates and turn-by-turn maneuvers, and a SAFE route option that scores the hazards on each alternative and says what it could not account for. A further option, SAFEST, is in build — its first slice scores known cameras per alternative — and is not offered until it ships.</p>
+<h2>The agent interface</h2>
+<p>The system publishes its action registry — 126 actions, 53 on the intelligence side and 73 on the terminal side — as an MCP server any compatible agent can connect to. The free tier exposes 56 read-only tools; Pro unlocks the full registry, including state-changing actions, each one audit-logged, with destructive actions gated behind a preview and a confirmation. Tokens are issued per agent and revocable at any time, effective immediately. Chat runs bring-your-own-key: your provider key is used from your machine and never transits or rests on our servers.</p>
+<h2>Delivered alerts</h2>
+<p>Every alert clears the same gate first: fused stories scoring 70 or above, deduplicated by story, with the evidence linked. On the free tier alerts are visible on the dashboard and on region pages. Pro delivers them — push and webhook delivery for region alerts and watchlist events. The gate does not change with the tier; only the delivery does.</p>
 <h2>Free vs Pro</h2>
 <p><strong>Free — $0.</strong> The free tier is a full product, not a trial: the full globe and local boards, all map layers except the Pro decision layer, place debriefs, instability scores, chokepoints, the breaking-alert pipeline, and watchlists. No signup, no trial clock, no ads.</p>
-<p><strong>Pro — $20 / month.</strong> Pro adds the decision layer: agent operation, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys. One Pro subscription covers both of the lab's products.</p>
+<p><strong>Pro — $20 / month.</strong> Pro adds the decision layer: agent operation, delivered region alerts (push and webhook), the full 126-action agent interface, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys (Windows). One Pro subscription covers both of the lab's products.</p>
 <h2>Data &amp; freshness</h2>
-<p>The public web pages serve published snapshots of the system, dated where they appear — this site's own inventory snapshot is December 28, 2026. The desktop app runs the live system locally. In both, the rule is the same: no synthetic data is ever rendered.</p>
+<p>The browser demo runs the real interface read-only on the public feed, refreshed through the day; the desktop app runs the full system locally. Catalog counts are dated where they appear — this site's own inventory snapshot is December 30, 2026. In both, the rule is the same: no synthetic data is ever rendered.</p>
 <ul>
 <li>Every source reports its own state — fresh, stale, gated, or down — by name.</li>
 <li>A lane with no coverage says so on its face; a score never invents a ship count, a camera, or an event.</li>

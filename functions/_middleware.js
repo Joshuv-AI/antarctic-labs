@@ -30,6 +30,13 @@ const LEGACY_REDIRECTS = {
   "/history": "/about",
   "/operator": "/about",
   "/field-interests": "/about",
+  // Page-set merge (2026-12-30): the Terminal doc set was deleted into
+  // the single merged set; the old URLs land on the merged pages.
+  "/terminal/about": "/about",
+  "/terminal/sources": "/sources",
+  "/terminal/docs": "/docs",
+  "/terminal/terms": "/terms",
+  "/terminal/privacy": "/privacy",
 };
 
 // Function / data surfaces that must always pass through untouched.
