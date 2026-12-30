@@ -141,7 +141,7 @@ export const homeFaqs = [
   },
   {
     q: "Does it work on my computer?",
-    a: "Yes — native desktop apps for Windows and macOS, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys.",
+    a: "Yes — a native desktop app for Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application: install it, open it, and the system is live. Pro includes two desktop keys.",
   },
   {
     q: "What does the agent actually do?",

@@ -30,7 +30,7 @@
 // data is ever drawn.
 //
 // Revamp (2026-12-30): the page sells the shipped system — regions,
-// the agent interface (MCP, 126 actions, BYOK), the strategy
+// the agent interface (MCP, 140 actions, BYOK), the strategy
 // workshop, the crossover surfaces, live TV & radio — framed through
 // commuting, disaster readiness, safety, and staying connected.
 // The gap assessment's overstatements are fixed (filings since 2001,
@@ -390,7 +390,7 @@ const VIEWS = {
       ["Ports mapped", "14,807"],
       ["Airports mapped", "5,287"],
       ["Universities mapped", "13,921"],
-      ["Landmarks mapped", "14,734"],
+      ["Landmarks mapped", "39,701"],
       ["Power plants", "34,936"],
       ["Subsea cables", "735"],
       ["Chokepoints scored", "13"],
@@ -472,7 +472,7 @@ const VIEWS = {
         items: [
           "Humanitarian, displacement, and relief layers alongside the conflict picture",
           "Worldwide most-wanted: 770 records from eight agency lists — 51 carry a last known country",
-          "102 humanitarian camps and 14,734 landmarks sit in the same catalogs as the conflict picture",
+          "102 humanitarian camps and 39,701 landmarks sit in the same catalogs as the conflict picture",
           "Heritage sites, archaeology, shipwrecks, trails, and parks — the ground has a history, and it is on the map",
           "A 259-country factbook wired into place briefs, not bolted on beside them",
         ],
@@ -481,14 +481,14 @@ const VIEWS = {
     agent: {
       eyebrow: "For operators & agents",
       heading: "The agent operates it. Your agent can too.",
-      body: "Most dashboards give you a copilot that points at buttons. Central Intelligence is run by its agent: it refreshes sources on demand, queries the fused store, stages articles, video, and data in the conversation, and mutates watchlists, boards, and configuration — every change logged and reversible — while you watch, or while you talk. And the same system is open to your own agent: 126 actions in one registry, published as an MCP server. Bring your own key and the chat runs on your model, on your machine — our servers never see your keys.",
+      body: "Most dashboards give you a copilot that points at buttons. Central Intelligence is run by its agent: it refreshes sources on demand, queries the fused store, stages articles, video, and data in the conversation, and mutates watchlists, boards, and configuration — every change logged and reversible — while you watch, or while you talk. And the same system is open to your own agent: 140 actions in one registry, published as an MCP server. Bring your own key and the chat runs on your model, on your machine — our servers never see your keys.",
       example: [
         "> What is converging on Sanford in the next 48 hours?",
         "— Inbound layer: two systems inside 500 km, mechanisms and horizons attached.",
         "— Board refreshed: roads, cameras, outages, movement.",
       ],
       bullets: [
-        "126 actions in one registry — the same actions drive the interface, the built-in agent, and your agent over MCP",
+        "140 actions in one registry — the same actions drive the interface, the built-in agent, and your agent over MCP",
         "Free: 56 read-only MCP tools. Pro: the full action set",
         "Bring your own key: your model, your machine — keys never leave it, and inference costs us nothing to pass on",
         "Destructive actions preview first and ask; every token is revocable and every action audit-logged",
@@ -509,7 +509,7 @@ const VIEWS = {
       proItems: [
         "Agent operation — the agent runs the system with you, in conversation",
         "Delivered region alerts — push and webhook, not just on-screen",
-        "Full agent access — all 126 actions over MCP",
+        "Full agent access — all 140 actions over MCP",
         "Unlimited daughter boards + inbound-effects layer",
         "Forecasts, predictions desk, scheduled digests, and the full Energy Complex",
         "2 desktop keys (Windows)",
@@ -524,7 +524,7 @@ const VIEWS = {
       ["What is a global intelligence dashboard?", "A single live view that fuses signals most tools keep separate: conflict events, ship and aircraft tracking, shipping chokepoints, satellites, subsea cables, pipelines, cameras, and cyber threats — on one real-time map, with scoring and briefs on top. Central Intelligence is a free one — that also works at street level."],
       ["Where does the data come from?", "From dozens of attributed public sources, named on every panel: GDELT for conflict and headlines, USGS and EMSC for seismic, NASA FIRMS for fires, OpenSky and ADS-B sources for aircraft, Digitraffic for Baltic vessels, CISA for known exploited vulnerabilities, IODA for outages, OFAC for sanctions — plus 626 curated news feeds in 14 packs. Every panel cites its sources and timestamps inline."],
       ["Can I watch chokepoints like Hormuz or Bab el-Mandeb in real time?", "You can watch all 13 scored chokepoints, with disruption scores built from warnings, incidents, and war-zone status. Vessel crossings are shown only where a real vessel layer covers that water today — currently the Baltic — and the panel says so plainly where coverage does not exist yet. A score never invents a ship count."],
-      ["Can my own AI agent use it?", "Yes — that is what the registry is for. The system publishes 126 actions through an MCP server: connect your own agent or model and it can drive the board, the watchlists, and the terminal on your keys and your tokens, which never pass through our servers. The free tier includes 56 read-only tools; Pro unlocks the full set. Chat inside the desktop app is bring-your-own-key too — your key stays on your machine."],
+      ["Can my own AI agent use it?", "Yes — that is what the registry is for. The system publishes 140 actions through an MCP server: connect your own agent or model and it can drive the board, the watchlists, and the terminal on your keys and your tokens, which never pass through our servers. The free tier includes 56 read-only tools; Pro unlocks the full set. Chat inside the desktop app is bring-your-own-key too — your key stays on your machine."],
       ["Why should I trust an alert?", "Because an alert has to clear a fixed gate. It fires on fused stories scoring 70 or above, deduplicated by story so the same event cannot spam you twice, with surge detection per source on top. Every alert links the evidence it fired on — corroborators, sources, and timeline — so you can check it in one click."],
       ["Can I use it in the field, or only at a desk?", "It was built for the field first. Daughter boards, the field planner, markup, pins, and location debriefs exist for someone who is moving: what is around you, what is bearing in, what changed while you traveled. The desktop app is the full system; the web demo runs anywhere a browser does."],
       ["What is a region?", "The primary way the map is organized: 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own — reporting volume, instability, and posture computed from the same fused store. Draw and name your own region and it is watched the same way. Under a region, daughter boards are the street-level tier: a complete local board around any point at a 100 km radius."],
@@ -797,7 +797,7 @@ const VIEWS = {
     agent: {
       eyebrow: "For operators & agents",
       heading: "One agent. Both systems. It runs the desk.",
-      body: "The Finance Terminal and Central Intelligence are two faces of one system, separated by one switch — because prices belong on the desk and off the intelligence map, and context belongs on both. The agent works across the switch for you: it pulls the filing behind the headline, stages the chokepoint score next to the instrument it moves, and grades its own forecasts partly on whether the market actually moved — recorded as evidence, never rendered as a tip. The registry behind it — 126 actions — is published over MCP, so your own agent can work the same desk on your own keys.",
+      body: "The Finance Terminal and Central Intelligence are two faces of one system, separated by one switch — because prices belong on the desk and off the intelligence map, and context belongs on both. The agent works across the switch for you: it pulls the filing behind the headline, stages the chokepoint score next to the instrument it moves, and grades its own forecasts partly on whether the market actually moved — recorded as evidence, never rendered as a tip. The registry behind it — 140 actions — is published over MCP, so your own agent can work the same desk on your own keys.",
       example: [
         "> Why is crude moving this morning?",
         "— Chokepoint desk: Hormuz disruption score up, incidents attached.",
@@ -808,7 +808,7 @@ const VIEWS = {
         "Every imported headline arrives with its source reliability grade attached",
         "System probabilities are intelligence forecasts with falsifiers — never trading signals, and labeled as such wherever they appear",
         "Local-first desktop app: your watchlist and paper portfolio never leave your machine",
-        "The same 126-action registry is open to your own agent over MCP — 56 read-only tools free, the full set on Pro",
+        "The same 140-action registry is open to your own agent over MCP — 56 read-only tools free, the full set on Pro",
         "Bring your own key: chat runs on your model, on your machine — our servers never see your keys",
       ],
     },
@@ -828,7 +828,7 @@ const VIEWS = {
         "Options chains with Greeks + positioning pack (COT / shorts / FTD)",
         "Filings, insider, 13F, and congressional desks + keyword alerts",
         "Predictions desk + world-risk panels (chokepoints, country risk, energy)",
-        "Full agent access over MCP — all 126 actions (free tier: 56 read-only tools)",
+        "Full agent access over MCP — all 140 actions (free tier: 56 read-only tools)",
         "2 desktop keys (Windows). One Pro covers both products: Central Intelligence and the Finance Terminal.",
       ],
       under:
@@ -845,7 +845,7 @@ const VIEWS = {
       ["How does the backtest work?", "In the STRATEGY workshop: 57 indicators to build from, backtest v2 with run history and side-by-side compare, Monte Carlo and walk-forward validation, and imports in multiple formats. The fill rules did not soften — signals fill at the open of the bar after the signal, never on the signal bar itself, with fees and slippage charged on every side, against a buy-and-hold benchmark computed the same way. It teaches structure; it does not promise returns."],
       ["Why are filings and insiders built in?", "Because they are the primary source, they are public, and they are the data paid terminals most reliably resell. Full-text filing search since 2001, Form 4 insider transactions as filed, 13F holders, and congressional trades — built into the desk at no extra tier, each dated by its filing."],
       ["What is the connection to Central Intelligence?", "One system, two desks, one switch — and the join has surfaces, not just a slogan: one watchlist shared by both, merged country pages that carry a country's risk and its markets together, a market clock covering 21 exchanges, a ⌘K command bar that drives both, and layouts you can share. The terminal reads the intelligence system's wire, country-risk, chokepoint, sanctions, energy, and forecast layers as context — and keeps prices strictly on the terminal side of the switch, where they belong. One Pro subscription covers both."],
-      ["Can my own AI agent drive it?", "Yes. The terminal and the intelligence board share one registry of 126 actions, published over MCP: your agent can pull filings, work the watchlist, run the workshop, and stage evidence — on your keys and your tokens, which never pass through our servers. Free includes 56 read-only tools; Pro unlocks the full set, and destructive actions preview and confirm before they run."],
+      ["Can my own AI agent drive it?", "Yes. The terminal and the intelligence board share one registry of 140 actions, published over MCP: your agent can pull filings, work the watchlist, run the workshop, and stage evidence — on your keys and your tokens, which never pass through our servers. Free includes 56 read-only tools; Pro unlocks the full set, and destructive actions preview and confirm before they run."],
       ["Does it work on my computer?", "Yes — a native desktop app for Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application. Pro includes two desktop keys, and one Pro covers both products."],
       ["Is this financial advice?", "No. The terminal is an informational and preparation tool. Its forecasts are graded intelligence calls with stated falsifiers, not trading signals; its scorecard shows its working, not a recommendation. Verify what you see, and consult a qualified professional before decisions where an error could cause loss."],
       ["Is my activity tracked?", "On the desktop app, no. Watchlists and the paper portfolio are local, there is no telemetry, and no account is required for the free system. The public web demo serves published snapshots — it does not build a profile of its visitors."],
