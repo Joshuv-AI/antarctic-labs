@@ -18,6 +18,12 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   };
+  /* Reset framing (item 23): fly to the user's home when one is set,
+     else to a neutral world framing — never to a shipped-in home town. */
+  function flyHomeOrWorld() {
+    var h = (window.CIHome && CIHome.get()) || null;
+    try { window.__crucixGlobeCam(h ? h.lon : 0, h ? h.lat : 20, 9200000); } catch (e) {}
+  }
   function fmtClock(ms) {
     if (!ms) return '—';
     var d = new Date(ms);
@@ -221,7 +227,7 @@
     if (!rs.value) {
       var label = $('#top-region');
       if (label) label.textContent = 'GLOBAL';
-      try { window.__crucixGlobeCam(HOME.lon, HOME.lat, 9200000); } catch (e) {}
+      flyHomeOrWorld();
       return;
     }
     loadPlaces().then(function (ps) {
@@ -414,7 +420,7 @@
     if (v && window.Cesium) v.camera.zoomOut(v.camera.positionCartographic.height * 0.45);
   });
   bindMc('#mc-reset', function () {
-    try { window.__crucixGlobeCam(HOME.lon, HOME.lat, 9200000); } catch (e) {}
+    flyHomeOrWorld();
     var label = $('#top-region');
     if (label) label.textContent = 'GLOBAL';
     var sel = $('#region-select');

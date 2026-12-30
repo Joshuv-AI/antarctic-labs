@@ -73,7 +73,12 @@
     makeProvider(built.url).then(function (prov) {
       if (!store.viewer || store.viewer.isDestroyed() || !on.night) return;
       var old = store.layer;
-      store.layer = v.imageryLayers.addImageryProvider(prov, 1); // above base, below radar + everything else
+      /* Above base AND above the GIBS refinement layer when it is
+         present (globe-imagery.js) — the night shade must darken the
+         refined tiles too; still below radar + everything else. */
+      var termIdx = 1;
+      try { var rl = window.__globeRefinementLayer; if (rl) { var ri = v.imageryLayers.indexOf(rl); if (ri >= 0) termIdx = ri + 1; } } catch (e) {}
+      store.layer = v.imageryLayers.addImageryProvider(prov, termIdx);
       if (old) { try { v.imageryLayers.remove(old, true); } catch (e) {} }
       // subsolar marker
       if (store.sunPts) { v.scene.primitives.remove(store.sunPts); store.sunPts = null; }

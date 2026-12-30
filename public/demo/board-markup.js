@@ -31,7 +31,7 @@
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function boardScope() { try { return 'board:' + boardId; } catch (e) { return 'board:sanford-500'; } }
+  function boardScope() { try { return 'board:' + boardId; } catch (e) { return 'board:unknown'; } }
   function isVis() { try { return typeof vis === 'undefined' || vis.markup !== false; } catch (e) { return true; } }
 
   /* ---------- ground math (board.js helpers are shared globals) ---------- */
@@ -132,6 +132,13 @@
     S.saveTimer = setTimeout(function () {
       fetch('/api/markups', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope: S.scope, strokes: S.strokes, reason: 'board markup edit' }) }).catch(function () {});
+      /* WATCH JOURNAL (Debrief C): markup saves are watch events —
+         coalesced journal-side so a drawing session is one timeline
+         entry, not one per stroke. */
+      if (window.CIWatch) CIWatch.log('markup', {
+        title: 'Markup saved — ' + S.strokes.length + ' stroke' + (S.strokes.length === 1 ? '' : 's') + ' on this board',
+        source: 'YOU', note: 'MARKUP SAVED', coalesceMs: 30000,
+      });
     }, 350);
   }
   function loadScope() {

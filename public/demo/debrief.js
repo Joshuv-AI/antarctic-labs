@@ -2,8 +2,9 @@
    this module only fetches GET /api/debrief (src/debrief.js) and renders it.
    The ranking, the weather guards, and the coverage honesty all live server-
    side; nothing here re-sorts or re-words a line. Used by the parent
-   (index.html, HOME default) and the daughter boards (board.html, the
-   board you are on is the default location). */
+   (index.html, the user's HOME when one is set — item 23) and the
+   daughter boards (board.html, the board you are on is the default
+   location). */
 (function () {
   'use strict';
   function esc(s) {
@@ -14,7 +15,7 @@
     var d = new Date(iso); if (isNaN(d)) return '';
     return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
-  var panel = null, locSel = null, bodyEl = null, current = null;
+  var panel = null, locSel = null, bodyEl = null, current = null, homePlace = null;
 
   function build() {
     panel = document.createElement('aside');
@@ -37,7 +38,12 @@
     populateLocations();
   }
   async function populateLocations() {
-    var opts = ['<option value="home">HOME — SANFORD, FL</option>'];
+    /* HOME option (item 23): only when a home is actually set — the
+       per-user CIHome setting (personal edition seeds one). No home set:
+       no HOME option at all, and the brief defaults to a board instead. */
+    try { homePlace = window.CIHome ? await CIHome.ready : null; } catch (e) { homePlace = null; }
+    var opts = [];
+    if (homePlace) opts.push('<option value="home">HOME — ' + esc(String(homePlace.name || 'HOME').toUpperCase()) + '</option>');
     try {
       var bj = await (await fetch('/api/boards')).json();
       var boards = (bj.boards || []).filter(b => b.enabled !== false);
@@ -60,6 +66,7 @@
     // On a board page, the board you are on is the brief's home.
     var bid = new URLSearchParams(location.search).get('id');
     if (bid && locSel.querySelector('option[value="board:' + bid + '"]')) locSel.value = 'board:' + bid;
+    else if (!homePlace) { var fb = locSel.querySelector('option[value^="board:"]'); if (fb) locSel.value = fb.value; }
   }
   function queryOf(o) {
     if (o.board) return '?board=' + encodeURIComponent(o.board);
@@ -124,6 +131,14 @@
     var tp = document.getElementById('today-panel'); if (tp) tp.hidden = true; // one right-side sheet at a time
     var bid = new URLSearchParams(location.search).get('id');
     if (!o) o = bid ? { board: bid } : {};
+    /* No explicit target and no home set (item 23): brief the first board
+       rather than asking the server for a home that does not exist. With
+       neither boards nor home, load({}) surfaces the server's plain
+       NO_HOME state in the panel. */
+    if (!o.board && !o.place && o.lat == null && !bid && !homePlace && locSel) {
+      var fb2 = locSel.querySelector('option[value^="board:"]');
+      if (fb2) o = { board: fb2.value.slice(6) };
+    }
     if (o.board) locSel.value = 'board:' + o.board;
     else if (o.place) locSel.value = 'place:' + o.place;
     load(o);

@@ -6,13 +6,14 @@
    joins them, each vertex is labeled with its cumulative distance, and the
    bar under the globe reads the last leg (distance + initial bearing) and
    the total. Esc clears the points. Disarming clears too.
-   RINGS: 10/25/50/100 km geodesic circles around HOME (Sanford FL) with
-   labels — a scale reference that rides along when the camera dives.
+   RINGS: 10/25/50/100 km geodesic circles around the user's HOME (the
+   CIHome per-user setting; personal edition seeds it) with labels — a
+   scale reference that rides along when the camera dives. No home set:
+   no rings, and the panel row says so plainly.
    Both live in scene.primitives (never entities), so the snapshot
    renderer's entities.removeAll() never touches them. */
 (function () {
   'use strict';
-  var HOME_FALLBACK = { lat: 28.81, lon: -81.32 };
   var RING_KM = [10, 25, 50, 100];
   var store = { viewer: null, built: false, active: false, pts: [], line: null, dots: null, labels: null,
     rings: null, ringLabels: null, bar: null };
@@ -21,7 +22,7 @@
     if (typeof saved.rings === 'boolean') on.rings = saved.rings; } catch (e) {}
   function saveOn() { try { localStorage.setItem('gmLayers.v1', JSON.stringify(on)); } catch (e) {} }
   var esc = window.GlobeKit.esc; /* canonical copy lives in globe-kit.js */
-  function home() { try { if (typeof HOME !== 'undefined' && HOME) return HOME; } catch (e) {} return HOME_FALLBACK; }
+  function home() { try { return (window.CIHome && CIHome.get()) || null; } catch (e) { return null; } }
   /* spherical helpers (same math family as board.js destPt/havKm) */
   function havKm(a, b) { var R = 6371, dLa = (b.lat - a.lat) * Math.PI / 180, dLo = (b.lon - a.lon) * Math.PI / 180;
     var h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
@@ -105,7 +106,7 @@
   /* ---------- HOME rings ---------- */
   function buildRings() {
     var v = store.viewer, C = window.Cesium; if (!v || !C || store.rings) return;
-    var h = home();
+    var h = home(); if (!h) return; /* no home set — no rings to build */
     var coll = new C.PolylineCollection(), labels = new C.LabelCollection();
     RING_KM.forEach(function (r) {
       var pts = [];
@@ -117,10 +118,18 @@
         style: C.LabelStyle.FILL_AND_OUTLINE });
     });
     coll.show = on.rings; labels.show = on.rings;
-    store.rings = coll; store.ringLabels = labels;
+    store.rings = coll; store.ringLabels = labels; store.ringHome = h.lat + ',' + h.lon;
     v.scene.primitives.add(coll); v.scene.primitives.add(labels);
   }
   function applyRings() {
+    /* Home changed or cleared since the rings were built: drop the stale
+       primitives and rebuild around the current setting (or nothing). */
+    var h = home(), key = h ? h.lat + ',' + h.lon : null;
+    if (store.rings && store.ringHome !== key) {
+      var v0 = store.viewer;
+      if (v0) { v0.scene.primitives.remove(store.rings); v0.scene.primitives.remove(store.ringLabels); }
+      store.rings = store.ringLabels = null; store.ringHome = null;
+    }
     buildRings();
     if (store.rings) store.rings.show = on.rings;
     if (store.ringLabels) store.ringLabels.show = on.rings;
@@ -131,7 +140,10 @@
   function panelHtml() {
     var h = '<div class="lp-sec">MEASURE &amp; RINGS</div>';
     h += '<div class="gm-btn-row"><button type="button" id="gm-toggle" class="gm-btn' + (store.active ? ' on' : '') + '">' + (store.active ? 'MEASURE — ARMED' : 'MEASURE DISTANCE') + '</button></div>';
-    h += '<label class="lp-row' + (on.rings ? '' : ' off') + '"><input type="checkbox" data-gm-key="rings"' + (on.rings ? ' checked' : '') + '><span><span class="gm-dot"></span>Distance rings — HOME (10/25/50/100 km)</span><span class="cnt">' + (on.rings ? 'ON' : '') + '</span></label>';
+    var hset = home();
+    h += hset
+      ? '<label class="lp-row' + (on.rings ? '' : ' off') + '"><input type="checkbox" data-gm-key="rings"' + (on.rings ? ' checked' : '') + '><span><span class="gm-dot"></span>Distance rings — HOME (10/25/50/100 km)</span><span class="cnt">' + (on.rings ? 'ON' : '') + '</span></label>'
+      : '<label class="lp-row off"><input type="checkbox" disabled><span><span class="gm-dot"></span>Distance rings — HOME (no home set)</span><span class="cnt"></span></label>';
     h += '<div class="lp-note dim">Measure: click empty globe to drop points — clicks on indicators still open their cards. Esc clears.</div>';
     return h;
   }
@@ -196,6 +208,8 @@
       }
     }
   }
+
+  if (window.CIHome) CIHome.onChange(function () { applyRings(); paintPanel(); });
 
   window.GlobeMeasure = {
     attach: attach,

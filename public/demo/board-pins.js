@@ -130,6 +130,11 @@
     return post({ savePin: pin, reason: 'pin dropped on board' }).then(function (j) {
       applyState(j); render(); refreshLayer();
       if (j.pin) openCard(j.pin.id);
+      /* WATCH JOURNAL (Debrief C): a dropped pin is a watch event. */
+      if (window.CIWatch) CIWatch.log('pin', {
+        title: 'Pin dropped — ' + pin.name, source: 'YOU', note: 'PIN SAVED',
+        lat: pin.lat, lon: pin.lon,
+      });
       return j.pin;
     }).catch(function (e) {
       // Server unreachable: keep the pin on screen, flagged unsaved in the

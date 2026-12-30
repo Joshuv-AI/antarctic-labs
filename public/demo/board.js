@@ -24,7 +24,7 @@
 const $ = id => document.getElementById(id);
 const SEV_COLOR = { critical: '#FF2E2E', high: '#FF7A29', moderate: '#E8B33C', low: '#7FCEF0' };
 const params = new URLSearchParams(location.search);
-let boardId = params.get('id') || 'sanford-500';
+let boardId = params.get('id') || ''; /* no shipped-in default board (item 23): loadBoards() falls back to the first configured board, and an install with no boards states that plainly */
 let map = null, mapReady = null, current = null, framedFor = null, layerCtlEl = null;
 let selectedRoute = null;
 let hoverRoute = null;
@@ -33,12 +33,14 @@ const routeLines = {}; // plan id -> { bounds }
 const routeBounds = {}; // plan id -> [[w,s],[e,n]]
 // Layer visibility — defaults: movement-critical + ground-truth core ON,
 // context minority (bridges, parent layer, radar) OFF. The board opens calm.
-const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth + weather core ON; cameras and every heavy catalog (sites/military/science/bunkers/archaeology/camps/universities/wrecks/UNESCO/landmarks) OFF — each one checkbox away in this same panel. */ routes: true, gauges: true, cameras: false, transit: true, raillines: true, metrolines: true, livetrains: true,
-  fuel: true, hospital: true, pharmacy: true, airfields: true, wx: true, aircraft: true, milair: true, power: true,
+const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth + weather core ON; cameras and every heavy catalog (sites/military/science/bunkers/archaeology/camps/universities/wrecks/UNESCO/landmarks) OFF — each one checkbox away in this same panel.
+  ENERGY DEFAULTS OFF (Dec 29, Lane R — Joshua demo feedback Note 2): the whole ENERGY group (generation by fuel, turbines, grid lines, pipelines, interconnectors) plus the energy-sector facility rows (power plants, substations) now default OFF. Joshua, first-hand on the demo: energy layers are "important but not absolutely crucial" and the stack of default-on layers made the board heavy and slow to load. Every one is one checkbox away in this same panel, and an explicit toggle now overrides the zoom floors (see manualVis) so the click is always visible. */
+  routes: true, gauges: true, cameras: false, transit: true, raillines: true, metrolines: true, livetrains: true,
+  fuel: true, hospital: true, pharmacy: true, airfields: true, wx: true, aircraft: true, milair: true, power: false,
   vessels: true, vessels_naval: true, vessels_cargo: true, vessels_tanker: true,
   vessels_passenger: true, vessels_fishing: true, vessels_pleasure: true, vessels_other: true,
   reported: true,
-  substations: true, dams: true, waterworks: true, ports: true, firestations: true, cables: true, cableroutes: true,
+  substations: false, dams: true, waterworks: true, ports: true, firestations: true, cables: true, cableroutes: true,
   wastewater: false, police: false, comms: false,
   alerts: true, fires: true, marine: true, seismic: true,
   tradepoints: false,
@@ -52,9 +54,9 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
   universities: false, wrecks: false, unesco: false,
   evacroutes: true, evaczones: true, shelters: true, closures: true, fireperims: true,
   wxpoly: true, wxoutlook: true, lightning: true,
-  gen_wind: true, gen_solar: true, gen_hydro: true, gen_nuclear: true, gen_geothermal: true,
-  gen_coal: true, gen_gas: true, gen_oil: true, gen_biomass: true, gen_other: false,
-  turbines: true, gridlines: true, interconnectors: true, pipelines: true,
+  gen_wind: false, gen_solar: false, gen_hydro: false, gen_nuclear: false, gen_geothermal: false,
+  gen_coal: false, gen_gas: false, gen_oil: false, gen_biomass: false, gen_other: false,
+  turbines: false, gridlines: false, interconnectors: false, pipelines: false,
   bridges: false, parent: false, radar: false, usgs: false,
   lm_crater: false, lm_volcano: false, lm_embassy: false, lm_wonders: false, lm_curiosity: false,
   lm_monument: false, lm_sacred: false, lm_lighthouse: false, lm_crossing: false, lm_waterfall: false,
@@ -62,6 +64,27 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
   lm_glacier: false, lm_dam: false, lm_bridge: false, lm_tunnel: false, lm_lock: false,
   lm_structure: false, lm_mine: false, lm_cemetery: false,
   satellite: false, rings: false, markup: true, pins: true };
+/* ESSENTIAL preset snapshot (fidelity item 30 / audit A2): the shipped calm
+   defaults above, captured before any toggle can mutate `vis`. "Essential"
+   in the panel's preset chips means exactly this state — crucial on, energy
+   and heavy catalogs off — never a second, drifting definition. */
+const ESSENTIAL_VIS = { ...vis };
+/* ---------- explicit-toggle override (Dec 29, Lane R — Note 3) ----------
+   THE BUG JOSHUA HIT: layer checkboxes flipped `vis`, but two silent
+   gates sat between the checkbox and the pixels — the ZOOM_MIN floors
+   (applyZoomGates force-disables a layer for every render below its
+   floor; energy floors are z12 while boards open at z5–z7) and the span
+   gates (plants draw only when the viewport span is <= 320 km, turbines
+   <= 60 km). Clicking "Generation — wind" at board zoom changed nothing
+   on screen, and the panel said nothing about why. A toggle that does
+   not visibly do anything is a broken toggle.
+   THE RULE NOW: the floors and span gates govern DEFAULT-ON layers only
+   (they exist so the board opens calm and fast). A layer the operator
+   has EXPLICITLY toggled this session is in manualVis, and manual intent
+   wins over both gates — the draw functions cluster at low zoom, so the
+   cost stays bounded — and the panel shows a "z12+" tag on any default-on
+   layer currently hidden by its floor, so state is never silent again. */
+const manualVis = new Set();
 /* ---------- CISA critical-infrastructure sectors ----------
    Every facility class (OSM board inventory + global catalog) carries a
    sector; the layer panel's sector rows are the master gate — a sector
@@ -105,6 +128,114 @@ function tilesetFor(b) { const c = b.center;
   const inFlorida = c.lat > 23.5 && c.lat < 32 && c.lon > -88.5 && c.lon < -79;
   if (!inFlorida) return 'pmtiles:///maps/world.pmtiles';
   return b.radiusKm <= 150 ? 'pmtiles:///maps/florida.pmtiles' : 'pmtiles:///maps/florida-wide.pmtiles'; }
+
+/* ---------- detail tileset policy (Lane N, 2026-12-29) ----------
+   florida.pmtiles carries native geometry to z14 but covers only Central
+   Florida (header bounds below); florida-wide.pmtiles covers the whole
+   state but only to z11. A wide Florida board (Sanford 500) therefore
+   used to spend its street zooms overzooming z11 geometry — generalized
+   roads, no minor-street network, coarse curves — even over ground the
+   z14 archive covers in full. Policy: when the operator zooms INTO the
+   z14 box, the basemap source swaps to the z14 archive; when the view
+   leaves the box or zooms back out, it swaps home. The swap is a source
+   URL change only (the setUrl pattern renderAll already uses for board
+   switches) — style, layers, overlays and markers are untouched.
+   Hysteresis (enter: viewport fully inside the box eroded ~3 km at
+   z>=11.25; exit: viewport escapes the box dilated ~3 km, or z<11.0)
+   keeps the boundary from flapping. Boards whose home tileset is not
+   florida-wide are untouched. */
+const FL_DETAIL_URL = 'pmtiles:///maps/florida.pmtiles';
+const FL_WIDE_URL = 'pmtiles:///maps/florida-wide.pmtiles';
+const FL_DETAIL_BOX = { w: -82.60, s: 27.90, e: -80.10, n: 29.70 }; // florida.pmtiles header bounds
+let detailTilesetOn = false;
+function syncDetailTileset() {
+  if (!map || !current) return;
+  const src = map.getSource('basemap');
+  if (!src || !src.setUrl) return;
+  const home = tilesetFor(current.board);
+  let want = home;
+  if (home === FL_WIDE_URL) {
+    const z = map.getZoom(), vb = map.getBounds(), M = 0.03; // ~3 km, degrees
+    const inside = m => vb.getWest() >= FL_DETAIL_BOX.w + m && vb.getEast() <= FL_DETAIL_BOX.e - m &&
+      vb.getSouth() >= FL_DETAIL_BOX.s + m && vb.getNorth() <= FL_DETAIL_BOX.n - m;
+    if (!detailTilesetOn && z >= 11.25 && inside(M)) detailTilesetOn = true;
+    else if (detailTilesetOn && (z < 11.0 || !inside(-M))) detailTilesetOn = false;
+    if (detailTilesetOn) want = FL_DETAIL_URL;
+  } else detailTilesetOn = false;
+  if (src.url !== want) { try { src.setUrl(want); } catch {} }
+  window.__tilesetActive = src.url || want;
+}
+
+/* ---------- world underlay + jump prep (No-void jumps, 2026-12-29) ----------
+   The basemap source is bound to the board: a Florida board's archive
+   contains no tiles outside Florida, so any camera move landing outside
+   it (region enter, a worldwide nav/command-bar jump, a far story) used
+   to paint the style background — a black void — forever. Fix: a clone
+   of the whole basemap layer stack on world.pmtiles (z0–6, full planet,
+   same Protomaps schema) inserted UNDER the board's own layers. The
+   underlay is spatially gated with hysteresis, the same pattern as the
+   detail-tileset policy above: visible whenever the view is not
+   comfortably inside the ACTIVE archive's bounds, hidden inside them so
+   the home view stays pristine (no double-drawn world geometry under
+   Florida detail). Outside coverage the worst case is the honest z6
+   world ceiling — a real, coarse map — never void. jump-gate.js does
+   the prefetch/hold half; __crucixJumpPrep below is its hook. */
+const WORLD_URL = 'pmtiles:///maps/world.pmtiles';
+const WORLD_PATH = '/maps/world.pmtiles';
+const ARCHIVE_BOUNDS = {
+  [FL_DETAIL_URL]: FL_DETAIL_BOX, // florida.pmtiles header bounds
+  [FL_WIDE_URL]: { w: -87.20, s: 24.20, e: -75.40, n: 33.40 }, // florida-wide.pmtiles header bounds
+};
+const ARCHIVE_MAXZOOM = { [FL_DETAIL_URL]: 14, [FL_WIDE_URL]: 11, [WORLD_URL]: 6 };
+let worldLayerIds = [];
+let worldUnderlayOn = null;
+function addWorldUnderlay(style) {
+  if (!style || !style.sources || !style.sources.basemap || style.sources.worldbase) return;
+  style.sources.worldbase = { type: 'vector', url: WORLD_URL, attribution: style.sources.basemap.attribution };
+  const clones = [];
+  for (const l of style.layers) if (l.source) clones.push({ ...l, id: 'wb-' + l.id, source: 'worldbase' });
+  const idx = style.layers.findIndex(l => l.source);
+  style.layers.splice(idx < 0 ? style.layers.length : idx, 0, ...clones);
+  worldLayerIds = clones.map(c => c.id);
+}
+function syncWorldUnderlay(destBbox) {
+  if (!map || !worldLayerIds.length) return;
+  const src = map.getSource('basemap');
+  let want;
+  if (!src || src.url === WORLD_URL) want = false; // world board: the base already covers the planet
+  else {
+    const box = ARCHIVE_BOUNDS[src.url];
+    if (!box) want = true; // unknown archive: stay covered
+    else if (destBbox) want = !(destBbox.w >= box.w && destBbox.e <= box.e && destBbox.s >= box.s && destBbox.n <= box.n);
+    else {
+      const vb = map.getBounds();
+      const inside = m => vb.getWest() >= box.w + m && vb.getEast() <= box.e - m &&
+        vb.getSouth() >= box.s + m && vb.getNorth() <= box.n - m;
+      // Hysteresis: off only when comfortably inside (eroded ~5 km);
+      // back on the moment the view escapes the box dilated ~2 km.
+      want = worldUnderlayOn === false ? !inside(-0.02) : !inside(0.05);
+    }
+  }
+  if (want === worldUnderlayOn) return;
+  worldUnderlayOn = want;
+  const vis = want ? 'visible' : 'none';
+  for (const id of worldLayerIds) { try { map.setLayoutProperty(id, 'visibility', vis); } catch {} }
+  window.__worldUnderlayOn = want;
+}
+/* Jump-gate hook: before a gated jump, arm the underlay for the
+   destination and hand the gate the archives worth prefetching (world
+   always; the active archive when the destination intersects it). */
+window.__crucixJumpPrep = function (destBbox) {
+  try { syncWorldUnderlay(destBbox || null); } catch {}
+  const archives = [{ path: WORLD_PATH, maxzoom: 6 }];
+  try {
+    const src = map && map.getSource('basemap');
+    if (src && src.url && src.url !== WORLD_URL) {
+      archives.push({ path: src.url.replace('pmtiles://', ''), maxzoom: ARCHIVE_MAXZOOM[src.url] || 6, bounds: ARCHIVE_BOUNDS[src.url] || null });
+    }
+  } catch {}
+  return { archives };
+};
 
 /* ---------- one icon language ---------- */
 const ICONS = {
@@ -223,7 +354,87 @@ const VESSEL_CLASSES = ['naval', 'cargo', 'tanker', 'passenger', 'fishing', 'ple
    unchanged; these helpers only replace Leaflet's positioning shell.
    Elements whose inner CSS self-centers via transform (iconAnchor [0,0] in
    Leaflet) use anchor 'top-left'; centered icons use anchor 'center'. */
+/* ---------- marker viewport culling (Lane N, 2026-12-29) ----------
+   Draw functions build markers for the whole BOARD snapshot, but at
+   street zoom the viewport shows a tiny fraction of the board — the rest
+   were invisible DOM nodes the renderer still had to transform on every
+   frame (901 markers at z14/z16 on Sanford 500, most offscreen). Now a
+   render pass computes a cull box (viewport + 75% margin); markers
+   outside it are created and registered (bookkeeping, popups, click
+   handlers all intact) but never added to the map, so they cost no DOM
+   or per-frame transform work. When the operator pans beyond the box,
+   the moveend hook in ensureMap re-renders and the box follows. Nothing
+   visible changes: a marker outside viewport+margin cannot be seen. */
+let cullBox = null;
+/* ---------- no-flicker render passes (Lane P, 2026-12-29) ----------
+   renderMapBody used to clearGroups() — removing EVERY marker and
+   GeoJSON source — then rebuild ~25 draw passes from scratch, on every
+   zoomend and every 90 s data refresh. The whole overlay set visibly
+   vanished and reappeared each time (Joshua's flicker note). Now a pass
+   POOLS the existing markers by visual signature (group + position +
+   class + rendered html): a draw call whose marker already exists
+   claims the pooled marker untouched — same DOM node, same popup, same
+   handlers — and only genuinely new/changed markers are created. At
+   pass end, unclaimed pooled markers (their data vanished or moved)
+   are removed. GeoJSON layers persist across passes: addGeoLayer
+   setData()s the existing source in place, and only layer ids no draw
+   function touched this pass are removed, after the pass completes.
+   The current frame therefore survives until its replacement exists,
+   per item — never a blanket clear. clearGroups() remains the hard
+   reset for board switches. */
+let markerPool = null;        // Map<sig, Marker> while a pass is running
+let passTouchedLayers = null; // Set<layerId> while a pass is running
+let poolBoardId = null;
+function markerSig(groupName, lat, lon, className, html) {
+  return groupName + '|' + lat.toFixed(5) + '|' + lon.toFixed(5) + '|' + className + '|' + html;
+}
+function beginRenderPass() {
+  if (markerPool) { // a previous pass aborted mid-draw — flush its pool
+    for (const mk of markerPool.values()) { try { mk.remove(); } catch (e) {} }
+    markerPool = null;
+  }
+  if (!current || current.board.id !== poolBoardId) { clearGroups(); poolBoardId = current ? current.board.id : null; }
+  markerPool = new Map();
+  for (const g of Object.values(groups)) {
+    for (const mk of g.markers) {
+      if (mk._poolSig && !markerPool.has(mk._poolSig)) markerPool.set(mk._poolSig, mk);
+      else { try { mk.remove(); } catch (e) {} } /* exact duplicate (or sig-less): an identical twin is pooled — removing this one is invisible */
+    }
+    g.markers = [];
+  }
+  passTouchedLayers = new Set();
+  for (const k of Object.keys(routeLines)) delete routeLines[k];
+  for (const k of Object.keys(routeBounds)) delete routeBounds[k];
+}
+function endRenderPass() {
+  if (markerPool) { for (const mk of markerPool.values()) { try { mk.remove(); } catch (e) {} } markerPool = null; }
+  if (passTouchedLayers) {
+    for (const g of Object.values(groups)) {
+      g.layers = g.layers.filter(id => {
+        if (passTouchedLayers.has(id)) return true;
+        try { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } catch (e) {}
+        return false;
+      });
+    }
+    passTouchedLayers = null;
+  }
+}
+function computeCullBox() {
+  if (!map) { cullBox = null; return; }
+  const b = map.getBounds();
+  const dx = (b.getEast() - b.getWest()) * 0.75, dy = (b.getNorth() - b.getSouth()) * 0.75;
+  cullBox = { w: b.getWest() - dx, e: b.getEast() + dx, s: b.getSouth() - dy, n: b.getNorth() + dy };
+}
 function mkMarker(groupName, lat, lon, className, html, opts = {}) {
+  const sig = markerSig(groupName, lat, lon, className, html);
+  const inCull = !cullBox || (lon >= cullBox.w && lon <= cullBox.e && lat >= cullBox.s && lat <= cullBox.n);
+  if (markerPool && markerPool.has(sig)) {
+    const mk = markerPool.get(sig); markerPool.delete(sig);
+    if (inCull && !mk._onMap) { mk.addTo(map); mk._onMap = true; }
+    if (!inCull && mk._onMap) { mk.remove(); mk._onMap = false; }
+    reg(groupName).markers.push(mk);
+    return mk;
+  }
   const el = document.createElement('div');
   el.className = className;
   el.innerHTML = html;
@@ -234,7 +445,8 @@ function mkMarker(groupName, lat, lon, className, html, opts = {}) {
   mk.setLngLat([lon, lat]);
   if (opts.popupHtml) mk.setPopup(new maplibregl.Popup({ offset: 14, maxWidth: '300px' }).setHTML(opts.popupHtml));
   if (opts.onClick) el.addEventListener('click', ev => { ev.stopPropagation(); opts.onClick(); });
-  mk.addTo(map);
+  if (inCull) { mk.addTo(map); mk._onMap = true; } else mk._onMap = false;
+  mk._poolSig = sig;
   reg(groupName).markers.push(mk);
   return mk;
 }
@@ -260,6 +472,7 @@ function pinLabel(groupName, lat, lon, name, west) {
 function reg(name) { if (!groups[name]) groups[name] = { markers: [], layers: [] }; return groups[name]; }
 function group(name) { return reg(name); } // draw functions register into it via helpers
 function addGeoLayer(groupName, id, data, layerDef, beforeId) {
+  if (passTouchedLayers) passTouchedLayers.add(id);
   try {
     if (map.getSource(id)) { map.getSource(id).setData(data); }
     else { map.addSource(id, { type: 'geojson', data }); map.addLayer({ ...layerDef, id, source: id }, beforeId); }
@@ -600,8 +813,11 @@ function layerCount(def, s) {
 }
 
 /* ---------- data loading ---------- */
+let boardDefs = [];
 async function loadBoards() {
   const r = await fetch('/api/boards'); const j = await r.json();
+  boardDefs = j.boards || [];
+  if (!boardDefs.length) { const ls = $('loading-sub'); if (ls) ls.textContent = 'No boards are configured on this install yet.'; }
   const sel = $('board-switch'); sel.innerHTML = '';
   for (const b of j.boards) { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name + (b.enabled === false ? ' (off)' : ''); sel.appendChild(o); }
   if (!j.boards.some(b => b.id === boardId) && j.boards.length) boardId = j.boards[0].id;
@@ -615,6 +831,16 @@ async function load() {
     current = await r.json();
     await renderAll();
     $('loading').hidden = true;
+    /* WATCH JOURNAL (Debrief C, 2026-12-30): a board opening is the
+       watch's first event — the mock's "Watch starts — … region opened". */
+    if (window.CIWatch && current && current.board) {
+      const bd = current.board;
+      CIWatch.setBoard(bd.id, bd.name || bd.id);
+      CIWatch.log('board', {
+        title: 'Watch — ' + (bd.name || bd.id) + ' board opened', source: 'YOU', note: 'BOARD OPENED',
+        lat: bd.center ? bd.center.lat : null, lon: bd.center ? bd.center.lon : null,
+      });
+    }
   } catch (e) { console.error(e); $('loading-sub').textContent = 'Board load failed: ' + e.message; }
 }
 
@@ -630,20 +856,28 @@ function ensureMap(b) {
     }
     const style = await (await fetch('/assets/ci-style.json')).json();
     style.sources.basemap.url = tilesetFor(b);
+    addWorldUnderlay(style); // No-void jumps: world z0–6 clone stack under the board's archive layers
     map = new maplibregl.Map({
       container: 'map',
       style,
       center: [b.center.lon, b.center.lat],
       zoom: b.radiusKm <= 150 ? 7 : 5,
       attributionControl: { compact: true },
+      // Lane N render settings (2026-12-29, flat-map performance pass):
+      fadeDuration: 0, // vector base: kill the 300ms tile cross-fade — a settled tile lands SHARP instead of fading in soft over its parent
+      antialias: true, // MSAA on the GL canvas: road/label edges render smooth instead of stair-stepped
+      maxTileCacheSize: 320, // default cap is viewport-derived and small; pan-back / zoom-back must not refetch tiles it just held
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // deliberate: full device resolution up to 2x; past 2 the GPU cost outruns any visible gain
     });
     window.__boardMap = map; // QA handle (screenshot/debug tooling)
+    window.__tilesetActive = style.sources.basemap.url; // Lane N: QA readback of the live basemap tileset (syncDetailTileset keeps it current)
     map.on('error', e => console.error('map error:', e && e.error ? e.error.message : e));
     // Gate on style.load, NOT full load — and never hang on it: if a tileset
     // is broken upstream (e.g. a PMTiles archive mid-write), the panels and
     // overlays must still render over whatever base arrives.
     await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } };
       if (map.isStyleLoaded()) fin(); map.on('style.load', fin); setTimeout(fin, 8000); });
+    syncWorldUnderlay(); // settle the underlay for the opening view (off inside home coverage)
     // USGS topo raster — above the vector base, below every CI overlay
     // (it is the first layer this client adds). Switchable, default OFF.
     try {
@@ -661,10 +895,36 @@ function ensureMap(b) {
     };
     map.addControl(ctl, 'top-left');
     map.on('zoomend', () => renderMap());
+    map.on('zoomend', () => syncZoomTags()); /* floor tags follow the zoom (Note 3) */
     // Camera layer follows the viewport: pans/zooms refetch bbox-scoped
     // (debounced inside syncCamLayer); the preview card tracks its camera.
     let camMoveTimer = null;
     map.on('moveend', () => { clearTimeout(camMoveTimer); camMoveTimer = setTimeout(() => { syncCamLayer(); syncTransitLayer(); }, 120); });
+    // Lane N hooks (2026-12-29): the detail-tileset policy follows the
+    // view, and a pan that escapes the marker cull box re-renders so the
+    // box (and its markers) follow the operator. Both debounced; neither
+    // fires mid-gesture.
+    let laneNTimer = null;
+    map.on('moveend', () => { clearTimeout(laneNTimer); laneNTimer = setTimeout(() => {
+      syncDetailTileset();
+      syncWorldUnderlay(); // after the detail swap: bounds follow the ACTIVE archive
+      if (cullBox) { const vb = map.getBounds();
+        if (vb.getWest() < cullBox.w || vb.getEast() > cullBox.e || vb.getSouth() < cullBox.s || vb.getNorth() > cullBox.n) renderMap(); }
+    }, 150); });
+    // Underlay follows mid-flight too (throttled): a camera leaving home
+    // coverage arms the world base DURING the move, not after it ends.
+    let wuMoveTimer = null;
+    map.on('move', () => { if (wuMoveTimer) return; wuMoveTimer = setTimeout(() => { wuMoveTimer = null; syncWorldUnderlay(); }, 120); });
+    map.on('moveend', () => { scheduleBoardFeedScope(); }); /* viewport feed scope: move-END only, debounced inside */
+    /* Region anchor release (Joshua, Dec 29 evening): the feed is FULLY
+       automatic — a region selected at the top anchors the feed, and the
+       user's first DIRECT map gesture releases the anchor so the feed
+       follows the viewport again. Only genuine gestures count: dragstart
+       (mouse + touch drag) and wheel (scroll zoom). Programmatic camera
+       moves (region fitBounds, story click flyTo) fire neither, so they
+       never release the anchor by accident. */
+    map.on('dragstart', () => { releaseRegionFeedAnchor(); });
+    map.on('wheel', () => { releaseRegionFeedAnchor(); });
     map.on('move', () => { positionCamCard(); positionStopCard(); });
     // Route lines: one delegated click/hover pass over the line layers.
     map.on('click', e => {
@@ -807,6 +1067,12 @@ function camImgSrc(rec) {
 }
 function openCamCard(rec) {
   closeCamCard();
+  /* WATCH JOURNAL (Debrief C): a camera check is a watch event. */
+  if (window.CIWatch) CIWatch.log('camera', {
+    title: 'Camera checked — ' + (rec.name || 'Unnamed camera'),
+    source: rec.networkName || rec.network || '', note: 'SNAPSHOT VIEWED',
+    lat: rec.lat != null ? rec.lat : null, lon: rec.lon != null ? rec.lon : null,
+  });
   const card = $('cam-card');
   camCard = { rec, timer: null, streaming: false };
   $('cam-name').textContent = rec.name || 'Unnamed camera';
@@ -1331,7 +1597,7 @@ function infraPopup(rec) {
 }
 function drawInfra(s, z) {
   group('infra');
-  if (!infraItems.length || viewportSpanKm() > INFRA_SPAN_KM) return;
+  if (!infraItems.length || (viewportSpanKm() > INFRA_SPAN_KM && !Object.values(CAT_KEY).some(k => manualVis.has(k)))) return;
   const byCat = {};
   for (const rec of infraItems) { const cat = INFRA_CAT[rec.cls]; if (!cat) continue;
     if (!vis[CAT_KEY[cat]]) continue;
@@ -1500,7 +1766,7 @@ function sitePin(rec, kind, closed) {
 }
 function drawSites(s, z) {
   group('sites');
-  if (viewportSpanKm() > SITES_SPAN_KM) return;
+  if (viewportSpanKm() > SITES_SPAN_KM && !['ancient', 'military', 'milclosed', 'science', 'bunkers', 'bunkersgone', 'doomsday', 'universities', 'wrecks', 'unesco'].some(k => manualVis.has(k))) return;
   const sets = [];
   if (vis.ancient) sets.push(['ancient', sitesData.ancient, false]);
   if (vis.military) sets.push(['military', sitesData.military.filter(r => r.status !== 'decommissioned'), false]);
@@ -1798,7 +2064,7 @@ function drawEnergy(s, z) {
   group('energy');
   const stats = { plants: 0, turbines: 0, gridPaths: 0, gridKm: null, links: energyLinksBoard.length };
   // --- plants by fuel (global catalog, span-gated like drawInfra) ---
-  if (viewportSpanKm() <= INFRA_SPAN_KM) {
+  if (viewportSpanKm() <= INFRA_SPAN_KM || Object.keys(FUEL_META).some(k => manualVis.has('gen_' + k))) {
     for (const key of Object.keys(FUEL_META)) {
       if (!vis['gen_' + key]) continue;
       const recs = infraItems.filter(r => r.cls === 'power-plant' && (r.fuel || 'other') === key);
@@ -1813,7 +2079,7 @@ function drawEnergy(s, z) {
     }
   }
   // --- turbines & solar sites (board-local OSM, close-in span gate) ---
-  if (vis.turbines && viewportSpanKm() <= OUTDOOR_POI_SPAN_KM) {
+  if (vis.turbines && (viewportSpanKm() <= OUTDOOR_POI_SPAN_KM || manualVis.has('turbines'))) {
     const items = s.localItems.filter(i => i.cls === 'osm-energy' && i.lat != null);
     stats.turbines = items.length;
     const iconFor = it => (it.props && (it.props.category === 'solargen' || it.props.category === 'solarfarm')) ? 'solar' : 'turbine';
@@ -2596,6 +2862,7 @@ function applyZoomGates(z) {
   const saved = [];
   for (const key of Object.keys(ZOOM_MIN)) {
     if (ZOOM_MIN_NO_SWAP.has(key)) continue;
+    if (manualVis.has(key)) continue; // explicit toggle beats the floor (Note 3)
     if (vis[key] && z < ZOOM_MIN[key]) { saved.push(key); vis[key] = false; }
   }
   return () => { for (const k of saved) vis[k] = true; };
@@ -2607,19 +2874,21 @@ function renderMap() {
 }
 function renderMapBody() {
   if (!map || !current) return;
+  computeCullBox(); // Lane N: the cull box follows the viewport at every render pass
   if (!map.isStyleLoaded()) { // style still arriving (or tileset broken) —
     // draw the DOM markers now (GeoJSON layers fail soft and are retried
     // on style.load), so a broken base never buries the overlay story.
     map.once('style.load', () => renderMap());
-    clearGroups();
+    beginRenderPass();
     const z0 = map.getZoom();
     drawGeo(current.board); drawWxPolygons(current); drawEnergy(current, z0); drawOutdoor(current, z0); drawEvac(current, z0); drawRoutes(current); drawFacilities(current, z0); drawInfra(current, z0); drawSites(current, z0); drawHumanitarian(current, z0); drawLandmarks(current, z0);
     drawStations(current, z0); drawContext(current); drawAircraft(current, z0); drawVessels(current, z0); drawRail(current, z0); drawLiveTrains(current, z0); drawCables(current);
     drawParent(current); drawAdvanced(current, z0);
     syncCamLayer(); syncTransitLayer();
+    endRenderPass();
     return;
   }
-  clearGroups();
+  beginRenderPass();
   const z = map.getZoom();
   drawGeo(current.board);
   drawWxPolygons(current);
@@ -2643,6 +2912,7 @@ function renderMapBody() {
   drawAdvanced(current, z);
   syncCamLayer();
   syncTransitLayer();
+  endRenderPass();
 }
 
 /* ---------- panels ---------- */
@@ -2664,9 +2934,147 @@ function sectorSectionHtml(s) {
   let h = '<div class="ml-group">CRITICAL INFRASTRUCTURE — BY SECTOR</div>';
   for (const sec of present) {
     const on = sectorVis[sec] !== false;
-    h += `<label class="ml-row${on ? '' : ' off'}"><input type="checkbox" data-sector="${esc(sec)}" ${on ? 'checked' : ''}><span class="ml-ic" style="background:#31435C"><span style="color:#BFE9FF;font-size:10px;font-weight:700">${esc(sec.slice(0, 2).toUpperCase())}</span></span><span class="ml-name">${esc(SECTOR_NAMES[sec] || sec)}</span><span class="ml-count">${counts[sec]}</span></label>`;
+    h += `<label class="ml-row${on ? '' : ' off'}"><input type="checkbox" data-sector="${esc(sec)}" ${on ? 'checked' : ''}><span class="ml-ic" style="background:#31435C"><span style="color:#BFE9FF;font-size:10.5px;font-weight:700">${esc(sec.slice(0, 2).toUpperCase())}</span></span><span class="ml-name">${esc(SECTOR_NAMES[sec] || sec)}</span><span class="ml-count">${counts[sec]}</span></label>`;
   }
   return h;
+}
+/* ---------- LAYER PRESETS + PANEL DOORS (fidelity item 30 / audit A1–A3) ----------
+   A2: the preset chips (Essential / Movement / All / None) are STATES OF
+   THE EXISTING TOGGLES, not a parallel system: a preset writes `vis` /
+   `advVis` / `sectorVis` wholesale, then the normal render path applies
+   it — the map changes instantly, same as a checkbox click (Note 3).
+   Essential = ESSENTIAL_VIS, the shipped calm defaults. Movement = the
+   MOVEMENT group only. Manual-intent bookkeeping follows the Note 3 rule:
+   Essential restores pristine default semantics (zoom floors govern
+   again, so manualVis clears); Movement/All are explicit bulk intent, so
+   what they switch ON is marked manual and beats the floors; None leaves
+   nothing on to ungate. Sectors go ON under every preset — a sector left
+   off would silently gate a preset-on facility, and silent state is the
+   bug this panel exists to kill.
+   A3: the doors rows (Routes & transit / Forecasts & models / Sources &
+   data) open the surfaces that already exist: the nav planner via
+   CINav, the system forecasts via /api/forecasts, the source state via
+   /api/health — rendered in the panel's own row language. A4 dedup:
+   Local Feed / Media in View / Region at Risk are tiles, never doors. */
+const PANEL_DOORS = { open: null, fc: null, src: null, kicked: false };
+function presetTargets(name) {
+  const t = { vis: {}, adv: false };
+  if (name === 'essential') { for (const k of Object.keys(ESSENTIAL_VIS)) t.vis[k] = !!ESSENTIAL_VIS[k]; return t; }
+  const mv = new Set(LAYER_DEFS.filter(d => d.group === 'MOVEMENT').map(d => d.key));
+  for (const d of LAYER_DEFS) t.vis[d.key] = name === 'all' ? true : name === 'movement' ? mv.has(d.key) : false;
+  t.adv = name === 'all';
+  return t;
+}
+function activePreset() {
+  for (const name of ['essential', 'movement', 'all', 'none']) {
+    const t = presetTargets(name);
+    let ok = true;
+    for (const k of Object.keys(t.vis)) if (!!vis[k] !== t.vis[k]) { ok = false; break; }
+    if (ok) for (const d of advDefsCache) if (!!advVis[d.key] !== t.adv) { ok = false; break; }
+    if (ok) return name;
+  }
+  return null;
+}
+async function applyPreset(name) {
+  const t = presetTargets(name);
+  const rvWas = !!(vis.radar || vis.satellite);
+  for (const k of Object.keys(t.vis)) vis[k] = t.vis[k];
+  for (const d of advDefsCache) advVis[d.key] = t.adv;
+  for (const sec of SECTOR_ORDER) sectorVis[sec] = true;
+  manualVis.clear();
+  if (name === 'movement' || name === 'all') {
+    for (const k of Object.keys(t.vis)) if (t.vis[k]) manualVis.add(k);
+    if (t.adv) for (const d of advDefsCache) manualVis.add('adv:' + d.key);
+  }
+  if (map && map.getLayer && map.getLayer('usgs-topo'))
+    map.setLayoutProperty('usgs-topo', 'visibility', vis.usgs ? 'visible' : 'none');
+  if (rvWas !== !!(vis.radar || vis.satellite) || (vis.radar || vis.satellite)) await applyRadar();
+  renderLayerControl(); renderMap();
+}
+function doorStatusText() {
+  const d = PANEL_DOORS;
+  return {
+    fc: d.fc && !d.fc.error && d.fc.trackRecord ? (d.fc.trackRecord.open + ' ACTIVE') : '',
+    src: d.src && !d.src.error ? (d.src.feeds + ' FEEDS') : '',
+    plans: (current && current.routePlans && current.routePlans.length) ? current.routePlans.length + ' PLANS' : '',
+  };
+}
+function forecastsDrawerHtml() {
+  const d = PANEL_DOORS.fc;
+  if (!d) return '<div class="ml-drawer"><div class="ml-drawer-note">Loading forecasts…</div></div>';
+  if (d.error) return `<div class="ml-drawer"><div class="ml-drawer-note">Forecasts unreachable — ${esc(d.error)}</div></div>`;
+  const tr = d.trackRecord || {};
+  let h = `<div class="ml-drawer"><div class="ml-drawer-sum">TRACK RECORD — ${tr.issued ?? 0} ISSUED · ${tr.open ?? 0} OPEN · ${tr.graded ?? 0} GRADED${tr.graded ? ' · HIT ' + Math.round((tr.hitRateClosed || 0) * 100) + '%' : ''}</div>`;
+  const items = [...(d.items || [])].sort((a, b) => (a.status === 'GRADED' ? 1 : 0) - (b.status === 'GRADED' ? 1 : 0)).slice(0, 6);
+  if (!items.length) h += '<div class="ml-drawer-note">No system forecasts on file.</div>';
+  for (const f of items) {
+    const prob = f.probability != null ? Math.round(f.probability * 100) + '%' : esc((f.confidence && f.confidence.phrase) || '');
+    h += `<div class="ml-fc"><div class="ml-fc-t">${esc(f.forecast)}</div><div class="ml-fc-m">${prob} · ${esc((f.horizon && f.horizon.text) || '')} · ${esc(f.status || '')}${f.place ? ' · ' + esc(f.place) : ''}</div></div>`;
+  }
+  return h + '</div>';
+}
+function sourcesDrawerHtml() {
+  const d = PANEL_DOORS.src;
+  if (!d) return '<div class="ml-drawer"><div class="ml-drawer-note">Loading sources…</div></div>';
+  if (d.error) return `<div class="ml-drawer"><div class="ml-drawer-note">Source state unreachable — ${esc(d.error)}</div></div>`;
+  let h = `<div class="ml-drawer"><div class="ml-drawer-sum">${d.sourcesTotal} SOURCES — LIVE ${d.sourcesLive} · STALE ${d.sourcesStale} · GATED ${d.sourcesGated}</div>`;
+  const rows = (d.sources || []).slice(0, 15);
+  for (const s of rows) {
+    const lo = s.lastOk ? Date.now() - Date.parse(s.lastOk) : 0;
+    h += `<div class="ml-src-row"><span class="ml-src-dot ${esc(s.status || 'gated')}"></span><span class="ml-src-name">${esc(s.name || s.id || '')}</span><span class="ml-src-meta">${s.items ?? '—'} · ${age(lo)}</span></div>`;
+    if (s.status === 'gated' && s.note) h += `<div class="ml-src-note">${esc(s.note)}</div>`;
+  }
+  if ((d.sources || []).length > rows.length) h += `<div class="ml-drawer-note">+ ${d.sources.length - rows.length} more sources</div>`;
+  return h + '</div>';
+}
+function panelDoorsHtml() {
+  const st = doorStatusText(), open = PANEL_DOORS.open;
+  let h = '<div class="ml-doors">';
+  h += `<button type="button" class="ml-door" data-door="routes"><span class="ml-door-ic">➤</span><span class="ml-door-name">Routes &amp; transit</span><span class="ml-door-st">PLANNER</span></button>`;
+  /* ROUTE PLANS door (reachability fix, 2026-12-30): the precomputed
+     egress/objective plans lost their only selection UI when the BOARD
+     DATA monolith retired #route-rows/#route-card. They live here now
+     as a door + drawer in the layers panel — the original renderer
+     (renderRoutePanel), rows, card and CSS, unchanged; the drawer just
+     gives them their containers back. Data comes from the board
+     snapshot (current.routePlans) — no fetch, unlike the other doors. */
+  h += `<button type="button" class="ml-door${open === 'plans' ? ' open' : ''}" data-door="plans"><span class="ml-door-ic">⌖</span><span class="ml-door-name">Route plans — precomputed</span><span class="ml-door-st">${esc(st.plans)}</span></button>`;
+  if (open === 'plans') h += '<div class="ml-drawer"><div id="route-rows"></div><div id="route-card"></div></div>';
+  h += `<button type="button" class="ml-door${open === 'forecasts' ? ' open' : ''}" data-door="forecasts"><span class="ml-door-ic">◐</span><span class="ml-door-name">Forecasts &amp; models</span><span class="ml-door-st" id="ml-door-fc-st">${esc(st.fc)}</span></button>`;
+  if (open === 'forecasts') h += forecastsDrawerHtml();
+  h += `<button type="button" class="ml-door${open === 'sources' ? ' open' : ''}" data-door="sources"><span class="ml-door-ic">☰</span><span class="ml-door-name">Sources &amp; data</span><span class="ml-door-st" id="ml-door-src-st">${esc(st.src)}</span></button>`;
+  if (open === 'sources') h += sourcesDrawerHtml();
+  return h + '</div>';
+}
+async function loadDoorData(kind) {
+  const slot = kind === 'forecasts' ? 'fc' : 'src';
+  try {
+    // 60s ceiling: a wedged endpoint must land on the honest "unreachable"
+    // state, never on an eternal "Loading…" (data-state honesty rule) —
+    // and 60s, not less, because these two endpoints queue behind the
+    // board's own snapshot work on a busy server; a shorter fuse would
+    // report "unreachable" for what is only "slow".
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 60000);
+    const get = async (url) => { try { return await (await fetch(url, { signal: ctl.signal })).json(); } finally { clearTimeout(timer); } };
+    if (kind === 'forecasts') {
+      const j = await get('/api/forecasts');
+      PANEL_DOORS.fc = { items: j.items || [], trackRecord: j.trackRecord || {}, at: Date.now() };
+    } else {
+      const j = await get('/api/health');
+      const feeds = (j.sources || []).reduce((a, s) => a + (s.feeds || 1), 0);
+      PANEL_DOORS.src = { sources: j.sources || [], sourcesTotal: j.sourcesTotal ?? (j.sources || []).length, sourcesLive: j.sourcesLive ?? 0, sourcesStale: j.sourcesStale ?? 0, sourcesGated: j.sourcesGated ?? 0, feeds, at: Date.now() };
+    }
+  } catch (e) { PANEL_DOORS[slot] = { error: e.name === 'AbortError' ? 'no answer in 60s' : e.message, at: Date.now() }; }
+  const st = doorStatusText();
+  const fEl = $('ml-door-fc-st'); if (fEl) fEl.textContent = st.fc;
+  const sEl = $('ml-door-src-st'); if (sEl) sEl.textContent = st.src;
+  if (PANEL_DOORS.open === kind) renderLayerControl();
+}
+function doorDataKick() {
+  if (PANEL_DOORS.kicked) return;
+  PANEL_DOORS.kicked = true;
+  setTimeout(() => { loadDoorData('forecasts'); loadDoorData('sources'); }, 6000);
 }
 function renderLayerControl() {
   if (!layerCtlEl || !current) return;
@@ -2679,9 +3087,11 @@ function renderLayerControl() {
       : def.line ? '<span class="ml-line"></span>'
       : def.hollow ? '<span class="ml-ic" style="background:transparent;border:1.5px solid #8fa8bf"></span>'
       : `<span class="ml-ic" style="background:${def.dot || '#4FA8D8'}"></span>`;
-    return `<label class="ml-row${vis[def.key] ? '' : ' off'}"><input type="checkbox" data-key="${def.key}" ${vis[def.key] ? 'checked' : ''}>${ic}<span class="ml-name">${esc(def.name)}</span><span class="ml-count">${layerCount(def, s)}</span></label>`;
+    return `<label class="ml-row${vis[def.key] ? '' : ' off'}"><input type="checkbox" data-key="${def.key}" ${vis[def.key] ? 'checked' : ''}>${ic}<span class="ml-name">${esc(def.name)}</span><span class="ml-zoom" data-zoomtag="${def.key}" hidden></span><span class="ml-count">${layerCount(def, s)}</span></label>`;
   };
   let html = '<div class="ml-head">ON THE MAP<span>Grouped for a person moving: what moves you, what\'s true on the ground, what\'s context.</span></div>';
+  const ap = activePreset();
+  html += `<div class="ml-presets" role="group" aria-label="Layer presets">${['essential', 'movement', 'all', 'none'].map(n => `<button type="button" class="ml-preset${ap === n ? ' on' : ''}" data-preset="${n}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>`;
   let lastGroup = '';
   for (const def of LAYER_DEFS) { if (def.group !== lastGroup) {
       if (lastGroup === 'GROUND TRUTH' && def.group !== 'GROUND TRUTH') html += sectorSectionHtml(s);
@@ -2701,20 +3111,37 @@ function renderLayerControl() {
   html += `<div class="ml-group">TOOLS</div><button type="button" id="ml-measure" class="ml-tool-btn${measure.active ? ' on' : ''}">${measure.active ? 'MEASURE — ARMED (click map to drop points)' : 'MEASURE DISTANCE'}</button>`;
   const mkOn = !!(window.BoardMarkup && BoardMarkup.isActive());
   html += `<button type="button" id="ml-markup" class="ml-tool-btn${mkOn ? ' on' : ''}">${mkOn ? 'MARKUP — ON (drawing owns the pointer)' : 'MARKUP — DRAW ON THE MAP'}</button>`;
+  /* WATCH DEBRIEF (Debrief C, 2026-12-30): the session-timeline debrief
+     opens from this left selector set, so its panel docks LEFT (item 29). */
+  html += `<button type="button" id="ml-debrief-c" class="ml-tool-btn">WATCH DEBRIEF — THE SESSION TIMELINE</button>`;
   html += `<label class="ml-row${vis.markup ? '' : ' off'}"><input type="checkbox" data-markupvis ${vis.markup ? 'checked' : ''}><span class="ml-ic" style="background:#FF7A29"></span><span class="ml-name">Markups on this board</span><span class="ml-count">${window.BoardMarkup ? BoardMarkup.count() : 0}</span></label>`;
   // YOUR PINS (2026-12-28): the operator's saved places — section markup +
   // wiring owned by board-pins.js; absent module = absent section.
   if (window.BoardPins) html += BoardPins.layerHtml();
+  html += panelDoorsHtml();
   layerCtlEl.innerHTML = html;
   const mBtn = layerCtlEl.querySelector('#ml-measure');
   if (mBtn) mBtn.onclick = () => { setMeasureActive(!measure.active); renderLayerControl(); };
   const mkBtn = layerCtlEl.querySelector('#ml-markup');
   if (mkBtn) mkBtn.onclick = () => { if (window.BoardMarkup) BoardMarkup.toggle(); renderLayerControl(); };
+  const dbcBtn = layerCtlEl.querySelector('#ml-debrief-c');
+  if (dbcBtn) dbcBtn.onclick = () => { if (window.CIDebriefC) CIDebriefC.toggle(); };
   const mkVis = layerCtlEl.querySelector('input[data-markupvis]');
   if (mkVis) mkVis.onchange = () => { vis.markup = mkVis.checked; if (window.BoardMarkup) BoardMarkup.applyVisibility(); renderLayerControl(); };
   if (window.BoardPins) BoardPins.wireLayer(layerCtlEl);
+  for (const btn of layerCtlEl.querySelectorAll('button[data-preset]')) btn.onclick = () => { applyPreset(btn.dataset.preset); };
+  for (const btn of layerCtlEl.querySelectorAll('button[data-door]')) btn.onclick = () => {
+    const door = btn.dataset.door;
+    if (door === 'routes') { if (window.CINav) CINav.openPanel('directions'); return; }
+    if (door === 'plans') { PANEL_DOORS.open = PANEL_DOORS.open === 'plans' ? null : 'plans'; renderLayerControl(); return; }
+    PANEL_DOORS.open = PANEL_DOORS.open === door ? null : door;
+    if (PANEL_DOORS.open === door) loadDoorData(door);
+    renderLayerControl();
+  };
+  doorDataKick();
   for (const input of layerCtlEl.querySelectorAll('input[data-key]')) input.onchange = async () => {
     vis[input.dataset.key] = input.checked;
+    manualVis.add(input.dataset.key); // explicit intent beats floors/span gates (Note 3)
     if (input.dataset.key === 'radar' || input.dataset.key === 'satellite') { await applyRadar(); }
     if (input.dataset.key === 'usgs' && map && map.getLayer('usgs-topo'))
       map.setLayoutProperty('usgs-topo', 'visibility', vis.usgs ? 'visible' : 'none');
@@ -2722,12 +3149,31 @@ function renderLayerControl() {
   };
   for (const input of layerCtlEl.querySelectorAll('input[data-advkey]')) input.onchange = () => {
     advVis[input.dataset.advkey] = input.checked;
+    manualVis.add('adv:' + input.dataset.advkey);
     renderLayerControl(); renderMap();
   };
   for (const input of layerCtlEl.querySelectorAll('input[data-sector]')) input.onchange = () => {
     sectorVis[input.dataset.sector] = input.checked;
+    manualVis.add('sector:' + input.dataset.sector);
     renderLayerControl(); renderMap();
   };
+  if (PANEL_DOORS.open === 'plans') renderRoutePanel();
+  syncZoomTags();
+}
+/* Zoom-floor honesty tags (Note 3): a default-on layer hidden by its
+ * ZOOM_MIN floor carries a visible "z12+" tag on its panel row — the
+ * state is stated, never silent. An explicit toggle clears the tag
+ * because manual intent overrides the floor. Patched in place on
+ * zoomend so the panel never re-renders under the operator's cursor. */
+function syncZoomTags() {
+  if (!layerCtlEl || !map) return;
+  const z = map.getZoom();
+  for (const el of layerCtlEl.querySelectorAll('[data-zoomtag]')) {
+    const key = el.dataset.zoomtag, floor = ZOOM_MIN[key];
+    const gated = floor != null && vis[key] && !manualVis.has(key) && z < floor;
+    el.hidden = !gated;
+    if (gated) el.textContent = 'z' + floor + '+';
+  }
 }
 /* ---------- WEATHER RADAR + SATELLITE — animated (RainViewer) ----------
    The old applyRadar drew ONE static latest frame with no timestamp. This
@@ -2890,10 +3336,46 @@ function fmtDur(min) {
 }
 function selectRoute(id, fit) {
   selectedRoute = selectedRoute === id ? null : id;
+  /* A selection made on the map (line or label click) opens the PLANS
+     door so the plan card is actually seen — the old always-visible
+     panel showed it in place; the drawer must not swallow it. */
+  if (selectedRoute && PANEL_DOORS.open !== 'plans') { PANEL_DOORS.open = 'plans'; renderLayerControl(); }
   renderMap(); renderRoutePanel();
   if (selectedRoute && fit && routeBounds[selectedRoute]) map.fitBounds(routeBounds[selectedRoute],
     { padding: { left: 270, top: 100, right: 280, bottom: 255 }, duration: 700 });
 }
+/* ---------- No-flicker swaps (Joshua, Note 7 — feed/panel half, 2026-12-29) ----------
+   The snapshot re-renders this page every 90 s and every pan/zoom re-scopes
+   the feed + panel. Wholesale innerHTML replacement made unchanged content
+   repaint (the vanish-reappear flicker). Rule: current content stays until
+   the replacement is ready, and a section whose new HTML is identical to
+   what's on screen is never touched. setHTML/setText return true only when
+   the DOM actually changed. */
+function setHTML(el, html) {
+  if (!el) return false;
+  if (el.__ciHtml === html) return false;
+  el.__ciHtml = html; el.innerHTML = html; return true;
+}
+function setText(el, txt) {
+  if (!el) return false;
+  if (el.__ciText === txt) return false;
+  el.__ciText = txt; el.textContent = txt; return true;
+}
+
+/* ---------- Local feed composition (Joshua, Note 8, 2026-12-29) ----------
+   The feed is what's HAPPENING: events, alerts, closures, movements,
+   weather. Standing catalog inventories — shelters, parks/POI, cameras,
+   trails, OSM facility/energy/grid inventories, evac-route geometry, tide
+   tables — are map layers and panel data, NOT feed material; mixed into
+   the stream they turned the feed into a directory (his scroll-through:
+   "Ranger station · 49 km", "Visitor center", shelter, shelter…). The
+   classes below never enter boardFeedBase. Everything else (nws-local,
+   iem-lsr, road-events, fires, seismic, local wires, FEMA declarations,
+   river gauges, marine + airfield weather, air picture, NHC) is an event
+   or a live observation and stays. */
+const FEED_STANDING_CLS = new Set(['shelters', 'osm-parks', 'osm-trails', 'fl511-cams', 'tides',
+  'osm-infra', 'osm-energy', 'osm-grid', 'osm-pipelines', 'osm-rail', 'evac-routes', 'evac-zones']);
+
 function renderRoutePanel() {
   const s = current, plans = (s.routePlans || []).slice();
   // EMERGENCY ORDERING: when any plan is knocked out — or an evacuation
@@ -2907,16 +3389,16 @@ function renderRoutePanel() {
       : p.status === 'VIABLE' ? 1 : p.status === 'AT RISK' ? 2 : p.status === 'NOT COMPUTED' ? 3 : 4;
     plans.sort((a, b) => rank(a) - rank(b) || ((a.card && a.card.durationMin) || 1e9) - ((b.card && b.card.durationMin) || 1e9));
   }
-  $('route-rows').innerHTML = (emergency ? '<div class="emerg-head">EMERGENCY MOVEMENT — SHELTER + OPEN EGRESS FIRST</div>' : '') + (plans.map(p => `
+  if (setHTML($('route-rows'), (emergency ? '<div class="emerg-head">EMERGENCY MOVEMENT — SHELTER + OPEN EGRESS FIRST</div>' : '') + (plans.map(p => `
     <div class="route-row${selectedRoute === p.id ? ' sel' : ''}${selectedRoute && selectedRoute !== p.id ? ' dim' : ''}" data-id="${esc(p.id)}"><span class="route-name">${esc(p.name)}<span class="route-meta">${p.card ? fmtDur(p.card.durationMin) + ' · ' + p.card.distanceKm + ' km · to ' + esc(p.to.label || '') : esc(p.to.label || '')}</span></span>
-    <span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span></div>`).join('') || '<div class="cost-note">No route plans defined for this board.</div>');
-  for (const row of document.querySelectorAll('.route-row')) row.onclick = () => selectRoute(row.dataset.id, true);
+    <span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span></div>`).join('') || '<div class="cost-note">No route plans defined for this board.</div>')))
+    for (const row of document.querySelectorAll('.route-row')) row.onclick = () => selectRoute(row.dataset.id, true);
   const card = $('route-card');
   const p = plans.find(x => x.id === selectedRoute);
-  if (!p) { card.innerHTML = '<div class="cost-note">Routes are drawn on the map. Select one — here or by its line — for chokepoints, gauges, fuel and medical along it, and what knocks it out.</div>'; return; }
-  if (!p.card) { card.innerHTML = `<div class="rc-top"><span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span></div><div class="rc-title">${esc(p.name)}</div><div class="rc-reason">${esc(p.statusReason || '')}</div>`; return; }
+  if (!p) { setHTML(card, '<div class="cost-note">Routes are drawn on the map. Select one — here or by its line — for chokepoints, gauges, fuel and medical along it, and what knocks it out.</div>'); return; }
+  if (!p.card) { setHTML(card, `<div class="rc-top"><span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span></div><div class="rc-title">${esc(p.name)}</div><div class="rc-reason">${esc(p.statusReason || '')}</div>`); return; }
   const c = p.card;
-  card.innerHTML = `<div class="rc-top"><span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span><span class="rc-pre">PRECOMPUTED ${new Date(c.computedAt).toLocaleDateString().toUpperCase()} · ${esc(String(c.engine).toUpperCase())}</span></div>
+  setHTML(card, `<div class="rc-top"><span class="route-chip ${esc(p.status.replace(/ /g, ''))}">${esc(p.status)}</span><span class="rc-pre">PRECOMPUTED ${new Date(c.computedAt).toLocaleDateString().toUpperCase()} · ${esc(String(c.engine).toUpperCase())}</span></div>
     <div class="rc-title">${esc(p.name)}</div>
     <div class="rc-big"><span class="rc-dur">${fmtDur(c.durationMin)}</span><span class="rc-dist">${c.distanceKm} km drive</span></div>
     ${p.statusReason ? `<div class="rc-reason">${esc(p.statusReason)}</div>` : ''}
@@ -2931,7 +3413,7 @@ function renderRoutePanel() {
     ${c.segmentFlags && c.segmentFlags.length ? `<div class="rc-sec risk">Segment flags — live hazards on the line</div><ul>${c.segmentFlags.map(f => `<li><b>${esc(f.flag)}</b> at km ${f.atKm} — ${esc(f.reason)}</li>`).join('')}</ul>` : ''}
     <div class="rc-sec">What knocks it out</div>
     <ul>${c.invalidIf.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-    ${p.risks && p.risks.length ? `<div class="rc-sec risk">Active risks</div><ul>${p.risks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`;
+    ${p.risks && p.risks.length ? `<div class="rc-sec risk">Active risks</div><ul>${p.risks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`);
 }
 
 /* EVACUATION block (density column): the board center's own zone, stated
@@ -2952,12 +3434,396 @@ function renderEvacPanel(s) {
   const er = s.layers && s.layers['evac-routes'];
   if (er) rows.push(`<div class="density-row"><span>Official evac-route segments</span><span class="mono">${(er.features || []).length}</span></div>`);
   if (!rows.length) rows.push('<div class="cost-note">No evacuation data published for this board\'s area in open GIS — a named gap, not an estimate.</div>');
-  el.innerHTML = rows.join('');
+  setHTML(el, rows.join(''));
 }
+
+/* ---------- Viewport-aware local feed (Joshua, 2026-12-29) ----------
+   Same law as the home Intel feed, over the board's own items, and FULLY
+   AUTOMATIC (Joshua, Dec 29 evening — the FOLLOW MAP / BOARD toggle
+   buttons were removed by his direct order; no manual mode switching,
+   ever): the feed follows the map viewport (deep zoom = the 50-100 km
+   bubble, mid zoom = the visible region, full zoom-out = the whole
+   board). The one anchor: selecting a REGION at the top re-anchors the
+   feed to that region — until the user's first direct map gesture
+   (drag / wheel / touch-drag), which releases the anchor and the feed
+   follows the viewport again. Scope math lives in feed-scope.js.
+   Board items carry no watchlist/alert system, so nothing is exempt here —
+   but location-less items get the same visible count + peek treatment. */
+let boardFeedBase = [], boardFeedShown = [];
+try { localStorage.removeItem('ci-board-feed-mode'); } catch (_) {} /* the old persisted toggle mode is deleted, never read again */
+const boardFeedScope = {
+  regionReleased: false, /* true once a map gesture releases the region anchor */
+  peekWire: false, scope: { mode: 'global' }, sig: 'global', places: null, timer: null,
+};
+/* Region anchor control (regions.js calls anchorRegion on enter). The
+   feed defers to the region only while anchored. */
+function regionFeedAnchored(){
+  return !!(window.CIRegions && window.CIRegions.feedActive()) && !boardFeedScope.regionReleased;
+}
+function anchorRegionFeed(){
+  boardFeedScope.regionReleased = false;
+  updateBoardFeedChip(); renderLocalFeed(true);
+}
+function releaseRegionFeedAnchor(){
+  if (!window.CIRegions || !window.CIRegions.feedActive() || boardFeedScope.regionReleased) return;
+  boardFeedScope.regionReleased = true;
+  syncBoardFeedScope();
+  updateBoardFeedChip(); renderLocalFeed(true);
+}
+function boardViewport(){
+  if (!map || !window.FeedScope) return null;
+  try { const b = map.getBounds(); return FeedScope.viewportFromBounds(b.getWest(), b.getSouth(), b.getEast(), b.getNorth()); } catch (e) { return null; }
+}
+function syncBoardFeedScope(){
+  const vp = boardViewport(); if (!vp) return;
+  boardFeedScope.scope = FeedScope.computeScope(vp);
+  boardFeedScope.sig = FeedScope.scopeSignature(boardFeedScope.scope);
+}
+function scheduleBoardFeedScope(){
+  clearTimeout(boardFeedScope.timer);
+  boardFeedScope.timer = setTimeout(() => {
+    if (!window.FeedScope) return;
+    const before = boardFeedScope.sig;
+    syncBoardFeedScope();
+    if (boardFeedScope.sig !== before) renderLocalFeed(true); else updateBoardFeedChip();
+    schedulePanelView(); /* Note 10: the right panel re-scopes in the same move-end beat */
+  }, 300);
+}
+function updateBoardFeedChip(){
+  const chip = $('bf-scope-chip'); if (!chip) return;
+  /* Pure label — it names the effective scope, it is not a control. */
+  if (regionFeedAnchored()) { window.CIRegions.renderChip(); return; } /* region anchor owns the chip while it holds (Lane R) */
+  if (!window.FeedScope || boardFeedScope.scope.mode === 'global'){ chip.textContent = 'Feed: Whole board'; return; }
+  chip.textContent = 'Feed: ' + FeedScope.nameScope(boardFeedScope.scope, boardFeedScope.places);
+}
+function feedRowKey(it){ return it.id != null ? 'id:' + it.id : 't:' + (it.cls || '') + '|' + (it.title || '') + '|' + (it.time || ''); }
+function feedRowHTML(it){
+  return `<div class="feed-meta"><span class="feed-chip sev-${esc(it.severity)}">${esc(it.cls)}</span><span>${esc(ago(it.time))}</span>${it.distanceKm != null ? `<span>${it.distanceKm} km</span>` : ''}</div>
+      <div class="feed-title">${esc(it.title)}</div>
+      <div class="feed-sub">${esc((it.summary || '').slice(0, 110))}</div>`;
+}
+/* Keyed reconciliation (Note 7): a row that survives a re-render keeps its
+   DOM node — no repaint, no flicker; only new rows are built, only changed
+   rows are re-filled, only departed rows are removed. Order is restored by
+   moving the surviving nodes through one fragment append.
+   Keys are NOT assumed unique: the server truncates some item ids (every
+   wire story from one outlet shares an id), so existing children are kept
+   as a per-key QUEUE — each render row consumes one queued node, and any
+   node left unconsumed is removed. A reused node whose content differs is
+   simply re-filled, so duplicates can never strand stale rows. */
+function reconcileFeedRows(container, rows){
+  if (!container) return;
+  const byKey = new Map();
+  for (const el of [...container.children]) {
+    if (el.dataset && el.dataset.k != null) {
+      if (!byKey.has(el.dataset.k)) byKey.set(el.dataset.k, []);
+      byKey.get(el.dataset.k).push(el);
+    }
+  }
+  const frag = document.createDocumentFragment();
+  rows.forEach((r, i) => {
+    const q = byKey.get(r.key);
+    let el = q && q.length ? q.shift() : null;
+    if (el) { if (el.__ciHtml !== r.html) { el.innerHTML = r.html; el.__ciHtml = r.html; } }
+    else {
+      el = document.createElement('div');
+      el.className = 'feed-row'; el.dataset.k = r.key; el.innerHTML = r.html; el.__ciHtml = r.html;
+    }
+    el.dataset.i = i;
+    frag.appendChild(el);
+  });
+  for (const q of byKey.values()) for (const el of q) el.remove(); /* unconsumed = departed */
+  for (const el of [...container.children]) if (!el.dataset || el.dataset.k == null) el.remove(); /* legacy non-keyed children */
+  container.appendChild(frag);
+}
+function renderLocalFeed(preserveScroll){
+  if (regionFeedAnchored()) { window.CIRegions.renderFeed(); return; } /* region anchor owns the feed column while it holds (Lane R) */
+  const col = $('feed-col'); const prev = preserveScroll && col ? col.scrollTop : null;
+  const scope = boardFeedScope.scope;
+  const items = boardFeedBase.map(it => ({ row: it, coords: it.lat != null && it.lon != null ? [{ lat: it.lat, lon: it.lon }] : [], exempt: false }));
+  let shownItems, wireItems = [];
+  if (!window.FeedScope || scope.mode === 'global') shownItems = items;
+  else {
+    const part = FeedScope.partitionItems(items, scope);
+    shownItems = [...part.pinned, ...part.main]; wireItems = part.wire;
+  }
+  const wireBtn = $('bf-wire');
+  if (wireBtn){
+    if (scope.mode !== 'global' && wireItems.length){
+      wireBtn.hidden = false;
+      wireBtn.textContent = boardFeedScope.peekWire
+        ? `· showing ${wireItems.length} item${wireItems.length === 1 ? '' : 's'} without location — tap to hide`
+        : `· ${wireItems.length} item${wireItems.length === 1 ? '' : 's'} without location hidden — tap to peek`;
+    } else wireBtn.hidden = true;
+  }
+  const renderList = (scope.mode !== 'global' && boardFeedScope.peekWire) ? [...shownItems, ...wireItems] : shownItems;
+  boardFeedShown = renderList.map(x => x.row);
+  setText($('feed-count'), String(shownItems.length));
+  /* Occurrence-suffixed keys: server ids are not unique (truncated wire
+     ids repeat per outlet), so the Nth row sharing a base key gets #N —
+     stable across renders while the item order is stable. */
+  const keyCount = new Map();
+  const rows = boardFeedShown.slice(0, 80).map(it => {
+    const base = feedRowKey(it); const n = keyCount.get(base) || 0; keyCount.set(base, n + 1);
+    return { key: base + '#' + n, html: feedRowHTML(it) };
+  });
+  if (!rows.length) {
+    /* Honest empty states (Note 8): a quiet board says so; a quiet view
+       says how much is happening elsewhere on the board. Never padded. */
+    const msg = !boardFeedBase.length
+      ? 'Nothing happening on this board right now.'
+      : `Nothing happening in this view right now. ${boardFeedBase.length} event${boardFeedBase.length === 1 ? '' : 's'} elsewhere on this board. Zoom out or move the map. The feed follows it.`;
+    rows.push({ key: '__empty__', html: `<div class="feed-title" style="color:var(--dim)">${msg}</div>` });
+  }
+  reconcileFeedRows($('feed-rows'), rows);
+  if (prev != null && col) col.scrollTop = prev;
+  updateBoardFeedChip();
+}
+(function initBoardFeedScope(){
+  const w = $('bf-wire');
+  if (w) w.addEventListener('click', () => { boardFeedScope.peekWire = !boardFeedScope.peekWire; renderLocalFeed(true); });
+  /* Click-to-fly survives reconciliation: one delegated listener, rows
+     carry their index into boardFeedShown (Note 8: the mechanic stays,
+     attached to events). */
+  const rowsEl = $('feed-rows');
+  if (rowsEl) rowsEl.addEventListener('click', ev => {
+    const row = ev.target.closest('.feed-row');
+    if (!row || row.dataset.i == null || !map) return;
+    const it = boardFeedShown[Number(row.dataset.i)];
+    if (it && window.CIWatch) CIWatch.log(it.severity === 'critical' || it.severity === 'high' ? 'alert' : 'feed', {
+      title: it.title || 'Feed item viewed',
+      source: it.source || it.cls || '', note: 'VIEWED FROM FEED',
+      lat: it.lat != null ? it.lat : null, lon: it.lon != null ? it.lon : null,
+    });
+    if (it && it.lat != null) {
+      /* No-void jumps: while the feed is region-anchored its rows can sit
+         continents from the camera — gate the flight like every other
+         far jump. Viewport-scoped rows are near by construction and the
+         gate's prefetch is a fast local no-op for them. */
+      const o = { center: [it.lon, it.lat], zoom: Math.max(map.getZoom(), 9), duration: 700 };
+      if (window.CrucixJump) window.CrucixJump.gatedFlyTo(map, o); else map.flyTo(o);
+    }
+  });
+  if (window.FeedScope) fetch('/assets/places-lite.json').then(r => r.json()).then(j => { boardFeedScope.places = j; updateBoardFeedChip(); }).catch(() => {});
+  updateBoardFeedChip();
+})();
+window.__crucixBoardFeedScope = { state: boardFeedScope, refresh: scheduleBoardFeedScope, sync: syncBoardFeedScope, anchorRegion: anchorRegionFeed, releaseRegion: releaseRegionFeedAnchor, regionAnchored: regionFeedAnchored }; /* QA hook — no setMode: there is no mode anymore (Joshua, Dec 29 evening) */
+window.__crucixLayers = { vis, manualVis, ZOOM_MIN }; /* QA hook (Lane R): layer defaults + explicit-toggle state, asserted by the toggle proof pass */
+
+/* ---------- Right panel follows the map (Joshua, Note 10, 2026-12-29) ----------
+   The density column describes the area being VIEWED, not only the board's
+   home circle: on pan/zoom it re-derives for the view center + scope radius
+   in the same move-end beat as the feed re-scope (scheduleBoardFeedScope
+   calls schedulePanelView). Sections: SUN (view center, instant), AIRSPACE
+   (/api/airspace/at at the view center), RADIO (/api/radio/near at the
+   view center), TV (channels for the country under the view center —
+   point-in-polygon over the same countries.geojson the server uses),
+   EVAC/DENSITY view strip (snapshot items inside the live scope).
+   Swap law (Note 7): a section keeps its current content until its
+   replacement has actually arrived, then swaps only if changed — a failed
+   or slow fetch never blanks a section. Board artifacts that cannot
+   re-derive for an arbitrary view (precomputed route plans, sweep cost)
+   stay board-scoped; their headers already say so. While the view refresh
+   owns a section (panelView.active), renderAll's board-basis renderers
+   stand down for it; a board switch re-derives it for the new board. */
+const panelView = { active: false, boardId: null, sig: null, bcBoardSig: null, gen: 0 };
+/* When the panel changes hands (board switch), the
+   board-basis renderers write some sections directly, bypassing the
+   change-guards — clear the guards' memory so the next view-basis write
+   is never wrongly skipped as "unchanged". */
+function clearPanelViewCaches(){
+  for (const id of ['sun-rows', 'airspace-rows']) { const el = $(id); if (el) el.__ciHtml = null; }
+  for (const id of ['bc-board-radio', 'bc-board-tv']) { const el = $(id); if (el) el.__bcKey = null; }
+}
+let countriesGeoCache = null;
+function loadCountriesGeo(){
+  if (!countriesGeoCache) countriesGeoCache = fetch('/assets/countries.geojson').then(r => r.json()).then(j => {
+    const feats = j.features || [];
+    for (const f of feats) { /* bbox prefilter, computed once */
+      let w = 180, s = 90, e = -180, n = -90;
+      const walk = c => { if (typeof c[0] === 'number') { if (c[0] < w) w = c[0]; if (c[0] > e) e = c[0]; if (c[1] < s) s = c[1]; if (c[1] > n) n = c[1]; } else for (const x of c) walk(x); };
+      if (f.geometry) walk(f.geometry.coordinates);
+      f.__bb = [w, s, e, n];
+    }
+    return feats;
+  }).catch(() => []);
+  return countriesGeoCache;
+}
+function pipRing(lon, lat, ring){
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function countryAtPoint(features, lat, lon){
+  for (const f of features) {
+    const bb = f.__bb; if (bb && (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3])) continue;
+    const g = f.geometry; if (!g) continue;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const poly of polys) {
+      if (!poly.length || !pipRing(lon, lat, poly[0])) continue;
+      let inHole = false;
+      for (let h = 1; h < poly.length; h++) if (pipRing(lon, lat, poly[h])) { inHole = true; break; }
+      if (!inHole) return (f.properties && f.properties.name) || null;
+    }
+  }
+  return null;
+}
+function viewScopeInfo(){
+  if (!map) return null;
+  const c = map.getCenter();
+  const sc = boardFeedScope.scope;
+  let radiusKm;
+  if (sc && sc.mode === 'circle') radiusKm = sc.radiusKm;
+  else if (sc && sc.mode === 'bbox') { const b = map.getBounds(); radiusKm = Math.round(FeedScope.haversineKm(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()) / 2); }
+  else radiusKm = current ? current.board.radiusKm : 500;
+  return { lat: c.lat, lon: c.lng, radiusKm: Math.max(25, radiusKm || 25), scope: sc };
+}
+function schedulePanelView(){ refreshPanelForView(); }
+function refreshPanelForView(){
+  if (!map || !current) return;
+  /* No modes anymore (Joshua, Dec 29 evening): the panel always follows
+     the view, exactly like the feed. There is no whole-board hand-back. */
+  const v = viewScopeInfo(); if (!v) return;
+  const sig = v.lat.toFixed(3) + '|' + v.lon.toFixed(3) + '|' + v.radiusKm + '|' + (current.board && current.board.id);
+  if (sig === panelView.sig) { return; }
+  panelView.sig = sig; panelView.active = true;
+  const gen = ++panelView.gen;
+  renderSunFor(v.lat, v.lon);
+  refreshAirspaceForView(v, gen);
+  refreshRadioForView(v, gen);
+  refreshTvForView(v, gen);
+}
+function renderSunFor(lat, lon){
+  const el = $('sun-rows'); if (!el) return;
+  if (!window.CISolar) { setHTML(el, '<div class="cost-note">Sun times unavailable (solar math not loaded).</div>'); return; }
+  const st = window.CISolar.sunTimes(lat, lon, new Date());
+  if (st.polar) { setHTML(el, `<div class="cost-note">${st.polar === 'day' ? 'Polar day — the sun does not set today at this latitude.' : 'Polar night — the sun does not rise today at this latitude.'}</div>`); return; }
+  const tf = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dl = Math.floor(st.dayLengthMin / 60) + ' h ' + String(st.dayLengthMin % 60).padStart(2, '0') + ' m';
+  setHTML(el, `<div class="density-row"><span>Sunrise</span><span class="mono">${tf(st.sunrise)}</span></div>` +
+    `<div class="density-row"><span>Sunset</span><span class="mono">${tf(st.sunset)}</span></div>` +
+    `<div class="cost-note">Day length ${dl} · for the view center · computed (NOAA solar math), not fetched</div>`);
+}
+async function refreshAirspaceForView(v, gen){
+  const el = $('airspace-rows'); if (!el) return;
+  try {
+    const at = await fetch(`/api/airspace/at?lat=${v.lat}&lon=${v.lon}&radiusKm=${Math.min(2000, Math.max(25, v.radiusKm))}`).then(r => r.json());
+    if (gen !== panelView.gen) return; /* a newer view already owns the panel */
+    const areas = at.areas || [], temps = at.temporary || [];
+    if (!areas.length && !temps.length) { setHTML(el, '<div class="cost-note">No published airspace restrictions over the view center.</div>'); return; }
+    setHTML(el, areas.map(a => `
+        <div class="airspace-line lvl-${esc(a.level)}">Airspace above the view center: <b>${a.level === 'prohibited' ? 'PROHIBITED' : 'ADVISORY'}</b> — ${esc(a.country)}</div>
+        <div class="cost-note">${esc((a.authorities || []).join(' · '))}${a.since ? ' · since ' + esc(a.sinceNote || a.since) : ''}</div>
+        <div class="cost-note">${esc(a.reason || '')}</div>`).join('') +
+      temps.map(t => `<div class="airspace-line lvl-temporary">Temporary restriction: ${esc(t.title || 'FAA TFR')}${t.notamEnd ? ' — until ' + esc(String(t.notamEnd).slice(0, 16).replace('T', ' ')) + ' UTC' : ''}</div>`).join(''));
+  } catch { /* hold current content — a failed fetch never blanks the section */ }
+}
+function renderRadioBlock(el, radio, basis){
+  if (!el) return;
+  const stations = (radio && radio.stations) || [];
+  const key = basis.kind + '|' + basis.radiusKm + '|' + (radio && radio.total) + '|' + stations.map(x => x.id).join(',');
+  if (el.__bcKey === key) return; /* unchanged — keep DOM + listeners */
+  el.__bcKey = key;
+  if (!window.CIBroadcast) { el.innerHTML = '<div class="cost-note">Broadcast player not loaded.</div>'; return; }
+  if (!stations.length) {
+    el.innerHTML = `<div class="cost-note">No geo-located stations within ${basis.radiusKm} km${basis.kind === 'view' ? ' of the view center' : ''} in the current catalog.</div>`;
+    return;
+  }
+  el.innerHTML = '';
+  stations.forEach(st => {
+    const row = document.createElement('div');
+    row.className = 'bc-board-row';
+    const meta = [st.state || st.country, st.language, st.bitrate ? st.bitrate + ' kbps' : '', st.distanceKm != null ? st.distanceKm + ' km' : ''].filter(Boolean).join(' · ');
+    row.innerHTML = (st.favicon ? `<img src="${esc(st.favicon)}" alt="" loading="lazy" onerror="this.style.display='none'">` : '') +
+      `<span class="bc-board-main"><span class="bc-board-name">${esc(st.name)}</span><br><span class="bc-board-meta">${esc(meta)}</span></span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'bc-board-play'; btn.textContent = '▶ PLAY';
+    btn.addEventListener('click', () => window.CIBroadcast.playRadio(st, stations));
+    row.appendChild(btn);
+    el.appendChild(row);
+  });
+  const note = document.createElement('div');
+  note.className = 'cost-note';
+  note.textContent = basis.kind === 'view'
+    ? `${radio.total} geo-located station${radio.total === 1 ? '' : 's'} within ${basis.radiusKm} km of the view center (Radio Browser catalog).`
+    : `${radio.total} geo-located station${radio.total === 1 ? '' : 's'} within ${basis.radiusKm} km (Radio Browser catalog). Stations without published coordinates are in the parent LISTEN search.`;
+  el.appendChild(note);
+}
+function renderTvBlock(el, tv, basis){
+  if (!el) return;
+  const chans = (tv && tv.channels) || [];
+  const key = basis.kind + '|' + (basis.country || '') + '|' + (tv && tv.total) + '|' + chans.map(x => x.name).join(',');
+  if (el.__bcKey === key) return;
+  el.__bcKey = key;
+  if (!window.CIBroadcast) { el.innerHTML = '<div class="cost-note">Broadcast player not loaded.</div>'; return; }
+  if (!basis.country) {
+    el.innerHTML = '<div class="cost-note">No country under the view center — TV channels are catalogued by country, so open water has no channel list.</div>';
+    return;
+  }
+  if (!chans.length) {
+    el.innerHTML = `<div class="cost-note">No TV channels for ${esc(basis.country)} in the current catalog.</div>`;
+    return;
+  }
+  el.innerHTML = '';
+  chans.forEach(ch => {
+    const row = document.createElement('div');
+    row.className = 'bc-board-row';
+    const meta = [ch.country, (ch.categories || []).slice(0, 3).join(' · '), ch.news ? 'NEWS' : ''].filter(Boolean).join(' · ');
+    row.innerHTML = (ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'">` : '') +
+      `<span class="bc-board-main"><span class="bc-board-name">${esc(ch.name)}</span><br><span class="bc-board-meta">${esc(meta)}</span></span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'bc-board-play'; btn.textContent = '▶ WATCH';
+    btn.addEventListener('click', () => window.CIBroadcast.playTv(ch));
+    row.appendChild(btn);
+    el.appendChild(row);
+  });
+  const note = document.createElement('div');
+  note.className = 'cost-note';
+  note.textContent = basis.kind === 'view'
+    ? `${tv.total} channel${tv.total === 1 ? '' : 's'} for ${basis.country} in the TV catalog${tv.news ? ` · ${tv.news} news` : ''} (iptv-org). Country matched at the view center (country geometry).`
+    : `${tv.total} channel${tv.total === 1 ? '' : 's'} for ${basis.country} in the TV catalog${tv.news ? ` · ${tv.news} news` : ''} (iptv-org). Country matched at the board center${basis.countryVia ? ' via ' + basis.countryVia : ''}.`;
+  el.appendChild(note);
+}
+async function refreshRadioForView(v, gen){
+  const el = $('bc-board-radio'); if (!el) return;
+  const km = Math.min(1000, Math.max(5, Math.round(v.radiusKm)));
+  try {
+    const j = await fetch(`/api/radio/near?lat=${v.lat}&lon=${v.lon}&km=${km}&limit=50`).then(r => r.json());
+    if (gen !== panelView.gen) return;
+    renderRadioBlock(el, { total: j.matched != null ? j.matched : (j.stations || []).length, stations: (j.stations || []).slice(0, 12) }, { kind: 'view', radiusKm: km });
+  } catch { /* hold current content */ }
+}
+async function refreshTvForView(v, gen){
+  const el = $('bc-board-tv'); if (!el) return;
+  try {
+    const feats = await loadCountriesGeo();
+    if (gen !== panelView.gen) return;
+    if (!feats.length) return; /* geometry failed to load — hold current content rather than claim open water */
+    const country = countryAtPoint(feats, v.lat, v.lon);
+    if (!country) { renderTvBlock(el, null, { kind: 'view', country: null }); return; }
+    const j = await fetch(`/api/tv?country=${encodeURIComponent(country)}&limit=500`).then(r => r.json());
+    if (gen !== panelView.gen) return;
+    const recs = j.records || [];
+    const channels = [...recs].sort((a, b) => ((b.news ? 1 : 0) - (a.news ? 1 : 0)) || String(a.name).localeCompare(String(b.name))).slice(0, 8);
+    renderTvBlock(el, { total: j.matched != null ? j.matched : recs.length, news: recs.filter(r => r.news).length, channels }, { kind: 'view', country });
+  } catch { /* hold current content */ }
+}
+/* The density strip that used to render here (in-view locally-native
+   figures into #density-view) was REMOVED with the rest of the density
+   display (Joshua, 2026-12-29 — standing exclusion; see board.html).
+   Its shelter figures survive in the EVACUATION section. */
+window.__crucixPanelView = { state: panelView, refresh: refreshPanelForView }; /* QA hook */
 
 async function renderAll() {
   const s = current, b = s.board;
   await ensureMap(b);
+  // Note 10 ownership: a board switch hands the right panel back to the
+  // board-basis renderers below; the view-basis refresh re-takes it on the
+  // framed move-end that follows.
+  if (panelView.boardId !== b.id) { panelView.boardId = b.id; panelView.active = false; panelView.sig = null; panelView.bcBoardSig = null; clearPanelViewCaches(); }
   // Board switch can cross a tileset boundary — repoint the base.
   try { const want = tilesetFor(b);
     const src = map.getSource('basemap');
@@ -2979,7 +3845,7 @@ async function renderAll() {
   // Sun line for the board center — same NOAA math as the globe terminator
   // (solar.js), displayed in the viewer's local time.
   const sunEl = $('sun-rows');
-  if (sunEl) {
+  if (sunEl && !panelView.active) {
     if (window.CISolar) {
       const st = window.CISolar.sunTimes(b.center.lat, b.center.lon, new Date());
       if (st.polar) sunEl.innerHTML = `<div class="cost-note">${st.polar === 'day' ? 'Polar day — the sun does not set today at this latitude.' : 'Polar night — the sun does not rise today at this latitude.'}</div>`;
@@ -2998,12 +3864,15 @@ async function renderAll() {
   // Playback goes through the shared broadcast players (broadcast.js) —
   // one stream at a time across the app.
   const bcR = $('bc-board-radio'), bcT = $('bc-board-tv');
-  if (bcR && bcT) {
+  if (bcR && bcT && !panelView.active) {
     const bc = s.broadcast;
-    if (!bc) {
-      bcR.innerHTML = '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>';
-      bcT.innerHTML = '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>';
+    const bcSig = bc ? ((bc.radio && bc.radio.stations) || []).map(x => x.id).join(',') + '|' + ((bc.tv && bc.tv.channels) || []).map(x => x.name).join(',') + '|' + (bc.country || '') : 'none';
+    if (bc && bcSig === panelView.bcBoardSig) { /* broadcast picks unchanged — keep the existing DOM (no-flicker, Note 7) */ }
+    else if (!bc) {
+      setHTML(bcR, '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>');
+      setHTML(bcT, '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>');
     } else {
+      panelView.bcBoardSig = bcSig;
       const stations = (bc.radio && bc.radio.stations) || [];
       if (window.CIBroadcast && stations.length) {
         bcR.innerHTML = '';
@@ -3053,41 +3922,30 @@ async function renderAll() {
   // Inbound effects strip: outside forces, mechanism stated, graded.
   const inb = s.inbound || [];
   $('inbound-wrap').hidden = !inb.length;
-  $('inbound-cards').innerHTML = inb.map(e => `
+  setHTML($('inbound-cards'), inb.map(e => `
     <div class="inb-card sev-${esc(e.severity)}">
       <div class="inb-force">${esc(e.force.title)}</div>
       <div class="inb-mech">${esc(e.mechanism)}</div>
       <div class="inb-eff">→ ${esc(e.expectedEffect)}</div>
       <div class="inb-meta"><span>${esc(e.horizonText || '')}</span><span class="inb-grade">${esc(e.grades.label)} · ${esc(e.grades.confidence)}</span>${e.force.distanceKm != null ? `<span>${e.force.distanceKm} km out</span>` : ''}</div>
-    </div>`).join('');
-  // Density accounting.
-  const d = s.density;
-  $('density-share').textContent = d.localShare + '%';
-  $('density-rows').innerHTML = `
-    <div class="density-row"><span>Locally-native items</span><span class="mono">${d.localItems}</span></div>
-    <div class="density-row"><span>Layer points (aircraft)</span><span class="mono">${d.layerPoints}</span></div>
-    <div class="density-row minor"><span>Parent-layer items in radius</span><span class="mono">${d.globalFiltered}</span></div>
-    <div class="cost-note">${esc(d.note)}</div>`;
+    </div>`).join(''));
+  // Density accounting display REMOVED (Joshua, 2026-12-29 — standing
+  // exclusion): s.density is still computed and shipped; nothing in the
+  // UI renders it anymore. Do not re-add a renderer for it.
   renderRoutePanel();
   renderEvacPanel(s);
   const cost = s.cost;
-  $('cost-rows').innerHTML = cost.localFetchers.map(f => `<div class="cost-row"><span>${esc(f.name)}</span><span class="mono">${Math.round(f.intervalMs / 60000)}m</span></div>`).join('') +
+  setHTML($('cost-rows'), cost.localFetchers.map(f => `<div class="cost-row"><span>${esc(f.name)}</span><span class="mono">${Math.round(f.intervalMs / 60000)}m</span></div>`).join('') +
     `<div class="cost-row"><span>Total local poll load</span><span class="mono">${cost.pollsPerHour}/hr</span></div>` +
-    `<div class="cost-note">Global filter: ${esc(cost.globalFilter.note)}</div>`;
-  // Local feed: live items only — the OSM facility + energy-site
-  // inventories are standing data (map + legend counts), not feed material.
-  const feedItems = s.localItems.filter(it => it.cls !== 'osm-infra' && it.cls !== 'osm-energy');
-  $('feed-count').textContent = feedItems.length;
-  $('feed-rows').innerHTML = feedItems.slice(0, 80).map((it, i) => `
-    <div class="feed-row" data-i="${i}">
-      <div class="feed-meta"><span class="feed-chip sev-${esc(it.severity)}">${esc(it.cls)}</span><span>${esc(ago(it.time))}</span>${it.distanceKm != null ? `<span>${it.distanceKm} km</span>` : ''}</div>
-      <div class="feed-title">${esc(it.title)}</div>
-      <div class="feed-sub">${esc((it.summary || '').slice(0, 110))}</div>
-    </div>`).join('');
-  for (const row of document.querySelectorAll('.feed-row')) row.onclick = () => {
-    const it = feedItems[Number(row.dataset.i)];
-    if (it && it.lat != null) { map.flyTo({ center: [it.lon, it.lat], zoom: Math.max(map.getZoom(), 9), duration: 700 }); }
-  };
+    `<div class="cost-note">Global filter: ${esc(cost.globalFilter.note)}</div>`);
+  // Local feed: EVENTS ONLY (Joshua, Note 8) — standing catalog classes
+  // never enter the feed base (FEED_STANDING_CLS, above renderRoutePanel);
+  // they stay on the map, in the legend counts and in the panels.
+  // Rendering + viewport filtering live in renderLocalFeed() (feed-scope
+  // section above); a board switch re-derives the scope from the new view.
+  boardFeedBase = s.localItems.filter(it => !FEED_STANDING_CLS.has(it.cls));
+  syncBoardFeedScope();
+  renderLocalFeed(false);
   // Airspace above this board (once per board): context line + tint.
   if (airspaceBoardKey !== b.id) { airspaceBoardKey = b.id; renderAirspace(b); }
 }
@@ -3111,15 +3969,15 @@ async function renderAirspace(b) {
     const areas = at.areas || [];
     const temps = at.temporary || [];
     if (!areas.length && !temps.length) {
-      el.innerHTML = '<div class="cost-note">No published airspace restrictions over this board.</div>';
+      if (!panelView.active) setHTML(el, '<div class="cost-note">No published airspace restrictions over this board.</div>');
     } else {
-      el.innerHTML = areas.map(a => `
+      if (!panelView.active) setHTML(el, areas.map(a => `
         <div class="airspace-line lvl-${esc(a.level)}">Airspace above this board: <b>${a.level === 'prohibited' ? 'PROHIBITED' : 'ADVISORY'}</b> — ${esc(a.country)}</div>
         <div class="cost-note">${esc((a.authorities || []).join(' · '))}${a.since ? ' · since ' + esc(a.sinceNote || a.since) : ''}</div>
         <div class="cost-note">${esc(a.reason || '')}</div>`).join('') +
-        temps.map(t => `<div class="airspace-line lvl-temporary">Temporary restriction: ${esc(t.title || 'FAA TFR')}${t.notamEnd ? ' — until ' + esc(String(t.notamEnd).slice(0, 16).replace('T', ' ')) + ' UTC' : ''}</div>`).join('');
+        temps.map(t => `<div class="airspace-line lvl-temporary">Temporary restriction: ${esc(t.title || 'FAA TFR')}${t.notamEnd ? ' — until ' + esc(String(t.notamEnd).slice(0, 16).replace('T', ' ')) + ' UTC' : ''}</div>`).join(''));
     }
-    el.dataset.done = '1';
+    if (el) el.dataset.done = '1';
     try {
       if (map) {
         const feats = [];
@@ -3150,9 +4008,26 @@ async function renderAirspace(b) {
       }
     } catch (e) { console.error('airspace tint:', e); }
   } catch (e) {
-    el.innerHTML = '<div class="cost-note">Airspace catalog unreachable — restriction state unknown, not assumed clear.</div>';
-    el.dataset.done = '1';
+    /* The panel half of this section retired with the BOARD DATA
+       monolith (fidelity A6/A7/A8) — #airspace-rows no longer exists;
+       the map tint above is the surviving surface, so a failed panel
+       write is not an error anymore. */
+    if (el) {
+      el.innerHTML = '<div class="cost-note">Airspace catalog unreachable — restriction state unknown, not assumed clear.</div>';
+      el.dataset.done = '1';
+    }
   }
 }
 
-(async () => { await loadBoards(); await load(); setInterval(load, 90000); })();
+(async () => {
+  await loadBoards();
+  /* Lane P (2026-12-29): start the MAP (style + first tiles) NOW, in
+     parallel with the board snapshot fetch — boot used to serialize them
+     (snapshot first, map after), so the basemap could not begin painting
+     until the largest JSON in the system had landed. The map needs only
+     the board def (center/radius/tileset); data draws onto it when the
+     snapshot arrives. */
+  const def0 = boardDefs.find(b => b.id === boardId);
+  if (def0 && def0.center) { try { ensureMap(def0); } catch (e) {} }
+  if (boardDefs.length) { await load(); setInterval(load, 90000); }
+})();

@@ -43,6 +43,48 @@
   } catch (e) { /* if a browser refuses, the demo still runs; writes land in real storage only where the platform forces it */ }
   if (window.CESIUM_BASE_URL === undefined) window.CESIUM_BASE_URL = BASE + 'vendor/cesium/';
 
+  /* ------------- public-edition personalization strip -------------
+   * The app ships with the owner's home board baked in as its default
+   * (board.js / board-nav.js fall back to 'sanford-500', debrief.js
+   * hardcodes a "HOME — SANFORD, FL" option, and the gazetteer export
+   * carries Sanford as the HOME place). The public demo carries none of
+   * it: the board default is forced to a public board here, the HOME
+   * gazetteer entry is filtered out of places-lite.json, and the HOME
+   * option is removed from any dropdown that renders it. The app source
+   * is untouched; these are demo-layer overrides only. */
+  var DEMO_DEFAULT_BOARD = 'new-york-25';
+  try {
+    if (/\/board\.html$/.test(location.pathname)) {
+      var q0 = new URLSearchParams(location.search);
+      if (!q0.get('id')) {
+        q0.set('id', DEMO_DEFAULT_BOARD);
+        history.replaceState(null, '', location.pathname + '?' + q0.toString() + location.hash);
+      }
+    }
+  } catch (e) { /* non-fatal: board selector still lists public boards */ }
+  function isHomePlace(p) {
+    if (!p) return false;
+    var aliases = (p.aliases || []).map(function (a) { return String(a).toLowerCase(); });
+    return (String(p.name || '').toLowerCase() === 'sanford' && String(p.kind || '') === 'local') || aliases.indexOf('home') >= 0;
+  }
+  function stripHomeOptions() {
+    try {
+      document.querySelectorAll('option[value="home"]').forEach(function (o) {
+        if (/sanford/i.test(o.textContent || '')) o.remove();
+      });
+    } catch (e) {}
+  }
+  try {
+    new MutationObserver(function (muts) {
+      for (var i = 0; i < muts.length; i++) {
+        for (var j = 0; j < muts[i].addedNodes.length; j++) {
+          var n = muts[i].addedNodes[j];
+          if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'OPTION' || (n.querySelector && n.querySelector('select,option')))) { stripHomeOptions(); return; }
+        }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+
   /* ---------------- helpers ---------------- */
   var realFetch = window.fetch.bind(window);
   function jsonResponse(obj, status) {
@@ -97,6 +139,37 @@
       return Promise.all(e.parts.map(function (p) { return fetchText(BASE + 'api/' + p); }))
         .then(function (chunks) { return textResponse(chunks.join('')); });
     });
+  }
+
+  /* ---------------- media URL hygiene (Note 14) ----------------
+     Camera/TV/radio streams load DIRECTLY from their sources in the
+     demo — the fetch/XHR wrappers below pass every cross-origin request
+     through untouched, and <img>/<video>/<audio> loads are never
+     intercepted — so an HTTPS, embedding-friendly stream just plays.
+     What the shim fixes at catalog-serve time is URL *shape*: a few
+     catalog records carry schemeless or backslash-mangled URLs that a
+     browser would resolve against the demo origin and kill. Those are
+     normalized to explicit https:// here. http:// URLs are left exactly
+     as published: the app itself labels them honestly in place
+     ("BLOCKED — INSECURE STREAM (HTTP ON AN HTTPS PAGE)" in the TV and
+     radio players; the camera card falls back to its snapshot with
+     "FEED UNREACHABLE") — the shim never upgrades, proxies, or fakes a
+     stream that the source itself won't serve over HTTPS. */
+  function mediaUrl(u) {
+    if (typeof u !== 'string') return u;
+    var s = u.trim();
+    if (!s) return u;
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.indexOf('//') === 0) return 'https:' + s;
+    var m = s.match(/^([a-z][a-z0-9+.-]*):[\\/]+(.+)$/i);
+    if (m) return m[1].toLowerCase() + '://' + m[2].replace(/\\/g, '/');
+    if (/^[\w.-]+\.[a-z]{2,}\//i.test(s)) return 'https://' + s;
+    return u;
+  }
+  function fixMediaFields(rec, fields) {
+    if (!rec) return rec;
+    fields.forEach(function (f) { if (typeof rec[f] === 'string') rec[f] = mediaUrl(rec[f]); });
+    return rec;
   }
 
   /* ---------------- catalogs (client-side replica of routes-read.js) ---------------- */
@@ -160,7 +233,7 @@
     var m;
     if (path === '/api/cameras') {
       return catalog('cameras.json').then(function (cat) {
-        var items = cat.cameras || [];
+        var items = (cat.cameras || []).map(function (c) { return fixMediaFields(c, ['imageUrl', 'streamUrl']); });
         var net = q.get('network'); if (net) items = items.filter(function (c) { return c.network === net; });
         items = bboxFilter(items, q);
         var p = page(items, q, 1000, 20000);
@@ -278,13 +351,36 @@
     }
     if (path === '/api/radio') {
       return catalog('radio.json').then(function (cat) {
-        var items = cat.records || [];
+        var items = (cat.records || []).map(function (r) { return fixMediaFields(r, ['stream', 'urlResolved', 'favicon']); });
         if (q.get('geo')) items = items.filter(function (x) { return x.lat != null && x.lon != null; });
         var ctry = q.get('country'); if (ctry) items = items.filter(function (x) { return (x.country || '').toLowerCase() === ctry.toLowerCase() || (x.countryCode || '').toLowerCase() === ctry.toLowerCase(); });
         var s = (q.get('q') || '').toLowerCase(); if (s) items = items.filter(function (x) { return (x.name + ' ' + (x.state || '') + ' ' + (x.tags || '')).toLowerCase().includes(s); });
         items = bboxFilter(items, q);
         var p = page(items, q, 5000, 60000);
         return jsonResponse({ total: cat.total, matched: items.length, returned: p.returned, updatedAt: cat.updatedAt, counts: cat.counts, sources: cat.sources, records: p.slice });
+      });
+    }
+    if (path === '/api/tv/summary') {
+      return catalog('tv.json').then(function (cat) {
+        return jsonResponse({ total: cat.total, newsTotal: cat.newsTotal, updatedAt: cat.updatedAt, counts: cat.counts, sources: cat.sources });
+      });
+    }
+    if (path === '/api/tv') {
+      /* The demo originally shipped without this route, so the WATCH
+         panel's channel list 404'd and TV appeared entirely dead
+         (Note 14). Serve the published tv.json catalog with the real
+         route's shape and ordering (news first, then name). Stream
+         URLs pass through mediaUrl() hygiene and then load DIRECTLY
+         from the source — never through a recorded response. */
+      return catalog('tv.json').then(function (cat) {
+        var items = (cat.records || []).map(function (r) { return fixMediaFields(r, ['stream', 'logo']); });
+        if (q.get('news')) items = items.filter(function (x) { return x.news; });
+        var ctry = q.get('country'); if (ctry) items = items.filter(function (x) { return (x.country || '').toLowerCase() === ctry.toLowerCase(); });
+        var categ = q.get('category'); if (categ) items = items.filter(function (x) { return (x.categories || []).some(function (c) { return String(c).toLowerCase() === categ.toLowerCase(); }); });
+        var s = (q.get('q') || '').toLowerCase(); if (s) items = items.filter(function (x) { return (x.name || '').toLowerCase().includes(s); });
+        items.sort(function (a, b) { return (b.news ? 1 : 0) - (a.news ? 1 : 0) || String(a.name).localeCompare(String(b.name)); });
+        var p = page(items, q, 120, 20000);
+        return jsonResponse({ total: cat.total, newsTotal: cat.newsTotal, matched: items.length, returned: p.returned, updatedAt: cat.updatedAt, counts: cat.counts, sources: cat.sources, records: p.slice });
       });
     }
     if (path === '/api/search') {
@@ -359,11 +455,21 @@
       if (method !== 'GET') return Promise.resolve(jsonResponse(DEMO_WRITE_ERROR));
       var pq = rel + (u.search || '');
       return recorded(pq).then(function (rec) {
-        if (rec) return rec;
+        if (rec) return appliedFeed ? transformLiveResponse(rel, rec) : rec;
         var cr = catalogRoute(rel, u.searchParams);
         if (cr) return cr;
         return jsonResponse(DEMO_MISSING, 404);
       });
+    }
+    if (rel === '/assets/places-lite.json' && method === 'GET') {
+      // Gazetteer export with the owner's HOME place filtered out (see
+      // the personalization strip above). Served from the bundle copy.
+      var plTarget = inDemo ? raw : BASE + 'assets/places-lite.json';
+      return realFetch(plTarget).then(function (r) { return r.json(); }).then(function (j) {
+        if (Array.isArray(j)) j = j.filter(function (p) { return !isHomePlace(p); });
+        else if (j && Array.isArray(j.places)) j.places = j.places.filter(function (p) { return !isHomePlace(p); });
+        return jsonResponse(j);
+      }).catch(function () { return realFetch(input, init); });
     }
     var t = tileUrl(rel);
     if (t) return realFetch(t, { headers: {} });
@@ -391,13 +497,94 @@
     return XO.apply(this, arguments);
   };
 
+  /* ---------------- live feed overlay (Note 14: snapshot-first, live-on-top) ----------------
+     The demo paints instantly from the baked snapshot, then a read-only
+     public feed is polled on a slow cadence (first fetch ~15 s after
+     load, then every ~30 min) and swapped in ONLY when a complete,
+     validated new feed has arrived — the running state is never
+     blanked or partially updated (Note 7 no-flicker rule). A failed or
+     malformed fetch changes nothing and surfaces nothing: the visitor
+     simply keeps the snapshot. The feed is a read; visitor writes stay
+     neutralized exactly as before. Contract (fixed, do not change):
+       GET https://raw.githubusercontent.com/Joshuv-AI/antarctic-labs/feed/public-feed.json
+       { generatedAt, storeStamp,
+         pulse: { topSignals[], instability{...}, chokepoints[],
+                  disruptedCount, alerts[] },
+         live: {...} }                                        */
+  var FEED_URL = 'https://raw.githubusercontent.com/Joshuv-AI/antarctic-labs/feed/public-feed.json';
+  var appliedFeed = null;      // last fully-validated feed object
+  var appliedFeedGen = null;   // its generatedAt — re-applying the same one is a no-op
+  var liveSources = new Set(); // open FakeEventSource instances, for snapshot pushes
+
+  function stampMs(s) {
+    if (typeof s === 'number' && isFinite(s)) return s;
+    var n = Date.parse(s);
+    return isNaN(n) ? null : n;
+  }
+  function validAlertItems(a) {
+    return Array.isArray(a) && a.every(function (x) { return x && typeof x === 'object' && !Array.isArray(x) && (typeof x.title === 'string' || typeof x.headline === 'string'); });
+  }
+  /* Merge the applied feed into a fresh parse of the recorded snapshot.
+     Pure and total: the result is a complete snapshot object, swapped in
+     atomically by the caller — never a field-by-field live mutation. */
+  function applyLiveToSnapshot(snap) {
+    if (!appliedFeed || !snap || typeof snap !== 'object') return snap;
+    var feed = appliedFeed, live = (feed.live && typeof feed.live === 'object') ? feed.live : {};
+    if (live.snapshot && typeof live.snapshot === 'object' && !Array.isArray(live.snapshot)) {
+      Object.keys(live.snapshot).forEach(function (k) { snap[k] = live.snapshot[k]; });
+    }
+    ['events', 'feed', 'clusters', 'connections', 'indicatorAlerts'].forEach(function (k) {
+      if (Array.isArray(live[k]) && Array.isArray(snap[k])) snap[k] = live[k];
+    });
+    if (live.meta && typeof live.meta === 'object' && snap.meta) {
+      Object.keys(live.meta).forEach(function (k) { snap.meta[k] = live.meta[k]; });
+    }
+    var alerts = Array.isArray(live.alerts) ? live.alerts : (feed.pulse && feed.pulse.alerts);
+    if (validAlertItems(alerts)) snap.alerts = alerts;
+    var ms = stampMs(feed.storeStamp);
+    if (ms != null) {
+      if (snap.meta) { snap.meta.lastSweep = ms; snap.meta.dataAsOf = ms; }
+      snap.lastSweep = ms;
+      if (snap.boot) snap.boot.dataAsOf = ms;
+    }
+    return snap;
+  }
+  function applyLiveToSnapshotText(text) {
+    if (!appliedFeed) return text;
+    try { return JSON.stringify(applyLiveToSnapshot(JSON.parse(text))); }
+    catch (e) { return text; }
+  }
+  /* Board responses carry their own stamp (top-level asOf): point it at
+     the feed's stamp so board headers stop claiming the snapshot's age
+     once live data has landed. Board data itself stays snapshot-fed —
+     the feed contract carries stamps for boards, not board payloads. */
+  function applyLiveToBoardStamp(obj) {
+    if (!appliedFeed || !obj || typeof obj !== 'object') return obj;
+    var iso = typeof appliedFeed.storeStamp === 'string' ? appliedFeed.storeStamp : appliedFeed.generatedAt;
+    if (typeof iso === 'string' && 'asOf' in obj) obj.asOf = iso;
+    return obj;
+  }
+  function transformLiveResponse(rel, rec) {
+    var isSnap = rel === '/api/snapshot';
+    var isBoardSnap = /^\/api\/boards\/[^/]+\/snapshot$/.test(rel);
+    if (!isSnap && !isBoardSnap) return Promise.resolve(rec);
+    return rec.clone().text().then(function (text) {
+      try {
+        var obj = JSON.parse(text);
+        return jsonResponse(isSnap ? applyLiveToSnapshot(obj) : applyLiveToBoardStamp(obj));
+      } catch (e) { return rec; }
+    }).catch(function () { return rec; });
+  }
+
   /* ---------------- /api/stream: snapshot over a fake EventSource ---------------- */
   function FakeEventSource(url) {
     this.url = url; this.readyState = 0; this._listeners = {};
     var self = this;
+    liveSources.add(self);
     recorded('/api/snapshot').then(function (rec) {
       if (!rec) return;
       return rec.text().then(function (data) {
+        data = applyLiveToSnapshotText(data);
         self.readyState = 1;
         if (self.onopen) try { self.onopen(new Event('open')); } catch (e) {}
         self._emit('snapshot', data);
@@ -414,7 +601,7 @@
   };
   FakeEventSource.prototype.addEventListener = function (t, f) { (this._listeners[t] = this._listeners[t] || []).push(f); };
   FakeEventSource.prototype.removeEventListener = function (t, f) { var a = this._listeners[t] || []; var i = a.indexOf(f); if (i >= 0) a.splice(i, 1); };
-  FakeEventSource.prototype.close = function () { this.readyState = 2; };
+  FakeEventSource.prototype.close = function () { this.readyState = 2; liveSources.delete(this); };
   var RealES = window.EventSource;
   window.EventSource = function (url, opts) {
     try {
@@ -424,6 +611,78 @@
     return new RealES(url, opts);
   };
   window.EventSource.CONNECTING = 0; window.EventSource.OPEN = 1; window.EventSource.CLOSED = 2;
+
+  /* ---------------- live feed client ---------------- */
+  function validFeed(f) {
+    return !!f && typeof f === 'object' &&
+      (typeof f.generatedAt === 'string' || typeof f.generatedAt === 'number') &&
+      !!f.pulse && typeof f.pulse === 'object' &&
+      Array.isArray(f.pulse.topSignals) &&
+      !!f.pulse.instability && typeof f.pulse.instability === 'object' &&
+      Array.isArray(f.pulse.chokepoints) &&
+      Array.isArray(f.pulse.alerts);
+  }
+  function fmtFeedTime(g) {
+    try {
+      var d = new Date(g);
+      if (isNaN(d)) return String(g);
+      return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    } catch (e) { return String(g); }
+  }
+  function paintLiveStamp() {
+    if (!appliedFeed || !document.body) return;
+    var el = document.getElementById('demo-live-stamp');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'demo-live-stamp';
+      el.style.cssText = 'position:fixed;top:34px;left:50%;transform:translateX(-50%);z-index:99999;' +
+        'font:600 9px/1.5 "DM Mono",ui-monospace,monospace;letter-spacing:.14em;' +
+        'color:#9fd8a8;background:rgba(7,20,12,.82);border:1px solid rgba(110,220,150,.4);' +
+        'border-radius:999px;padding:2px 10px;pointer-events:none;backdrop-filter:blur(6px);';
+      document.body.appendChild(el);
+    }
+    el.textContent = 'LIVE FEED · ' + fmtFeedTime(appliedFeed.generatedAt).toUpperCase();
+    el.title = 'Live data published ' + fmtFeedTime(appliedFeed.generatedAt) + ' — swapped in whole when a newer feed lands; between feeds this demo keeps the last complete picture.';
+  }
+  /* Push the merged snapshot through every open stream at once. The app
+     treats a snapshot event as one atomic render, so visitors see the
+     old picture until the new one is complete, then the new one — the
+     Note 7 rule. Board pages pick the same feed up on their own poll
+     cycle via the fetch-interceptor transforms above. */
+  function pushLive() {
+    paintLiveStamp();
+    if (!liveSources.size) return;
+    recorded('/api/snapshot').then(function (rec) {
+      if (!rec) return;
+      return rec.text().then(function (data) {
+        var merged = applyLiveToSnapshotText(data);
+        liveSources.forEach(function (es) {
+          if (es.readyState !== 1) return;
+          es._emit('snapshot', merged);
+          es._emit('message', merged);
+        });
+      });
+    }).catch(function () {});
+  }
+  var feedFetchInFlight = false;
+  function fetchFeed() {
+    if (feedFetchInFlight) return;
+    feedFetchInFlight = true;
+    realFetch(FEED_URL, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('feed HTTP ' + r.status);
+      return r.json();
+    }).then(function (f) {
+      feedFetchInFlight = false;
+      if (!validFeed(f)) return;                       // malformed: keep current state, silently
+      if (String(f.generatedAt) === appliedFeedGen) return; // unchanged: no swap, no re-render
+      appliedFeed = f;
+      appliedFeedGen = String(f.generatedAt);
+      pushLive();
+    }).catch(function () { feedFetchInFlight = false; }); // unreachable feed: snapshot stays, no error shown
+  }
+  setTimeout(fetchFeed, 15000);
+  setInterval(fetchFeed, 30 * 60 * 1000);
+  window.__crucixLiveFeed = { refresh: fetchFeed, applied: function () { return appliedFeed; } };
 
   /* ---------------- DEMO badge ---------------- */
   function badge() {

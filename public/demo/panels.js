@@ -293,6 +293,16 @@
         }
         row.appendChild(sub);
 
+        // MERGED COUNTRY PAGE (finalize pkg #2 item 3): every leaderboard
+        // row opens the one merged CI+Terminal page for that country.
+        if (c.country) {
+          row.style.cursor = 'pointer';
+          row.title = 'Open the merged country page for ' + c.country;
+          row.addEventListener('click', function () {
+            location.href = '/country.html?c=' + encodeURIComponent(c.country) + '&sys=ci';
+          });
+        }
+
         list.appendChild(row);
       });
       wrap.appendChild(list);
@@ -858,6 +868,9 @@ window.CIPanels['chokepoints'] = {
         n.textContent = c.note;
         card.appendChild(n);
       }
+      const xt = document.createElement('div');
+      card.appendChild(xt);
+      if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
       return card;
     }
     function compactRow(c) {
@@ -879,6 +892,9 @@ window.CIPanels['chokepoints'] = {
         te.textContent = c.topEvent.title;
         row.appendChild(te);
       }
+      const xt = document.createElement('div');
+      row.appendChild(xt);
+      if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
       return row;
     }
   },

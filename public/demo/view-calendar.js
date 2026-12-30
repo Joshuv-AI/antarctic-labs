@@ -37,6 +37,33 @@
        -> [{ symbol, name, expectedDate, priceRange, sharesOffered,
              status }]   (filtered to the selected day client-side)
      Array-or-{rows|data} envelopes are both tolerated.
+   - Earnings layer (src/terminal/earnings.js — LANE C, 2026-12-29;
+     finalize package 1 item 4, integrated into THIS view per the
+     UX integration rule — no separate page):
+     GET /api/terminal/earnings/layer?from=YYYY-MM-DD&to=YYYY-MM-DD
+       -> { from, to, daysRequested, daysOk, daysFailed, complete,
+            events: [EarningsEvent], source, asOf,
+            revenueCarriedBySource: false, revenueNote }
+     GET /api/terminal/earnings/history?symbol=&anchor=&lastYearRptDt=
+       -> { symbol, entries: [{ dateET, fiscalQuarterEnding,
+            epsActual, epsForecast, surprisePct, surprisePctSource,
+            session, noOfEsts }], scanDaysUsed, scanBudget, truncated,
+            daysFailed, anchor, source, asOf }
+     EarningsEvent: { symbol, name, dateET, time, session:
+       'BMO'|'AMC'|'DURING'|'TBD', sessionLabel, epsForecast,
+       epsActual, reported, surprisePct, surprisePctSource,
+       fiscalQuarterEnding, noOfEsts, marketCap, lastYearRptDt,
+       lastYearEPS, revenueEstimate: null, revenueActual: null }.
+     Layer dates are US/EASTERN (the Nasdaq calendar's own days) and
+     render labeled ET. Revenue estimates are NOT carried by the
+     source — the section head says so instead of inventing numbers.
+     The ALL / MACRO / EARNINGS toggle in the header switches the
+     layer: MACRO = the original spine + corporate strip, EARNINGS =
+     the layer alone (wider range), ALL = everything stacked.
+     Watched/held tickers come through the loadTickers() adapter
+     below: watched = the unified watchlist (localStorage list as
+     seed/fallback), held = paper positions. Rendering never reads a
+     store directly — only state.earn.watched/.held.
 
    HONEST STATES, all rendered, none hidden: loading · unreachable ·
    stale (last-good, labeled) · timezone-unverified (banner + raw feed
@@ -66,6 +93,29 @@
   }
   function dayKeyLocal(d) {
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  // ---- earnings-layer date helpers (LANE C): the Nasdaq calendar's
+  // days are US/Eastern days. ET keys come from Intl against
+  // America/New_York — never from the viewer's own offset math.
+  var ET_DAY_FMT = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  function etDayKey(d) {
+    var y = '', m = '', dd = '';
+    ET_DAY_FMT.formatToParts(d).forEach(function (p) {
+      if (p.type === 'year') y = p.value;
+      else if (p.type === 'month') m = p.value;
+      else if (p.type === 'day') dd = p.value;
+    });
+    return y + '-' + m + '-' + dd;
+  }
+  function addDaysKey(key, n) {
+    var dt = new Date(key + 'T12:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return dt.toISOString().slice(0, 10);
+  }
+  function diffDaysKey(a, b) { // b - a in whole days (both YYYY-MM-DD)
+    return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400e3);
   }
   function fmtDayLabel(key, todayKey, tomorrowKey) {
     const d = new Date(key + 'T12:00:00');
@@ -187,6 +237,10 @@
         weekError: null,
         nextEvent: null,       // normalized, for the countdown
         selectedDay: dayKeyLocal(new Date()),
+        mode: 'all',           // 'all' | 'macro' | 'earnings' (LANE C layer toggle)
+        earn: { from: null, to: null, events: null, error: null, stale: false, staleAgeMs: null,
+                daysFailed: [], daysRequested: 0, complete: null, asOf: null,
+                hist: {}, watched: null, held: null },
         corp: { day: null, earnings: null, dividends: null, splits: null, ipos: null, errors: {}, stale: {}, staleAgeMs: {} },
         userEvents: null,      // imported user layer | null (not loaded)
         userEventsError: null,
@@ -194,24 +248,32 @@
       };
 
       el.innerHTML =
-        '<div class="cal-view">' +
+        '<div class="cal-view cal-mode-all">' +
           '<div class="cal-head">' +
-            '<span class="cal-title">MACRO CALENDAR</span>' +
+            '<span class="cal-title">CALENDAR</span>' +
+            '<span class="cal-modes" role="group" aria-label="Calendar layer"></span>' +
             '<span class="cal-legend">IMPACT: <b>FOREX FACTORY RATING</b> · TIMES LOCAL + UTC · ACTUALS VIA FRED WHERE MATCHED</span>' +
             '<span class="cal-chips" role="group" aria-label="Currency filter"></span>' +
             '<span class="cal-asof"></span>' +
           '</div>' +
           '<div class="cal-banners"></div>' +
           '<div class="cal-next"></div>' +
+          '<div class="cal-nextearn"></div>' +
           '<div class="cal-week"></div>' +
+          '<div class="cal-earn"></div>' +
           '<div class="cal-corp"></div>' +
           '<div class="cal-import"></div>' +
         '</div>';
 
+      var viewEl = el.querySelector('.cal-view');
+      var titleEl = el.querySelector('.cal-title');
+      var modesEl = el.querySelector('.cal-modes');
       var chipsEl = el.querySelector('.cal-chips');
       var bannersEl = el.querySelector('.cal-banners');
       var nextEl = el.querySelector('.cal-next');
+      var nextEarnEl = el.querySelector('.cal-nextearn');
       var weekEl = el.querySelector('.cal-week');
+      var earnEl = el.querySelector('.cal-earn');
       var corpEl = el.querySelector('.cal-corp');
       var importEl = el.querySelector('.cal-import');
       var asofEl = el.querySelector('.cal-asof');
@@ -229,6 +291,35 @@
             renderNext();
           });
         });
+      }
+
+      // ---------- layer toggle: ALL / MACRO / EARNINGS (LANE C) ----------
+      var MODES = [
+        { id: 'all', label: 'ALL' },
+        { id: 'macro', label: 'MACRO' },
+        { id: 'earnings', label: 'EARNINGS' },
+      ];
+      function renderModes() {
+        modesEl.innerHTML = MODES.map(function (m) {
+          return '<button type="button" class="cal-chip cal-mode-btn' + (state.mode === m.id ? ' active' : '') +
+            '" data-mode="' + m.id + '">' + m.label + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(modesEl.querySelectorAll('.cal-mode-btn'), function (b) {
+          b.addEventListener('click', function () {
+            var m = b.getAttribute('data-mode');
+            if (m === state.mode) return;
+            state.mode = m;
+            applyMode();
+          });
+        });
+      }
+      function applyMode() {
+        viewEl.className = 'cal-view cal-mode-' + state.mode;
+        titleEl.textContent = state.mode === 'macro' ? 'MACRO CALENDAR'
+          : state.mode === 'earnings' ? 'EARNINGS CALENDAR' : 'CALENDAR';
+        renderModes();
+        if (state.mode !== 'macro') loadEarnings();
+        renderNextEarn();
       }
 
       function tzUnverified() {
@@ -249,6 +340,15 @@
         if (corpStale.length) {
           out += '<div class="cal-banner cal-banner-stale">STALE — CORPORATE CALENDARS SHOWING LAST GOOD COPY · ' +
             esc(corpStale.map(function (k) { return k.toUpperCase(); }).join(' · ')) + '</div>';
+        }
+        if (state.earn && state.earn.stale) {
+          out += '<div class="cal-banner cal-banner-stale">STALE — EARNINGS LAYER SHOWING LAST GOOD COPY' +
+            (state.earn.asOf ? ' · AS OF ' + esc(fmtAsOf(state.earn.asOf)) : '') + '</div>';
+        }
+        if (state.earn && state.earn.events && state.earn.complete === false) {
+          out += '<div class="cal-banner cal-banner-stale">EARNINGS LAYER PARTIAL — ' +
+            (state.earn.daysRequested - state.earn.daysFailed.length) + ' OF ' + state.earn.daysRequested +
+            ' DAYS ANSWERED · UNREACHABLE: ' + esc(state.earn.daysFailed.join(' · ')) + '</div>';
         }
         if (tzUnverified()) {
           out += '<div class="cal-banner cal-banner-tz">⚠ TIMEZONE UNVERIFIED — THE FEED PUBLISHES NO TIMEZONE AND THE CONVENTION CHECK HAS NOT CONFIRMED ONE. ' +
@@ -335,12 +435,82 @@
       }
 
       // ---------- macro week ----------
+      function groupUserEvents() {
+        // imported user layer, grouped by day (all-day events key on
+        // their stored UTC date; timed events on the local day)
+        var userGroups = {};
+        (state.userEvents || []).forEach(function (ue) {
+          var key = ue.allDay ? String(ue.start || '').slice(0, 10) : dayKeyLocal(new Date(ue.start));
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+          if (!userGroups[key]) userGroups[key] = [];
+          userGroups[key].push(ue);
+        });
+        return userGroups;
+      }
+      function userTableHTML(urows) {
+        var html = '<table class="tt cal-table cal-user-table"><thead><tr>' +
+          '<th>TIME</th><th>YOUR EVENTS — IMPORTED</th><th>SOURCE</th><th></th>' +
+        '</tr></thead><tbody>';
+        urows.slice().sort(function (a, b) {
+          return String(a.start) < String(b.start) ? -1 : 1;
+        }).forEach(function (ue) {
+          var when = new Date(ue.start);
+          var timeCell = ue.allDay
+            ? '<span class="dim">ALL DAY</span>'
+            : '<span class="num">' + (isNaN(when.getTime()) ? '—' : fmtLocalTime(when)) + '</span>' +
+              (ue.tzNote === 'floating' ? ' <span class="dim">AS WRITTEN</span>' : '');
+          var src = String(ue.source || '').toUpperCase() + (ue.sourceFile ? ' · ' + esc(ue.sourceFile) : '');
+          html += '<tr>' +
+            '<td class="cal-td-time">' + timeCell + '</td>' +
+            '<td class="cal-td-title">' + esc(ue.title || '(untitled)') +
+              (ue.location ? ' <span class="dim">@ ' + esc(ue.location) + '</span>' : '') +
+              (ue.recurrenceParentUid ? ' <span class="dim">RECURRING</span>' : '') + '</td>' +
+            '<td><span class="cal-uchip">' + src + '</span></td>' +
+            '<td><button type="button" class="cal-uremove" data-uid="' + esc(ue.id) + '" title="Remove this imported event">REMOVE</button></td>' +
+          '</tr>';
+        });
+        return html + '</tbody></table>';
+      }
+      function wireRemoveButtons() {
+        Array.prototype.forEach.call(weekEl.querySelectorAll('.cal-uremove'), function (b) {
+          b.addEventListener('click', function () {
+            var id = b.getAttribute('data-uid');
+            if (!id) return;
+            b.disabled = true;
+            ctx.api('/api/terminal/calendar/user-events/remove', { method: 'POST', body: { id: id } }).then(function () {
+              if (state.dead) return;
+              loadUserEvents();
+            }).catch(function () {
+              if (state.dead) return;
+              b.disabled = false;
+            });
+          });
+        });
+      }
       function renderWeek() {
+        var userGroups = groupUserEvents();
+        var hasUser = Object.keys(userGroups).length > 0;
         if (state.weekError) {
-          weekEl.innerHTML =
+          var html =
             '<div class="cal-state"><div class="cal-state-t">MACRO CALENDAR UNREACHABLE</div>' +
             '<div class="cal-state-s">' + esc(state.weekError) + '<br>The /api/terminal/macro/week endpoint did not answer. ' +
             'The Forex Factory feed may be down or the route is not wired yet — nothing is shown rather than stale data dressed as live.</div></div>';
+          if (hasUser) {
+            // the imported layer is local data — a dead macro feed must
+            // not hide it. Render user-only day blocks under the banner.
+            var todayKey = dayKeyLocal(new Date());
+            var tomorrowKey = dayKeyLocal(new Date(Date.now() + 86400e3));
+            html += '<div class="cal-state-s" style="padding:8px 2px">MACRO FEED DOWN — YOUR IMPORTED EVENTS STILL SHOW BELOW.</div>';
+            Object.keys(userGroups).sort().forEach(function (key) {
+              html += '<div class="cal-day" data-daykey="' + esc(key) + '">' +
+                '<div class="cal-day-head cal-day-head-static"><span>' + esc(fmtDayLabel(key, todayKey, tomorrowKey)) + '</span>' +
+                '<span class="cal-day-note">' + userGroups[key].length + ' IMPORTED</span></div>' +
+                userTableHTML(userGroups[key]) +
+              '</div>';
+            });
+          }
+          weekEl.innerHTML = html;
+          wireRemoveButtons();
           return;
         }
         if (!state.events) {
@@ -353,16 +523,6 @@
         if (state.currency !== 'ALL') {
           evs = evs.filter(function (e) { return e.currency === state.currency; });
         }
-        // imported user layer, grouped by day (all-day events key on
-        // their stored UTC date; timed events on the local day)
-        var userGroups = {};
-        (state.userEvents || []).forEach(function (ue) {
-          var key = ue.allDay ? String(ue.start || '').slice(0, 10) : dayKeyLocal(new Date(ue.start));
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
-          if (!userGroups[key]) userGroups[key] = [];
-          userGroups[key].push(ue);
-        });
-        var hasUser = Object.keys(userGroups).length > 0;
         if (!evs.length && !hasUser) {
           weekEl.innerHTML = '<div class="cal-state"><div class="cal-state-t">NO EVENTS</div>' +
             '<div class="cal-state-s">No macro events' + (state.currency !== 'ALL' ? ' for ' + esc(state.currency) : '') +
@@ -438,26 +598,7 @@
           html += '</tbody></table>';
           }
           if (urows.length) {
-            html += '<table class="tt cal-table cal-user-table"><thead><tr>' +
-              '<th>TIME</th><th>YOUR EVENTS — IMPORTED</th><th>SOURCE</th><th></th>' +
-            '</tr></thead><tbody>';
-            urows.forEach(function (ue) {
-              var when = new Date(ue.start);
-              var timeCell = ue.allDay
-                ? '<span class="dim">ALL DAY</span>'
-                : '<span class="num">' + (isNaN(when.getTime()) ? '—' : fmtLocalTime(when)) + '</span>' +
-                  (ue.tzNote === 'floating' ? ' <span class="dim">AS WRITTEN</span>' : '');
-              var src = String(ue.source || '').toUpperCase() + (ue.sourceFile ? ' · ' + esc(ue.sourceFile) : '');
-              html += '<tr>' +
-                '<td class="cal-td-time">' + timeCell + '</td>' +
-                '<td class="cal-td-title">' + esc(ue.title || '(untitled)') +
-                  (ue.location ? ' <span class="dim">@ ' + esc(ue.location) + '</span>' : '') +
-                  (ue.recurrenceParentUid ? ' <span class="dim">RECURRING</span>' : '') + '</td>' +
-                '<td><span class="cal-uchip">' + src + '</span></td>' +
-                '<td><button type="button" class="cal-uremove" data-uid="' + esc(ue.id) + '" title="Remove this imported event">REMOVE</button></td>' +
-              '</tr>';
-            });
-            html += '</tbody></table>';
+            html += userTableHTML(urows);
           }
           html += '</div>';
         });
@@ -469,23 +610,11 @@
               state.selectedDay = d;
               renderWeek();
               loadCorporate();
+              loadEarnings();
             }
           });
         });
-        Array.prototype.forEach.call(weekEl.querySelectorAll('.cal-uremove'), function (b) {
-          b.addEventListener('click', function () {
-            var id = b.getAttribute('data-uid');
-            if (!id) return;
-            b.disabled = true;
-            ctx.api('/api/terminal/calendar/user-events/remove', { method: 'POST', body: { id: id } }).then(function () {
-              if (state.dead) return;
-              loadUserEvents();
-            }).catch(function () {
-              if (state.dead) return;
-              b.disabled = false;
-            });
-          });
-        });
+        wireRemoveButtons();
       }
 
       // ---------- imported user layer ----------
@@ -761,6 +890,324 @@
         settle('ipos', '/api/terminal/calendar/ipos?month=' + month);
       }
 
+      // ---------- earnings layer (LANE C) ----------
+      // Ticker sets behind ONE adapter: watched = the UNIFIED
+      // watchlist (GET /api/watchlist/unified — one list across CI +
+      // Terminal, swapped in 2026-12-30 per Lane C's adapter note);
+      // held = paper-lab positions. The browser-local list
+      // (localStorage 'term-watchlist-v1') seeds the first paint and
+      // remains the fallback when the unified endpoint is unreachable —
+      // terminal-app migrates it into the unified store on first boot,
+      // so the two agree once the store answers. Rendering only reads
+      // state.earn.watched/.held.
+      function loadTickers() {
+        var watched = {};
+        try {
+          var raw = JSON.parse(localStorage.getItem('term-watchlist-v1') || '[]');
+          if (Array.isArray(raw)) raw.forEach(function (s) { watched[String(s).toUpperCase()] = true; });
+        } catch (e) { /* no watchlist readable — nothing is marked watched */ }
+        state.earn.watched = watched;
+        apiJson(ctx, '/api/watchlist/unified').then(function (j) {
+          if (state.dead || !j || !Array.isArray(j.tickers)) return;
+          var fromUnified = {};
+          j.tickers.forEach(function (e) { if (e && e.key) fromUnified[String(e.key).toUpperCase()] = true; });
+          state.earn.watched = fromUnified;
+          renderEarnings();
+        }).catch(function () { /* unified store unreachable — the local seed above stands, never faked */ });
+        apiJson(ctx, '/api/terminal/paper/accounts').then(function (ids) {
+          if (state.dead || !Array.isArray(ids)) return undefined;
+          var held = {};
+          return Promise.all(ids.slice(0, 5).map(function (id) {
+            return apiJson(ctx, '/api/terminal/paper/account?id=' + encodeURIComponent(id)).then(function (acct) {
+              var pos = (acct && (acct.positions || (acct.account && acct.account.positions))) || [];
+              pos.forEach(function (p) { if (p && p.symbol) held[String(p.symbol).toUpperCase()] = true; });
+            }).catch(function () { /* one dead account must not sink the set */ });
+          })).then(function () {
+            if (state.dead) return;
+            state.earn.held = held;
+            renderEarnings();
+          });
+        }).catch(function () { /* paper lab unreachable — held stays unknown, never faked */ });
+      }
+      function tickerRank(sym) {
+        if (state.earn.watched && state.earn.watched[sym]) return 0;
+        if (state.earn.held && state.earn.held[sym]) return 1;
+        return 2;
+      }
+      function tickerMarks(sym) {
+        var out = '';
+        if (state.earn.watched && state.earn.watched[sym]) out += ' <span class="cal-earn-star" title="On your terminal watchlist">★</span>';
+        if (state.earn.held && state.earn.held[sym]) out += ' <span class="cal-earn-held" title="Held in a paper account">●</span>';
+        return out;
+      }
+
+      function earnRange() {
+        // Anchor: the ET date containing local noon of the selected
+        // day — the layer's days are ET days, so the anchor converts
+        // explicitly instead of assuming local == ET.
+        var anchorET = etDayKey(new Date(state.selectedDay + 'T12:00:00'));
+        if (state.mode === 'earnings') return { from: addDaysKey(anchorET, -30), to: addDaysKey(anchorET, 14) };
+        return { from: addDaysKey(anchorET, -7), to: addDaysKey(anchorET, 10) };
+      }
+      function loadEarnings() {
+        if (state.mode === 'macro') return;
+        var r = earnRange();
+        if (state.earn.from === r.from && state.earn.to === r.to && (state.earn.events || state.earn.error)) {
+          renderEarnings();
+          return;
+        }
+        state.earn.from = r.from; state.earn.to = r.to;
+        state.earn.events = null; state.earn.error = null; state.earn.complete = null;
+        renderEarnings();
+        apiJson(ctx, '/api/terminal/earnings/layer?from=' + r.from + '&to=' + r.to).then(function (payload) {
+          if (state.dead) return;
+          var reason = envelopeError(payload);
+          if (reason) throw new Error(reason);
+          if (!payload || !Array.isArray(payload.events)) throw new Error('unexpected payload shape');
+          state.earn.events = payload.events;
+          state.earn.daysFailed = payload.daysFailed || [];
+          state.earn.daysRequested = payload.daysRequested || 0;
+          state.earn.complete = payload.complete;
+          state.earn.stale = payload.stale === true;
+          state.earn.staleAgeMs = payload.staleAgeMs;
+          state.earn.asOf = payload.asOf || null;
+          renderBanners();
+          renderEarnings();
+          renderNextEarn();
+        }).catch(function (e) {
+          if (state.dead) return;
+          state.earn.error = String((e && e.message) || e);
+          renderEarnings();
+        });
+      }
+
+      function fmtEps(v) { return v == null ? '—' : Number(v).toFixed(2); }
+      function fmtPctCell(v) {
+        if (v == null || !isFinite(Number(v))) return '<span class="dim">—</span>';
+        var n = Number(v);
+        var cls = n > 0 ? 'up' : n < 0 ? 'down' : 'dim';
+        return '<span class="cal-surprise ' + cls + '">' + (n > 0 ? '+' : '') + n.toFixed(2) + '%</span>';
+      }
+      function sessionChip(ev) {
+        var cls = ev.session === 'BMO' ? 'cal-sess-bmo' : ev.session === 'AMC' ? 'cal-sess-amc' : 'cal-sess-tbd';
+        return '<span class="cal-sess ' + cls + '" title="' + esc(ev.sessionLabel || '') + ' (US/Eastern)">' + esc(ev.session) + '</span>';
+      }
+
+      function histHTML(ev) {
+        var key = ev.symbol + '|' + ev.dateET;
+        var h = state.earn.hist[key];
+        var inner = '';
+        if (!h) inner = '';
+        else if (h.loading) inner = '<div class="cal-earn-hist-note">LOADING RESULTS HISTORY…</div>';
+        else if (h.error) inner = '<div class="cal-earn-hist-note">RESULTS HISTORY UNREACHABLE — ' + esc(h.error) + '</div>';
+        else if (!h.entries.length) inner = '<div class="cal-earn-hist-note">NO PRIOR QUARTERS FOUND IN THE SCAN WINDOW.</div>';
+        else {
+          var rows = h.entries.map(function (en) {
+            return '<tr><td class="num">' + esc(en.dateET) + '</td><td>' + esc(en.fiscalQuarterEnding || '—') + '</td>' +
+              '<td class="num">' + fmtEps(en.epsForecast) + '</td><td class="num">' + fmtEps(en.epsActual) + '</td>' +
+              '<td>' + fmtPctCell(en.surprisePct) + '</td></tr>';
+          }).join('');
+          inner = '<div class="cal-earn-hist-t">RESULTS HISTORY — TRAILING QUARTERS (ACTUAL VS CONSENSUS EPS)</div>' +
+            '<table class="tt cal-earn-hist-table"><thead><tr><th>REPORTED (ET)</th><th>FQ END</th><th>EST</th><th>ACT</th><th>SURPRISE</th></tr></thead><tbody>' +
+            rows + '</tbody></table>' +
+            '<div class="cal-earn-hist-note">ASSEMBLED BY BOUNDED SCAN OF THE NASDAQ CALENDAR (' + esc(String(h.scanDaysUsed)) +
+            ' OF ' + esc(String(h.scanBudget)) + ' DAY-REQUESTS)' +
+            (h.truncated ? ' · SCAN BUDGET REACHED — HISTORY MAY BE SHORTER THAN ASKED' : '') +
+            (h.daysFailed && h.daysFailed.length ? ' · ' + h.daysFailed.length + ' SCANNED DAYS UNREACHABLE' : '') + '</div>';
+        }
+        if (ev.lastYearEPS != null) {
+          inner += '<div class="cal-earn-hist-note">SAME QUARTER LAST YEAR: EPS ' + fmtEps(ev.lastYearEPS) +
+            (ev.lastYearRptDt ? ' · REPORTED ' + esc(ev.lastYearRptDt) : '') + '</div>';
+        }
+        inner += '<div class="cal-earn-hist-note">REVENUE: NOT CARRIED BY THE NASDAQ CALENDAR SOURCE — NO REVENUE ESTIMATE OR ACTUAL EXISTS IN THIS LAYER.</div>';
+        return '<tr class="cal-earn-histrow"><td colspan="9">' + inner + '</td></tr>';
+      }
+
+      function renderEarnings() {
+        if (state.mode === 'macro') { earnEl.innerHTML = ''; return; }
+        var e = state.earn;
+        var head = '<div class="cal-corp-head"><span class="cal-title">EARNINGS</span>' +
+          '<span class="cal-legend">SOURCE: NASDAQ CALENDARS · DATES ARE <b>US/EASTERN</b> · REVENUE ESTIMATES <b>NOT CARRIED BY SOURCE</b></span>' +
+          (e.from ? '<span class="cal-legend">' + esc(e.from) + ' → ' + esc(e.to) + ' ET</span>' : '') +
+          '<span class="cal-earn-export">' +
+            '<button type="button" class="cal-chip" data-exp="csv">CSV</button>' +
+            '<button type="button" class="cal-chip" data-exp="json">JSON</button>' +
+          '</span></div>';
+        if (e.error) {
+          earnEl.innerHTML = head + '<div class="cal-state"><div class="cal-state-t">EARNINGS LAYER UNREACHABLE</div>' +
+            '<div class="cal-state-s">' + esc(e.error) + '<br>The Nasdaq calendar did not answer — nothing is shown rather than stale data dressed as live.</div></div>';
+          wireEarnExport();
+          return;
+        }
+        if (!e.events) {
+          earnEl.innerHTML = head + '<div class="cal-corp-empty" style="padding:10px">LOADING EARNINGS…</div>';
+          wireEarnExport();
+          return;
+        }
+        if (!e.events.length) {
+          earnEl.innerHTML = head + '<div class="cal-corp-empty" style="padding:10px">NO EARNINGS IN THIS RANGE</div>';
+          wireEarnExport();
+          return;
+        }
+        var todayET = etDayKey(new Date());
+        var tomorrowET = addDaysKey(todayET, 1);
+        var groups = {};
+        var order = [];
+        e.events.forEach(function (ev) {
+          if (!groups[ev.dateET]) { groups[ev.dateET] = []; order.push(ev.dateET); }
+          groups[ev.dateET].push(ev);
+        });
+        order.sort();
+        var html = head;
+        order.forEach(function (key) {
+          var rows = groups[key].slice().sort(function (a, b) {
+            return (tickerRank(a.symbol) - tickerRank(b.symbol)) || ((b.marketCap || 0) - (a.marketCap || 0));
+          });
+          var watchedN = rows.filter(function (r) { return tickerRank(r.symbol) < 2; }).length;
+          html += '<div class="cal-day"><div class="cal-day-head cal-day-head-static"><span>' +
+            esc(fmtDayLabel(key, todayET, tomorrowET)) + ' · ET</span>' +
+            '<span class="cal-day-note">' + rows.length + ' REPORTING' + (watchedN ? ' · ' + watchedN + ' YOURS' : '') + '</span></div>';
+          html += '<table class="tt cal-table cal-earn-table"><thead><tr>' +
+            '<th>SYM</th><th>NAME</th><th>SESSION</th><th>EPS EST</th><th>EPS ACT</th><th>SURPRISE</th><th># EST</th><th>MKT CAP</th><th></th>' +
+            '</tr></thead><tbody>';
+          rows.forEach(function (ev) {
+            var key2 = ev.symbol + '|' + ev.dateET;
+            var h = state.earn.hist[key2];
+            var open = !!(h && h.open);
+            var surpriseTitle = ev.surprisePctSource != null && ev.surprisePct != null && ev.surprisePctSource !== ev.surprisePct
+              ? ' title="Source prints ' + Number(ev.surprisePctSource).toFixed(2) + '%"' : '';
+            html += '<tr class="' + (tickerRank(ev.symbol) < 2 ? 'cal-earn-mine' : '') + '">' +
+              '<td class="sym">' + esc(ev.symbol) + tickerMarks(ev.symbol) + '</td>' +
+              '<td class="cal-corp-name">' + esc(ev.name || '') +
+                (ev.fiscalQuarterEnding ? ' <span class="dim">FQ ' + esc(ev.fiscalQuarterEnding) + '</span>' : '') + '</td>' +
+              '<td>' + sessionChip(ev) + '</td>' +
+              '<td class="num">' + fmtEps(ev.epsForecast) + '</td>' +
+              '<td class="num">' + (ev.reported ? fmtEps(ev.epsActual) : '<span class="dim">—</span>') + '</td>' +
+              '<td' + surpriseTitle + '>' + (ev.reported ? fmtPctCell(ev.surprisePct) : '<span class="dim">—</span>') + '</td>' +
+              '<td class="num">' + (ev.noOfEsts != null ? esc(String(ev.noOfEsts)) : '—') + '</td>' +
+              '<td class="num">' + fmtNum(ev.marketCap) + '</td>' +
+              '<td><button type="button" class="cal-earn-exp" data-sym="' + esc(ev.symbol) + '" data-date="' + esc(ev.dateET) + '"' +
+                (ev.lastYearRptDt ? ' data-yoy="' + esc(ev.lastYearRptDt) + '"' : '') +
+                ' title="Results history — trailing quarters">' + (open ? '▾ HISTORY' : '▸ HISTORY') + '</button></td>' +
+            '</tr>';
+            if (open) html += histHTML(ev);
+          });
+          html += '</tbody></table></div>';
+        });
+        earnEl.innerHTML = html;
+        wireEarnExport();
+        Array.prototype.forEach.call(earnEl.querySelectorAll('.cal-earn-exp'), function (b) {
+          b.addEventListener('click', function () { toggleHistory(b); });
+        });
+      }
+      function wireEarnExport() {
+        Array.prototype.forEach.call(earnEl.querySelectorAll('[data-exp]'), function (b) {
+          b.addEventListener('click', function () { exportEarnings(b.getAttribute('data-exp')); });
+        });
+      }
+      function toggleHistory(btn) {
+        var sym = btn.getAttribute('data-sym');
+        var date = btn.getAttribute('data-date');
+        var yoy = btn.getAttribute('data-yoy');
+        var key = sym + '|' + date;
+        var h = state.earn.hist[key];
+        if (h && h.open) { h.open = false; renderEarnings(); return; }
+        if (h && (h.entries || h.error)) { h.open = true; renderEarnings(); return; }
+        state.earn.hist[key] = { loading: true, open: true };
+        renderEarnings();
+        var path = '/api/terminal/earnings/history?symbol=' + encodeURIComponent(sym) +
+          '&anchor=' + encodeURIComponent(date) + (yoy ? '&lastYearRptDt=' + encodeURIComponent(yoy) : '');
+        apiJson(ctx, path).then(function (payload) {
+          if (state.dead) return;
+          var reason = envelopeError(payload);
+          if (reason) throw new Error(reason);
+          if (!payload || !Array.isArray(payload.entries)) throw new Error('unexpected payload shape');
+          state.earn.hist[key] = { open: true, entries: payload.entries,
+            scanDaysUsed: payload.scanDaysUsed, scanBudget: payload.scanBudget,
+            truncated: payload.truncated, daysFailed: payload.daysFailed || [],
+            stale: payload.stale === true };
+          renderEarnings();
+        }).catch(function (err) {
+          if (state.dead) return;
+          state.earn.hist[key] = { open: true, error: String((err && err.message) || err) };
+          renderEarnings();
+        });
+      }
+
+      // ---------- earnings export (zero lock-in, package item 5) ----------
+      function downloadFile(name, text, type) {
+        var blob = new Blob([text], { type: type });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 400);
+      }
+      function csvCell(v) {
+        if (v == null) return '';
+        var s = String(v);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }
+      function exportEarnings(kind) {
+        var evs = state.earn.events || [];
+        var stamp = (state.earn.from || '') + '_' + (state.earn.to || '');
+        if (kind === 'json') {
+          downloadFile('earnings-' + stamp + '.json', JSON.stringify({
+            exportedAt: new Date().toISOString(), source: 'Nasdaq website calendar API (api.nasdaq.com, keyless)',
+            from: state.earn.from, to: state.earn.to, datesAre: 'US/Eastern',
+            revenueCarriedBySource: false, events: evs,
+          }, null, 1), 'application/json');
+          return;
+        }
+        var cols = ['dateET', 'symbol', 'name', 'session', 'epsForecast', 'epsActual', 'surprisePct', 'surprisePctSource',
+          'fiscalQuarterEnding', 'noOfEsts', 'marketCap', 'lastYearRptDt', 'lastYearEPS', 'source'];
+        var lines = [cols.join(',')];
+        evs.forEach(function (ev) { lines.push(cols.map(function (c) { return csvCell(ev[c]); }).join(',')); });
+        downloadFile('earnings-' + stamp + '.csv', lines.join('\n'), 'text/csv');
+      }
+
+      // ---------- next-earnings strip (extends the next-event strip) ----------
+      function pickNextEarn() {
+        var evs = state.earn.events;
+        if (!evs) return null;
+        var todayET = etDayKey(new Date());
+        var upcoming = evs.filter(function (e) { return !e.reported && e.dateET >= todayET; });
+        if (!upcoming.length) return null;
+        upcoming.sort(function (a, b) {
+          return (tickerRank(a.symbol) - tickerRank(b.symbol)) ||
+            (a.dateET < b.dateET ? -1 : a.dateET > b.dateET ? 1 : 0) ||
+            ((b.marketCap || 0) - (a.marketCap || 0));
+        });
+        return upcoming[0];
+      }
+      function renderNextEarn() {
+        if (state.mode === 'macro') { nextEarnEl.innerHTML = ''; return; }
+        if (state.earn.error) { nextEarnEl.innerHTML = ''; return; }
+        if (!state.earn.events) {
+          nextEarnEl.innerHTML = '<div class="cal-next-card cal-next-dim">NEXT EARNINGS — LOADING…</div>';
+          return;
+        }
+        var pick = pickNextEarn();
+        if (!pick) {
+          nextEarnEl.innerHTML = '<div class="cal-next-card cal-next-dim">NEXT EARNINGS — NONE UPCOMING IN THE LOADED RANGE</div>';
+          return;
+        }
+        var todayET = etDayKey(new Date());
+        var tomorrowET = addDaysKey(todayET, 1);
+        var days = diffDaysKey(todayET, pick.dateET);
+        var mine = tickerRank(pick.symbol) < 2;
+        nextEarnEl.innerHTML =
+          '<div class="cal-next-card cal-next-earn-card">' +
+            '<span class="cal-next-k cal-next-earn-k">' + (mine ? 'NEXT EARNINGS · YOURS' : 'NEXT MAJOR EARNINGS') + '</span>' +
+            '<span class="cal-next-title">' + esc(pick.symbol) + tickerMarks(pick.symbol) + '</span>' +
+            '<span class="cal-next-when">' + esc(pick.name || '') + '</span>' +
+            sessionChip(pick) +
+            '<span class="cal-next-when num">' + esc(fmtDayLabel(pick.dateET, todayET, tomorrowET)) + ' · ET</span>' +
+            '<span class="cal-next-cd num">' + (days <= 0 ? 'TODAY' : 'IN ' + days + 'D') + '</span>' +
+            (pick.epsForecast != null ? '<span class="cal-next-fcst">EPS EST <b class="num">' + fmtEps(pick.epsForecast) + '</b></span>' : '') +
+          '</div>';
+      }
+
       // ---------- macro loads ----------
       function loadWeek() {
         apiJson(ctx, '/api/terminal/macro/week').then(function (payload) {
@@ -796,14 +1243,18 @@
       }
 
       renderChips();
+      renderModes();
       renderBanners();
       renderWeek();
       renderNext();
+      renderNextEarn();
       buildImport();
       loadWeek();
       loadCorporate();
+      loadEarnings();
+      loadTickers();
       loadUserEvents();
-      state.timer = setInterval(function () { if (!state.dead) renderNext(); }, 1000);
+      state.timer = setInterval(function () { if (!state.dead) { renderNext(); renderNextEarn(); } }, 1000);
 
       this._calState = state;
     },

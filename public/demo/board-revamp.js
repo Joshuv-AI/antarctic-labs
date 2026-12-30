@@ -27,8 +27,8 @@
       var style = document.createElement('style');
       style.textContent =
         '#board-map-controls{position:fixed;right:286px;top:46%;z-index:700;display:flex;flex-direction:column;gap:2px;' +
-        'background:var(--panel);border:1px solid var(--hair);border-radius:12px;padding:4px;backdrop-filter:blur(14px) saturate(1.2);' +
-        '-webkit-backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 30px rgba(0,0,0,.45)}' +
+        'background:var(--panel);border:1px solid var(--hair);border-radius:12px;padding:4px;' +
+        'box-shadow:0 10px 30px rgba(0,0,0,.45)}' +
         '#board-map-controls button{width:32px;height:32px;border-radius:8px;background:transparent;color:var(--ink);' +
         'font:600 16px var(--font-d);cursor:pointer}' +
         '#board-map-controls button:hover{background:var(--panel2);color:var(--teal)}' +

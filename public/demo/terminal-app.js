@@ -11,8 +11,9 @@
 // Overlap wiring (terminal-ci-overlap-2026-12-28.md): the stress strip
 // reads CI's /api/snapshot meta (CI's own Yahoo feed — zero new
 // polling), CI DESK embeds CI's energy/predictions/chokepoints panels,
-// MARKET NEWS wire tab reads CI's /api/feed. The two watchlists are
-// different objects and never share a store.
+// MARKET NEWS wire tab reads CI's /api/feed. The watchlist is ONE unified
+// store across CI + Terminal (finalize package #2 item 1, 2026-12-29 —
+// supersedes the two-watchlists rule): /api/watchlist/unified.
 (function () {
   'use strict';
   var API = '/api/terminal';
@@ -26,29 +27,118 @@
 
   var state = { symbol: 'AAPL', tf: '1D', ws: null, wsSym: null, lastBar: null };
 
-  // ------------------------------------------------------------ watchlist (terminal's OWN store)
+  // ------------------------------------------ watchlist (UNIFIED store, 2026-12-29)
+  // ONE watchlist across Central Intelligence + Terminal (finalize package
+  // #2 item 1): the server store at /api/watchlist/unified is the source of
+  // truth for both systems. This panel renders three groups: the watched
+  // SYMBOLS (quotes; an INTEL chip marks entries that came from the CI
+  // side), the PLACES watched in CI (chips — a tap flips to CI), and FROM
+  // YOUR INTEL WATCHLIST — for each watched country, its currency / main
+  // index / major companies as addable suggestions (server-computed from
+  // data we hold; a country with no quotable market simply never appears).
+  // localStorage 'term-watchlist-v1' is now only an offline mirror + the
+  // one-time migration source: on first boot against the unified store the
+  // browser's existing list (or the standing default seed it has always
+  // shown) is pushed up once ('term-watchlist-unified-v1' flag); after
+  // that the server list rules and the mirror just follows it.
   var WL_KEY = 'term-watchlist-v1';
+  var WL_MIGRATED_KEY = 'term-watchlist-unified-v1';
+  var WL_DEFAULT = ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'BTC-USD', 'ETH-USD', 'GLD', 'TLT'];
   var watchlist = [];
+  var wlOrigin = {};        // symbol -> 'ci' | 'terminal'
+  var wlPlaces = [];        // unified place entries (watched in CI)
+  var wlSuggestions = [];   // [{ country, items: [{symbol, name, type, watched}] }]
   try { watchlist = JSON.parse(localStorage.getItem(WL_KEY) || 'null') || []; } catch (e) { watchlist = []; }
-  if (!watchlist.length) watchlist = ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'BTC-USD', 'ETH-USD', 'GLD', 'TLT'];
+  if (!watchlist.length) watchlist = WL_DEFAULT.slice();
   function saveWl() { try { localStorage.setItem(WL_KEY, JSON.stringify(watchlist)); } catch (e) {} }
+  function postUnified(payload) {
+    return fetch('/api/watchlist/unified', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json(); });
+  }
+  function applyUnified(v) {
+    if (!v || !Array.isArray(v.tickers)) return;
+    watchlist = v.tickers.map(function (e) { return e.key; });
+    wlOrigin = {}; v.tickers.forEach(function (e) { wlOrigin[e.key] = e.origin; });
+    wlPlaces = v.places || [];
+    wlSuggestions = v.suggestions || [];
+    saveWl(); renderWatchlist(); refreshQuotes();
+  }
+  function loadUnifiedWatchlist() {
+    getJSON('/api/watchlist/unified').then(function (v) {
+      var migrated = false;
+      try { migrated = localStorage.getItem(WL_MIGRATED_KEY) === '1'; } catch (e) {}
+      if (!migrated) {
+        return postUnified({ migrateTickers: watchlist }).then(function (v2) {
+          try { localStorage.setItem(WL_MIGRATED_KEY, '1'); } catch (e) {}
+          applyUnified(v2);
+        });
+      }
+      applyUnified(v);
+    }).catch(function () { /* unified store unreachable — the local mirror keeps the panel alive */ });
+  }
+  function addTicker(sym, suggestedFrom) {
+    sym = String(sym || '').trim().toUpperCase(); if (!sym) return;
+    if (watchlist.indexOf(sym) === -1) { watchlist.push(sym); saveWl(); renderWatchlist(); refreshQuotes(); }
+    postUnified({ add: { kind: 'ticker', symbol: sym, origin: 'terminal', suggestedFrom: suggestedFrom || undefined } })
+      .then(applyUnified).catch(function () {});
+  }
+  function removeTicker(sym) {
+    watchlist = watchlist.filter(function (x) { return x !== sym; });
+    saveWl(); renderWatchlist(); refreshQuotes();
+    postUnified({ remove: { kind: 'ticker', symbol: sym } }).then(applyUnified).catch(function () {});
+  }
+  function flipToCI() {
+    try { localStorage.setItem('ci-active-system', 'ci'); } catch (e) {}
+    location.href = 'index.html';
+  }
   var wlQuotes = {};
   function renderWatchlist() {
-    $('wl-count').textContent = watchlist.length + ' SYMBOLS';
-    if (!watchlist.length) { $('wl-body').innerHTML = '<div class="tp-empty"><div class="tp-empty-title">WATCHLIST EMPTY</div><div class="tp-empty-sub">Add a symbol above.</div></div>'; return; }
-    $('wl-body').innerHTML = watchlist.map(function (s) {
+    $('wl-count').textContent = watchlist.length + ' SYMBOLS' + (wlPlaces.length ? ' · ' + wlPlaces.length + ' PLACES' : '');
+    var html = '';
+    if (!watchlist.length && !wlPlaces.length && !wlSuggestions.length) {
+      $('wl-body').innerHTML = '<div class="tp-empty"><div class="tp-empty-title">WATCHLIST EMPTY</div><div class="tp-empty-sub">Add a symbol above.</div></div>'; return;
+    }
+    html += watchlist.map(function (s) {
       var q = wlQuotes[s];
       var last = q && !q.error ? fmt(q.price) : '—';
       var chg = q && !q.error ? pct(q.changePct) : '—';
       return '<div class="wl-row' + (s === state.symbol ? ' active' : '') + '" data-sym="' + esc(s) + '">' +
-        '<span class="wl-sym">' + esc(s) + '</span><span class="wl-num">' + last + '</span>' +
+        '<span class="wl-sym">' + esc(s) + (wlOrigin[s] === 'ci' ? '<span class="wl-chip">INTEL</span>' : '') + '</span><span class="wl-num">' + last + '</span>' +
         '<span class="wl-num ' + cls(q && q.changePct) + '">' + chg + '</span>' +
         '<button type="button" class="wl-x" data-del="' + esc(s) + '" title="Remove">×</button></div>';
     }).join('');
+    if (wlPlaces.length) {
+      html += '<div class="wl-sec">WATCHED IN INTEL</div><div class="wl-places">' + wlPlaces.map(function (p) {
+        return '<span class="wl-place" data-place="' + esc(p.key) + '" title="Open in Central Intelligence">' + esc(p.key) + '<span class="wl-chip">INTEL</span></span>';
+      }).join('') + '</div>';
+    }
+    if (wlSuggestions.length) {
+      html += '<div class="wl-sec">FROM YOUR INTEL WATCHLIST</div>' + wlSuggestions.map(function (g) {
+        return '<div class="wl-sugg-country">' + esc(g.country.toUpperCase()) + '</div>' + g.items.map(function (it) {
+          return '<div class="wl-sugg" data-sym="' + esc(it.symbol) + '">' +
+            '<span class="wl-sym">' + esc(it.symbol) + '</span>' +
+            '<span class="wl-sugg-name">' + esc(it.name) + ' · ' + esc(it.type.toUpperCase()) + '</span>' +
+            (it.watched ? '<span class="wl-chip on">WATCHING</span>'
+                        : '<button type="button" class="wl-add-btn" data-add="' + esc(it.symbol) + '" data-from="' + esc(g.country) + '">+ ADD</button>') +
+            '</div>';
+        }).join('');
+      }).join('');
+    }
+    $('wl-body').innerHTML = html;
     Array.prototype.forEach.call($('wl-body').querySelectorAll('.wl-row'), function (row) {
       row.addEventListener('click', function (ev) {
         var del = ev.target.getAttribute && ev.target.getAttribute('data-del');
-        if (del) { watchlist = watchlist.filter(function (x) { return x !== del; }); saveWl(); renderWatchlist(); refreshQuotes(); return; }
+        if (del) { removeTicker(del); return; }
+        loadSymbol(row.getAttribute('data-sym'));
+      });
+    });
+    Array.prototype.forEach.call($('wl-body').querySelectorAll('.wl-place'), function (el) {
+      el.addEventListener('click', function () { flipToCI(); });
+    });
+    Array.prototype.forEach.call($('wl-body').querySelectorAll('.wl-sugg'), function (row) {
+      row.addEventListener('click', function (ev) {
+        var add = ev.target.getAttribute && ev.target.getAttribute('data-add');
+        if (add) { addTicker(add, ev.target.getAttribute('data-from')); return; }
         loadSymbol(row.getAttribute('data-sym'));
       });
     });
@@ -434,8 +524,21 @@
       var body = $('idx-body');
       if (!r || r.error) { body.innerHTML = '<div class="err-note">' + esc(r ? r.error : 'Indices request failed.') + '</div>'; return; }
       body.innerHTML = '<table class="opt-t"><tbody>' + r.indices.map(function (x) {
-        return '<tr><td>' + esc(x.name) + ' <span class="dim">' + esc(x.country) + '</span></td><td>' + (x.error ? '—' : fmt(x.price)) + '</td><td class="' + cls(x.changePct) + '">' + (x.error ? 'NO DATA' : pct(x.changePct)) + '</td></tr>';
-      }).join('') + '</tbody></table><div class="sc-detail">' + esc(r.source || '') + (r.stale ? ' · STALE — LAST GOOD' : '') + '</div>';
+        return '<tr data-country="' + esc(x.country) + '" title="Open the merged country page"><td>' + esc(x.name) + ' <span class="dim">' + esc(x.country) + '</span></td><td>' + (x.error ? '—' : fmt(x.price)) + '</td><td class="' + cls(x.changePct) + '">' + (x.error ? 'NO DATA' : pct(x.changePct)) + '</td></tr>';
+      }).join('') + '</tbody></table><div class="sc-detail">' + esc(r.source || '') + (r.stale ? ' · STALE — LAST GOOD' : '') + ' · CLICK A ROW FOR THE MERGED COUNTRY PAGE</div>';
+      // MERGED COUNTRY PAGE (finalize pkg #2 item 3): index rows are a
+      // Terminal entry point — same page the CI side opens, Terminal chrome.
+      Array.prototype.forEach.call(body.querySelectorAll('tr[data-country]'), function (tr) {
+        tr.style.cursor = 'pointer';
+        tr.addEventListener('click', function () {
+          location.href = '/country.html?c=' + encodeURIComponent(tr.getAttribute('data-country')) + '&sys=terminal';
+        });
+      });
+      /* MARKET CLOCK (2026-12-29): closed markets must read CLOSED, not
+         dead — stash the payload for market-clock.js and let it stamp
+         MKT CLOSED / LUNCH chips on rows whose exchange is not open. */
+      window.__termIndices = r;
+      if (window.MarketClock) window.MarketClock.decorateIndices();
     }).catch(function () { $('idx-body').innerHTML = '<div class="err-note">Indices request failed.</div>'; });
   }
   function loadCIDesk() {
@@ -511,11 +614,13 @@
   // ------------------------------------------------------------ symbol loading + wiring
   function loadSymbol(sym) {
     state.symbol = String(sym || 'AAPL').toUpperCase().trim();
-    if (watchlist.indexOf(state.symbol) === -1) { watchlist.unshift(state.symbol); saveWl(); }
+    if (watchlist.indexOf(state.symbol) === -1) { watchlist.unshift(state.symbol); saveWl(); postUnified({ add: { kind: 'ticker', symbol: state.symbol, origin: 'terminal' } }).then(applyUnified).catch(function () {}); }
     renderWatchlist();
     loadHistory().then(function () { wsOpen(); });
     loadScorecard(); loadOptions(); renderNews(); renderPortfolio(); refreshQuotes();
+    if (window.CrossTile) CrossTile.mountIntel($('xt-intel-body'), { symbol: state.symbol, panel: $('panel-xt-intel') });
   }
+  window.TERM_LOAD_SYMBOL = loadSymbol; // COMMAND BAR (2026-12-29) — jump-to-symbol hook for public/command-bar.js
   Array.prototype.forEach.call(document.querySelectorAll('.tf-chips button'), function (b) {
     b.addEventListener('click', function () {
       Array.prototype.forEach.call(document.querySelectorAll('.tf-chips button'), function (x) { x.classList.remove('active'); });
@@ -526,8 +631,7 @@
   $('term-search-form').addEventListener('submit', function (ev) { ev.preventDefault(); var v = $('term-symbol-input').value.trim(); if (v) loadSymbol(v); });
   $('wl-add-form').addEventListener('submit', function (ev) {
     ev.preventDefault(); var v = $('wl-add-input').value.trim().toUpperCase(); if (!v) return;
-    if (watchlist.indexOf(v) === -1) { watchlist.push(v); saveWl(); }
-    $('wl-add-input').value = ''; renderWatchlist(); refreshQuotes();
+    $('wl-add-input').value = ''; addTicker(v);
   });
   // port-add-form retired with the local portfolio (Wave B) — the form
   // no longer exists in terminal.html; paper trading lives in BOTS.
@@ -540,8 +644,9 @@
   $('bt-run').addEventListener('click', runBacktest);
 
   // boot
-  renderWatchlist(); renderPortfolio();
-  loadSymbol('AAPL');
+  renderWatchlist(); loadUnifiedWatchlist(); renderPortfolio();
+  var flipT = window.CrossTile ? CrossTile.consume('terminal') : null;
+  loadSymbol(flipT && flipT.symbol ? flipT.symbol : 'AAPL');
   loadYield(); loadIndices(); loadCIDesk();
   setTimeout(refreshStress, 2500);
   setInterval(refreshQuotes, 120000);

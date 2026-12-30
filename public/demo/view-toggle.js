@@ -1,0 +1,95 @@
+/* VIEW TOGGLE — globe ⇄ flat board (Joshua, 2026-12-29 evening).
+   His gap, in his words: wired capabilities need a way to be reached —
+   and the two map views had no toggle. The globe reached a board only
+   through the BOARDS ▾ picker or the zoom-floor chip; the board reached
+   the globe only through the header's PARENT · GLOBAL link (which drops
+   your place) or a button buried inside the nav panel.
+
+   This module adds ONE persistent flip button to BOTH surfaces, riding
+   the existing handoff machinery both ways — no parallel mechanism:
+   - Globe → board: window.CIGlobeImagery.handoff() (globe-imagery.js) —
+     nearest board to the camera center, place carried via ?navto=.
+   - Board → globe: the ci.nav.globeTarget localStorage payload that
+     board-nav.js's Globe button already writes and nav-home.js already
+     consumes on arrival (globe frames where the board was left).
+
+   PLACEMENT — the right-edge map-controls cluster on each surface
+   (#map-controls on the globe, #board-map-controls on the board).
+   The corners were audited first: on the board every corner is spoken
+   for (top-right + bottom-right stack behind the data column, left
+   corners carry the layers control and the feed tile — the same audit
+   board-revamp.js documents), and on the globe the bottom-right carries
+   the region/coordinate readout + attribution, the top corners the
+   bars. The cluster is the design's own free corridor on both maps,
+   sits at the same relative spot on each, and is never covered by
+   tiles, the header, or the bottom legend strip. The button inherits
+   each cluster's own button styling — no new chrome language.
+
+   Removable: delete this file + the two <script> tags (index.html,
+   board.html). */
+(function () {
+  'use strict';
+
+  /* ---------------- globe surface (index.html) ---------------- */
+  function buildGlobeButton() {
+    var cluster = document.getElementById('map-controls');
+    if (!cluster || document.getElementById('vt-toggle')) return true;
+    if (!document.getElementById('globe-view')) return true; // not the globe page
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'vt-toggle';
+    b.textContent = '🗺';
+    b.title = 'Flat board — switch to the flat map view';
+    b.setAttribute('aria-label', 'Switch to the flat board map');
+    b.addEventListener('click', function () {
+      if (window.CIGlobeImagery && typeof window.CIGlobeImagery.handoff === 'function') {
+        window.CIGlobeImagery.handoff();
+        return;
+      }
+      location.href = '/board.html'; /* no id: board.js opens the first configured board, or states plainly that none exist (item 23) */
+    });
+    cluster.appendChild(b);
+    return true;
+  }
+
+  /* ---------------- board surface (board.html) ---------------- */
+  function boardMap() {
+    if (window.__boardMap) return window.__boardMap;
+    try { return (typeof map !== 'undefined') ? map : null; } catch (e) { return null; }
+  }
+  function buildBoardButton() {
+    var cluster = document.getElementById('board-map-controls');
+    if (!cluster) return false; // board-revamp.js builds it once the map is up — keep waiting
+    if (document.getElementById('vt-toggle')) return true;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'vt-toggle';
+    b.textContent = '🌐';
+    b.title = 'Globe — switch to the globe view';
+    b.setAttribute('aria-label', 'Switch to the globe view');
+    b.addEventListener('click', function () {
+      try {
+        var m = boardMap();
+        if (m && m.getCenter) {
+          var c = m.getCenter();
+          localStorage.setItem('ci.nav.globeTarget', JSON.stringify({
+            lat: c.lat, lon: c.lng, zoom: m.getZoom ? m.getZoom() : 5, t: Date.now()
+          }));
+        }
+      } catch (e) { /* carry-over is a courtesy — the flip itself must never fail */ }
+      location.href = '/';
+    });
+    cluster.appendChild(b);
+    return true;
+  }
+
+  if (document.getElementById('globe-view')) {
+    if (!buildGlobeButton()) { /* static HTML — cannot happen, kept symmetric */ }
+  } else {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      if (buildBoardButton() || tries > 200) clearInterval(t);
+    }, 300);
+  }
+})();

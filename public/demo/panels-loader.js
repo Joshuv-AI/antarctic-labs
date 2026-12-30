@@ -73,6 +73,18 @@
 
   /* ---- TODAY stack ---- */
   var ORDER = ['risk-overview', 'instability', 'groups', 'regions', 'social', 'chokepoints', 'predictions', 'livenews', 'energy', 'wanted'];
+  /* SHAREABLE LAYOUTS (2026-12-29): public/layouts.js may set
+     window.CIPanelOrder (a named layout's TODAY order); buildStack reads
+     it fresh on every open, so an applied layout takes effect the next
+     time TODAY opens. The shipped default stays ORDER. */
+  window.CIPanelDefaultOrder = ORDER.slice();
+  function orderRank(id) {
+    var ord = (window.CIPanelOrder && window.CIPanelOrder.length) ? window.CIPanelOrder : ORDER;
+    var i = ord.indexOf(id);
+    if (i >= 0) return i;
+    var d = ORDER.indexOf(id);
+    return 100 + (d >= 0 ? d : 99);
+  }
   var open = false, timers = [];
 
   function clearTimers() { timers.forEach(clearInterval); timers = []; }
@@ -91,7 +103,7 @@
       body.innerHTML = '<div class="today-absent">Panels unavailable: ' + esc(e.message) + '</div>';
       return;
     }
-    list.sort(function (a, b) { return ORDER.indexOf(a.id) - ORDER.indexOf(b.id); });
+    list.sort(function (a, b) { return orderRank(a.id) - orderRank(b.id); });
     for (var i = 0; i < list.length; i++) {
       (function (meta) {
         var sec = document.createElement('section');

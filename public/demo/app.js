@@ -2,7 +2,13 @@
    Every rendered value traces to /api/snapshot or /api/stage fields. */
 'use strict';
 const $ = s => document.querySelector(s);
-const HOME = { lat: 28.81, lon: -81.32, name: 'Sanford FL' };
+/* HOME (item 23, 2026-12-30): a per-user setting (CIHome, home-setting.js),
+   NOT a shipped constant. Null until the user sets one; the personal edition
+   seeds Sanford via /api/health (src/home.js), public installs seed nothing.
+   Every use below is null-guarded: no home -> no marker, label, rings or
+   distance readout. */
+let HOME = (window.CIHome && CIHome.get()) || null;
+if (window.CIHome) CIHome.onChange(h => { HOME = h; globeRenderKey = null; renderGlobeEntities(); drawGlobe(); updateReadout(); });
 const SELFTEST = new URLSearchParams(location.search).has('selftest');
 const state = {
   snap: null, stage: { focus: null, highlightEventId: null, hiddenDomains: [], presentedTiles: [], seq: 0, working: null },
@@ -60,14 +66,15 @@ function flyToLL(lat, lon, zoom){
   if (mapReady && map) map.flyTo({ center: [lon, lat], zoom });
 }
 /* View center for the chrome (locator, readout, compass): the globe camera
-   when it exists, else HOME. The flat parent map is gone (Dec 28 reversal). */
+   when it exists, else the home setting, else a neutral world center.
+   The flat parent map is gone (Dec 28 reversal). */
 function getViewCenter(){
   if (cesiumViewer && window.Cesium){
     const c = cesiumViewer.camera.positionCartographic;
     if (c) return { lat: Cesium.Math.toDegrees(c.latitude), lon: Cesium.Math.toDegrees(c.longitude), height: c.height };
   }
   if (map){ const c = map.getCenter(); return { lat: c.lat, lon: c.lng, height: null }; }
-  return { lat: HOME.lat, lon: HOME.lon, height: null };
+  return HOME ? { lat: HOME.lat, lon: HOME.lon, height: null } : { lat: 20, lon: 0, height: null };
 }
 /* Phase D posture fills: country polygons colored by the maintained posture from
    /api/postures (computed board, never hand-set). Geometry: /assets/countries.geojson.
@@ -176,6 +183,7 @@ function updateCompass(){
   const needle = $('#needle'), tick = $('#home-tick');
   if (needle) needle.setAttribute('transform','rotate(0 60 60)'); /* globe heading is north-up: needle = true north */
   if (!tick) return;
+  if (!HOME) return; /* no home set — no home tick to point anywhere */
   const vc = getViewCenter(), c = { lat: vc.lat, lng: vc.lon }, b = bearingTo({lat:c.lat, lon:c.lng}, HOME);
   tick.setAttribute('transform',`rotate(${b.toFixed(1)} 60 60)`);
 }
@@ -207,7 +215,7 @@ function updateReadout(){
   if (state.focusLabel && Date.now() < (state.focusLabelUntil || 0)) label = 'FOCUS · ' + state.focusLabel.toUpperCase();
   $('#top-region').textContent = label;
   $('#view-coords').textContent = `${fmtCoord(c.lat, c.lng)} · Z${z}`;
-  const dist = haversineKm(c.lat, c.lng, HOME.lat, HOME.lon);
+  const dist = HOME ? haversineKm(c.lat, c.lng, HOME.lat, HOME.lon) : null;
   const he = $('#home-extra'); /* element left with the removed compass cluster */
   if (he) he.textContent = (dist != null && dist > 5)
     ? ` · ${Math.round(dist).toLocaleString('en-US')} KM · ${String(Math.round(bearingTo({lat:c.lat, lon:c.lng}, HOME))).padStart(3, '0')}°`
@@ -267,7 +275,7 @@ function drawGlobe(){
     const top = [...(snap.alerts || [])].sort((a,b)=>(num(b.score)??0)-(num(a.score)??0))[0];
     if (top && num(top.lat) != null){ const p = ortho(top.lat, top.lon, lat0, lon0); if (p){ ctx.fillStyle = '#FF2E2E'; ctx.fillRect(C + p.x * R - 1.5, C - p.y * R - 1.5, 3, 3); } }
   }
-  const hp = ortho(HOME.lat, HOME.lon, lat0, lon0);
+  const hp = HOME ? ortho(HOME.lat, HOME.lon, lat0, lon0) : null;
   if (hp){ ctx.strokeStyle = '#34E0C8'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(C + hp.x * R, C - hp.y * R, 3, 0, Math.PI * 2); ctx.stroke(); }
 }
 
@@ -343,6 +351,14 @@ function openPlaceDetail(d){
   /* a place dossier has no single score and no source URL — make sure a previous
      event panel's chip/link can never bleed into this view */
   $('#d-score-chip').hidden = true; $('#d-url').hidden = true;
+  /* MERGED COUNTRY PAGE (finalize pkg #2 item 3): a country dossier links
+     the one merged CI+Terminal country page, reusing the drawer link slot. */
+  if (d.place && d.place.kind === 'country'){
+    const a = $('#d-url');
+    a.href = '/country.html?c=' + encodeURIComponent(d.place.name) + '&sys=ci';
+    a.textContent = 'COUNTRY PAGE →';
+    a.removeAttribute('target'); a.hidden = false;
+  }
 }
 
 /* ---------- Map layers ---------- */
@@ -455,6 +471,188 @@ function drawWedges(){
   g.innerHTML = s;
 }
 
+/* ---------- Viewport-aware feed scope (Joshua, 2026-12-29) ----------
+   The Intel feed follows the map: deep zoom = a 50-100 km bubble, mid zoom
+   = the visible region, full zoom-out = global. Scope math/naming/partition
+   live in feed-scope.js (pure, unit-tested); here we own the viewport
+   (Cesium camera), the watchlist, and the rendering. Recompute happens on
+   camera move-END behind a 300 ms debounce — never per pan frame. */
+try { localStorage.removeItem('ci-feed-scope-mode'); } catch (_) {} /* the old persisted FOLLOW/GLOBAL toggle mode is deleted, never read again (Joshua, Dec 29 evening — no feed modes, the feed simply follows the map) */
+const feedScope = {
+  peekWire: false,
+  scope: { mode: 'global' },   /* effective scope; global until the camera first reports */
+  sig: 'global',
+  places: null,                /* /assets/places-lite.json — the server gazetteer, exported */
+  watchPlaces: [],             /* watchlist entries resolved to gazetteer places */
+  tickerPlaces: [],            /* unified watchlist: home countries of watched TERMINAL tickers, resolved the same way; each carries viaTickers[] */
+  timer: null,
+};
+function globeViewport(){
+  if (!window.FeedScope) return null;
+  if (cesiumViewer && window.Cesium){
+    const C = Cesium;
+    try {
+      const c = cesiumViewer.camera.positionCartographic;
+      if (c && c.height >= 7500000) return { centerLat: C.Math.toDegrees(c.latitude), centerLon: C.Math.toDegrees(c.longitude), widthKm: 20000, heightKm: 20000, bbox: null };
+      const rect = cesiumViewer.camera.computeViewRectangle(cesiumViewer.scene.globe.ellipsoid);
+      if (rect) return FeedScope.viewportFromBounds(C.Math.toDegrees(rect.west), C.Math.toDegrees(rect.south), C.Math.toDegrees(rect.east), C.Math.toDegrees(rect.north));
+      if (c) return FeedScope.viewportFromHeight(C.Math.toDegrees(c.latitude), C.Math.toDegrees(c.longitude), c.height);
+    } catch (e) { /* camera mid-flight — the next moveEnd recomputes */ }
+  }
+  if (map && mapReady){ const b = map.getBounds(); return FeedScope.viewportFromBounds(b.getWest(), b.getSouth(), b.getEast(), b.getNorth()); }
+  return null;
+}
+function scheduleFeedScope(){
+  clearTimeout(feedScope.timer);
+  feedScope.timer = setTimeout(() => {
+    if (!window.FeedScope) return;
+    const vp = globeViewport(); if (!vp) return;
+    const sc = FeedScope.computeScope(vp);
+    feedScope.scope = sc;
+    const sig = FeedScope.scopeSignature(sc);
+    if (sig !== feedScope.sig){ feedScope.sig = sig; renderFeedRows({ preserveScroll: true }); }
+    else updateFeedScopeChip();
+  }, 300);
+}
+async function loadFeedScopeData(){
+  if (!window.FeedScope) return;
+  try { feedScope.places = await (await fetch('/assets/places-lite.json')).json(); } catch (e) { /* naming falls back to the built-in tables */ }
+  try {
+    const j = await (await fetch('/api/watchlist', { cache: 'no-store' })).json();
+    feedScope.watchPlaces = (j.watchlists || []).map(w => FeedScope.resolvePlaceLite(feedScope.places, w.place)).filter(Boolean);
+  } catch (e) { /* watchlist exemption retries on the next snapshot render */ }
+  try {
+    /* UNIFIED WATCHLIST (2026-12-29): a watched ticker lights up its home
+       country here — same exemption path as a watched place, tagged VIA
+       WATCHED TICKER so the two provenances never blur. */
+    const uj = await (await fetch('/api/watchlist/unified', { cache: 'no-store' })).json();
+    feedScope.tickerPlaces = (uj.tickerHomes || []).map(h => {
+      const p = FeedScope.resolvePlaceLite(feedScope.places, h.country);
+      return p ? Object.assign({}, p, { viaTickers: h.tickers }) : null;
+    }).filter(Boolean);
+  } catch (e) { /* unified store unavailable — CI places still exempt on their own */ }
+  updateFeedScopeChip(); renderFeedRows({ preserveScroll: true });
+}
+function updateFeedScopeChip(){
+  const chip = $('#feed-scope-chip'); if (!chip) return;
+  /* Pure label — it names the effective scope, it is not a control. */
+  if (!window.FeedScope || !feedScope.scope || feedScope.scope.mode === 'global'){
+    chip.textContent = 'Feed: Global';
+    const w = $('#feed-wire'); if (w) w.hidden = true;
+    return;
+  }
+  chip.textContent = 'Feed: ' + FeedScope.nameScope(feedScope.scope, feedScope.places);
+}
+/* Resolve a composed feed row to coordinates + exemption. Geo comes from the
+   row's events (eventId + member eventIds for grouped rollups); a row with
+   no resolvable coordinates is location-less (wire). Exempt = critical lane,
+   indicator tripwires, score >= 70 (the alert gate), or a watchlist hit —
+   those are NEVER hidden by a pan. */
+function resolveFeedRow(f){
+  const ids = [f.eventId, ...(Array.isArray(f.eventIds) ? f.eventIds : [])].filter(Boolean);
+  const coords = []; let country = null; const seen = new Set();
+  for (const id of ids){
+    if (seen.has(id)) continue; seen.add(id);
+    const ev = findEvent(id); if (!ev) continue;
+    if (!country && ev.country) country = ev.country;
+    if (num(ev.lat) != null && num(ev.lon) != null) coords.push({ lat: ev.lat, lon: ev.lon });
+  }
+  let viaTickers = null;
+  if (window.FeedScope && feedScope.tickerPlaces.length){
+    const syms = [];
+    for (const p of feedScope.tickerPlaces) if (FeedScope.watchlistHit(coords, country, [p])) syms.push(...(p.viaTickers || []));
+    if (syms.length) viaTickers = [...new Set(syms)];
+  }
+  const exempt = f.kind === 'critical' || f.kind === 'indicator' || (num(f.score) ?? 0) >= 70 ||
+    !!(window.FeedScope && FeedScope.watchlistHit(coords, country, feedScope.watchPlaces)) || !!viaTickers;
+  return { row: f, coords, exempt, viaTickers };
+}
+function rankFeedRows(rawFeed){
+  const scored = rawFeed.filter(f => num(f.score) != null).sort((a, b) => (b.score - a.score) || (new Date(b.time) - new Date(a.time)));
+  const unscored = rawFeed.filter(f => num(f.score) == null).sort((a, b) => new Date(b.time) - new Date(a.time));
+  const ranked = [], held = [];
+  for (const f of [...scored, ...unscored]){
+    const n = ranked.length;
+    if (n >= 2 && ranked[n - 1].source === f.source && ranked[n - 2].source === f.source) held.push(f);
+    else ranked.push(f);
+  }
+  return [...ranked, ...held];
+}
+function feedRowHTML(f, pinned, viaTickers){
+  let headline = f.title || '', tag = '';
+  if (f.source === 'gdelt'){ const m = /^(.{2,42}?) — (.+)$/.exec(headline); if (m){ tag = m[1]; headline = m[2]; } }
+  const sev = sevNorm(f.severity), isAlert = (num(f.score) ?? 0) >= 70;
+  const pinTag = viaTickers && viaTickers.length ? 'PINNED · VIA WATCHED TICKER ' + esc(viaTickers.join(', ')) : 'PINNED · OUTSIDE VIEW';
+  const metaBits = [esc(f.source || ''), tag ? `<span class="feed-tag">${esc(tag.toUpperCase())}</span>` : '', fmtTime(f.time), ageStr(f.time) + ' AGO', (f.corroborators ? `+${f.corroborators} CORROB` : ''), pinned ? `<span class="feed-pin">${pinTag}</span>` : ''].filter(Boolean).join(' · ');
+  return `<div class="feed-row${isAlert ? ' is-alert' : ''}${pinned ? ' is-pinned' : ''}" data-evid="${esc(f.eventId || '')}"><span class="feed-chip sev-${sev}">${num(f.score) ?? '—'}</span><span class="feed-main"><span class="feed-title">${esc(headline)}</span><br><span class="feed-meta">${metaBits}</span></span></div>`;
+}
+function renderFeedRows(opts){
+  opts = opts || {};
+  const snap = state.snap; if (!snap) return;
+  const col = $('#feed-col');
+  const prevScroll = opts.preserveScroll && col ? col.scrollTop : null;
+  const rawFeed = [...(snap.feed || [])];
+  const cap = innerHeight < 800 ? 9 : 11;
+  const wireBtn = $('#feed-wire');
+  const scope = feedScope.scope;
+  let html = '', total = rawFeed.length, moreCount = 0;
+  if (!window.FeedScope || scope.mode === 'global'){
+    const feed = rankFeedRows(rawFeed);
+    const shown = feed.slice(0, cap);
+    html = shown.map(f => feedRowHTML(f, false)).join('');
+    moreCount = feed.length - shown.length; total = feed.length;
+    if (wireBtn) wireBtn.hidden = true;
+  } else {
+    const part = FeedScope.partitionItems(rawFeed.map(resolveFeedRow), scope);
+    const pinnedRows = rankFeedRows(part.pinned.map(i => i.row));
+    const mainRows = rankFeedRows(part.main.map(i => i.row));
+    const wireRows = rankFeedRows(part.wire.map(i => i.row));
+    const shownMain = mainRows.slice(0, cap);
+    moreCount = mainRows.length - shownMain.length;
+    total = pinnedRows.length + mainRows.length;
+    /* a pinned row is TAGGED when it survives only by exemption (out of
+       scope, or location-less); an exempt row inside the view renders as a
+       normal alert row — it earned its place geographically too. */
+    const pinnedHTML = part.pinned.map(it => {
+      const survivesByExemption = !it.coords.length || !it.coords.some(c => FeedScope.inScope(scope, c.lat, c.lon));
+      return feedRowHTML(it.row, survivesByExemption, survivesByExemption ? it.viaTickers : null);
+    }).join('');
+    html = pinnedHTML + shownMain.map(f => feedRowHTML(f, false)).join('');
+    if (!pinnedRows.length && !shownMain.length && !feedScope.peekWire)
+      html = '<div class="feed-title" style="color:var(--ink)">Nothing in this view right now. Zoom out or move the map. The feed follows it.</div>';
+    if (wireBtn){
+      if (wireRows.length){
+        wireBtn.hidden = false;
+        wireBtn.textContent = feedScope.peekWire
+          ? `· showing ${wireRows.length} wire item${wireRows.length === 1 ? '' : 's'} without location — tap to hide`
+          : `· ${wireRows.length} wire item${wireRows.length === 1 ? '' : 's'} without location hidden — tap to peek`;
+      } else wireBtn.hidden = true;
+    }
+    if (feedScope.peekWire && wireRows.length)
+      html += '<div class="feed-wire-divider mono">NO LOCATION — WIRE ITEMS</div>' + wireRows.map(f => feedRowHTML(f, false)).join('');
+  }
+  $('#feed-count').textContent = total ? `(${total})` : '';
+  /* No-flicker (Joshua, Note 7): an unchanged row set is never re-assigned —
+     the wholesale innerHTML swap + listener re-wire on every snapshot poll
+     was the home feed's vanish-reappear. Only a real change re-renders. */
+  const rowsHtml = html || '<div class="feed-title" style="color:var(--dim)">No feed items in this snapshot.</div>';
+  if (renderFeedRows._last !== rowsHtml) {
+    renderFeedRows._last = rowsHtml;
+    $('#feed-rows').innerHTML = rowsHtml;
+    document.querySelectorAll('.feed-row').forEach(r => r.addEventListener('click', () => { const ev = r.dataset.evid ? findEvent(r.dataset.evid) : null; if (ev){ openEventDetail(ev); if (num(ev.lat) != null) flyToLL(ev.lat, ev.lon, Math.max(map ? map.getZoom() : 0, 5)); } }));
+  }
+  const more = $('#feed-more'); if (moreCount > 0){ more.hidden = false; more.textContent = `+${moreCount} more in view`; } else more.hidden = true;
+  if (prevScroll != null && col) col.scrollTop = prevScroll;
+  updateFeedScopeChip();
+}
+(function initFeedScope(){
+  const w = $('#feed-wire');
+  if (w) w.addEventListener('click', () => { feedScope.peekWire = !feedScope.peekWire; renderFeedRows({ preserveScroll: true }); });
+  updateFeedScopeChip();
+  loadFeedScopeData();
+})();
+window.__crucixFeedScope = { state: feedScope, refresh: scheduleFeedScope, viewport: globeViewport, resolve: resolveFeedRow }; /* QA hook, same pattern as __crucixGlobeCam — no setMode: there is no mode anymore (Joshua, Dec 29 evening) */
+
 /* ---------- Panels / stats ---------- */
 function renderPanels(){
   const snap = state.snap; if(!snap) return;
@@ -466,29 +664,9 @@ function renderPanels(){
   dirEl.className = 'mono dir-val ' + (dirTxt === 'RISK-ON' ? 'risk-on' : dirTxt === 'RISK-OFF' ? 'risk-off' : 'mixed'); /* P-11 */
   const ok = sources.filter(s=>s.status==='ok').length;
   $('#sources-live').textContent = sources.length ? `${ok}/${sources.length}` : '—/—';
-  /* feed — P-06 story-first: ranked interleave (score desc, then time), max 2 consecutive
-     rows from one source; GDELT coded titles invert to place-first with the code as a tag */
-  const rawFeed = [...(snap.feed||[])];
-  const scored = rawFeed.filter(f=>num(f.score)!=null).sort((a,b)=>(b.score-a.score)||(new Date(b.time)-new Date(a.time)));
-  const unscored = rawFeed.filter(f=>num(f.score)==null).sort((a,b)=>new Date(b.time)-new Date(a.time));
-  const ranked = [], held = [];
-  for(const f of [...scored, ...unscored]){
-    const n = ranked.length;
-    if (n >= 2 && ranked[n-1].source === f.source && ranked[n-2].source === f.source) held.push(f);
-    else ranked.push(f);
-  }
-  const feed = [...ranked, ...held];
-  const cap = innerHeight < 800 ? 9 : 11, shown = feed.slice(0,cap);
-  $('#feed-count').textContent = feed.length ? `(${feed.length})` : '';
-  $('#feed-rows').innerHTML = shown.map(f=>{
-    let headline = f.title || '', tag = '';
-    if (f.source === 'gdelt'){ const m = /^(.{2,42}?) — (.+)$/.exec(headline); if (m){ tag = m[1]; headline = m[2]; } }
-    const sev = sevNorm(f.severity), isAlert = (num(f.score) ?? 0) >= 70;
-    const metaBits = [esc(f.source || ''), tag ? `<span class="feed-tag">${esc(tag.toUpperCase())}</span>` : '', fmtTime(f.time), ageStr(f.time) + ' AGO', (f.corroborators ? `+${f.corroborators} CORROB` : '')].filter(Boolean).join(' · ');
-    return `<div class="feed-row${isAlert ? ' is-alert' : ''}" data-evid="${esc(f.eventId || '')}"><span class="feed-chip sev-${sev}">${num(f.score) ?? '—'}</span><span class="feed-main"><span class="feed-title">${esc(headline)}</span><br><span class="feed-meta">${metaBits}</span></span></div>`;
-  }).join('') || '<div class="feed-title" style="color:var(--dim)">No feed items in this snapshot.</div>';
-  document.querySelectorAll('.feed-row').forEach(r=>r.addEventListener('click',()=>{ const ev = r.dataset.evid ? findEvent(r.dataset.evid) : null; if(ev){ openEventDetail(ev); if(num(ev.lat)!=null) flyToLL(ev.lat, ev.lon, Math.max(map ? map.getZoom() : 0, 5)); }}));
-  const more = $('#feed-more'); if(feed.length>shown.length){ more.hidden=false; more.textContent=`+${feed.length-shown.length} more`; } else more.hidden=true;
+  /* feed — P-06 story-first ranking + viewport scope live in renderFeedRows()
+     (see the feed-scope section above); renderPanels just calls it. */
+  renderFeedRows();
   /* domains */
   const bd = meta.byDomain || {}; let dRows=[];
   const pushD=(name,count,sev)=>dRows.push({name,count,sev});
@@ -772,6 +950,29 @@ function closeLayersPanel(){
    One right-side sheet at a time — consumer-map discipline. */
 window.CICloseDetail = closeDetail;
 window.CICloseLayers = closeLayersPanel;
+/* SHAREABLE LAYOUTS (2026-12-29): named layer/panel presets
+   (public/layouts.js) read and write the operator's layer state through
+   this one hook — the state itself stays owned here. get() returns a
+   detached copy; set() applies known keys only and re-renders through the
+   same path the layer toggles use. */
+window.CILayoutState = {
+  get() {
+    return {
+      layersOn: Object.assign({}, state.layersOn),
+      hiddenDomains: Array.from(state.userHiddenDomains),
+      hiddenSources: Array.from(state.userHiddenSources),
+      hiddenSevs: Array.from(state.userHiddenSevs),
+    };
+  },
+  set(s) {
+    if (!s || typeof s !== 'object') return;
+    if (s.layersOn) for (const k of Object.keys(state.layersOn)) if (k in s.layersOn) state.layersOn[k] = !!s.layersOn[k];
+    if (Array.isArray(s.hiddenDomains)) state.userHiddenDomains = new Set(s.hiddenDomains);
+    if (Array.isArray(s.hiddenSources)) state.userHiddenSources = new Set(s.hiddenSources);
+    if (Array.isArray(s.hiddenSevs)) state.userHiddenSevs = new Set(s.hiddenSevs);
+    syncLayerButtons(); renderMapLayers(); renderGlobeEntities(); renderLayersPanel();
+  },
+};
 function domainRowsData(){
   const bd = (state.snap && state.snap.meta && state.snap.meta.byDomain) || {};
   const rows = [];
@@ -972,6 +1173,12 @@ async function showGlobe(){
     if (bmProvider) tuneImagery(cesiumViewer.imageryLayers.get(0));
     const credit = cesiumViewer.creditDisplay && cesiumViewer.creditDisplay.container;
     if (credit) credit.style.display = 'none'; /* attribution lives in #attribution, as on the flat map */
+    /* Lane P (2026-12-29): the instant-paint placeholder (#globe-paint)
+       cross-fades out on the first REAL rendered frame — never on a
+       timer — so the user watches a planet the whole boot, not a void. */
+    try{ const gp = document.getElementById('globe-paint');
+      if (gp){ const off = cesiumViewer.scene.postRender.addEventListener(()=>{ try{ off(); }catch(e){} gp.classList.add('gp-done'); setTimeout(()=>{ try{ gp.remove(); }catch(e){} }, 700); }); }
+    }catch(e){}
     const handler = new Cesium.ScreenSpaceEventHandler(cesiumViewer.scene.canvas);
     handler.setInputAction(click=>{
       const picked = cesiumViewer.scene.pick(click.position);
@@ -986,8 +1193,10 @@ async function showGlobe(){
        vertical FOV) — the old 17,000 km framing left the globe at barely
        half the frame with dead space around it. Focus flights still dive
        on demand. */
-    cesiumViewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(HOME.lon, HOME.lat, 9200000) });
+    cesiumViewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(HOME ? HOME.lon : 0, HOME ? HOME.lat : 20, 9200000) });
     cesiumViewer.camera.moveEnd.addEventListener(()=>{ drawGlobe(); updateReadout(); updateCompass(); });
+    cesiumViewer.camera.moveEnd.addEventListener(()=>{ scheduleFeedScope(); }); /* viewport feed scope: move-END only, debounced inside */
+    scheduleFeedScope();
     updateReadout(); updateCompass(); drawGlobe();
     if (state._pendingFocus){ const f = state._pendingFocus; state._pendingFocus = null; state.stageFocusSeen = true; doFocusFlight(f); }
   } else {
@@ -1001,18 +1210,48 @@ async function showGlobe(){
    by score carry text labels. Every class honors the layers panel state
    (layersOn + domain/source/severity visibility) — the panel governs the
    globe now that the flat parent is gone. */
+/* Lane P (2026-12-29) — NO-FLICKER GLOBE ENTITIES. This function used to
+   open with entities.removeAll() and rebuild every event/cluster/arc on
+   EVERY snapshot push: the whole indicator set vanished and reappeared
+   each sweep (Joshua's flicker note). Now it builds the DESIRED set with
+   a visual signature per entity and reconciles: an entity whose key and
+   signature are unchanged is never touched — it stays on screen while
+   its replacement data is already in hand. Only true deltas (new,
+   moved, re-scored, re-labeled, vanished) are added/removed. */
+const globeEntCache = new Map(); let globeEntViewer = null, globeRenderKey = null;
+const snapIds = new WeakMap(); let snapIdCounter = 0;
+function snapIdOf(s){ if (!s || typeof s !== 'object') return '0'; let id = snapIds.get(s); if (!id){ id = ++snapIdCounter; snapIds.set(s, id); } return 's' + id; }
+function reconcileGlobeEntities(v, desired){
+  for (const [key, rec] of globeEntCache){
+    const d = desired.get(key);
+    if (!d || d.sig !== rec.sig){ try { v.entities.remove(rec.ent); } catch(e){} globeEntCache.delete(key); }
+  }
+  for (const [key, d] of desired){
+    if (!globeEntCache.has(key)){ const ent = d.make(); globeEntCache.set(key, { ent, sig: d.sig }); }
+  }
+}
 function renderGlobeEntities(){
   if (!globeActive || !cesiumViewer || !window.Cesium) return;
   const v = cesiumViewer, C = Cesium;
-  v.entities.removeAll();
-  v.entities.add({
+  if (globeEntViewer !== v){ globeEntCache.clear(); globeEntViewer = v; globeRenderKey = null; }
+  let camHNow = 9200000;
+  try { camHNow = v.camera.positionCartographic.height || camHNow; } catch(e){}
+  const renderKey = [snapIdOf(state.snap),
+    JSON.stringify(state.layersOn || {}),
+    [...(state.userHiddenDomains || [])].join(','), [...(state.userHiddenSources || [])].join(','), [...(state.userHiddenSevs || [])].join(','),
+    (state.stage && state.stage.hiddenDomains || []).join(','), Math.round(Math.log2(Math.max(camHNow, 1) / 1000))].join('~');
+  if (renderKey === globeRenderKey) return; /* nothing visual changed — hold the current frame */
+  const desired = new Map();
+  const put = (key, sig, make) => { desired.set(key, { sig, make }); };
+  /* HOME marker — only when a home is actually set (item 23). No home:
+     no entity at all, and the label always names the user's own home. */
+  if (HOME) put('home', ['home', HOME.lat, HOME.lon, HOME.name || ''].join('|'), () => v.entities.add({
     position: C.Cartesian3.fromDegrees(HOME.lon, HOME.lat),
     point: { pixelSize: 10, color: C.Color.fromCssColorString('#34E0C8'), outlineColor: C.Color.WHITE, outlineWidth: 1.5 },
-    label: { text: 'HOME · SANFORD FL', font: '10px "Space Grotesk", sans-serif', fillColor: C.Color.fromCssColorString('#e8f0f2'), pixelOffset: new C.Cartesian2(0, -16), disableDepthTestDistance: Number.POSITIVE_INFINITY },
-  });
+    label: { text: 'HOME · ' + String(HOME.name || 'HOME').toUpperCase(), font: '10px "Space Grotesk", sans-serif', fillColor: C.Color.fromCssColorString('#e8f0f2'), pixelOffset: new C.Cartesian2(0, -16), disableDepthTestDistance: Number.POSITIVE_INFINITY },
+  }));
   const snap = state.snap;
-  window.__crucixGlobeEntities = v.entities.values.length;
-  if (!snap) return;
+  if (!snap){ reconcileGlobeEntities(v, desired); globeRenderKey = renderKey; window.__crucixGlobeEntities = v.entities.values.length; return; }
   const alertIds = new Set((snap.alerts || []).map(a=>a.id));
   const events = snap.events || [];
   /* clusters — count badges; membership suppresses member event dots */
@@ -1025,13 +1264,16 @@ function renderGlobeEntities(){
       if (num(cl.lat) == null || num(cl.lon) == null) return;
       (cl.eventIds || []).forEach(id=>memberIds.add(id));
       const sev = sevNorm(cl.topSeverity);
-      const ent = v.entities.add({
-        position: C.Cartesian3.fromDegrees(cl.lon, cl.lat),
-        point: { pixelSize: 19, color: C.Color.fromCssColorString('#0b1a2e'), outlineColor: C.Color.fromCssColorString(SEV_FILL[sev] || SEV_FILL.none), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-        label: { text: String(cl.count ?? ''), font: 'bold 10px "JetBrains Mono", monospace', fillColor: C.Color.fromCssColorString('#dceefb'),
-          horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+      put('cl:' + cl.id, [cl.count, sev, cl.lat, cl.lon].join('|'), () => {
+        const ent = v.entities.add({
+          position: C.Cartesian3.fromDegrees(cl.lon, cl.lat),
+          point: { pixelSize: 19, color: C.Color.fromCssColorString('#0b1a2e'), outlineColor: C.Color.fromCssColorString(SEV_FILL[sev] || SEV_FILL.none), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+          label: { text: String(cl.count ?? ''), font: 'bold 10px "JetBrains Mono", monospace', fillColor: C.Color.fromCssColorString('#dceefb'),
+            horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+        });
+        ent._crucixClusterId = cl.id;
+        return ent;
       });
-      ent._crucixClusterId = cl.id;
     });
   }
   /* events — top rendered by score get title labels, DECLUTTERED
@@ -1061,22 +1303,26 @@ function renderGlobeEntities(){
     });
     renderable.forEach(ev=>{
       const sev = sevNorm(ev.severity), isAlert = alertIds.has(ev.id), score = num(ev.score) ?? 0;
-      const spec = {
-        position: C.Cartesian3.fromDegrees(ev.lon, ev.lat),
-        point: { pixelSize: isAlert ? 15 : score >= 55 ? 10 : 8,
-          color: C.Color.fromCssColorString(SEV_FILL[sev] || SEV_FILL.none),
-          outlineColor: isAlert ? C.Color.WHITE : C.Color.fromCssColorString('#050b16'), outlineWidth: isAlert ? 2 : 1,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY },
-      };
-      if (topIds.has(ev.id)){
-        const t = String(ev.title || '').trim();
-        spec.label = { text: t.length > 30 ? t.slice(0, 29) + '…' : t, font: '11px "Space Grotesk", sans-serif',
-          fillColor: C.Color.fromCssColorString('#e8f0f2'), outlineColor: C.Color.fromCssColorString('#050b16'), outlineWidth: 2,
-          style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -14),
-          translucencyByDistance: new C.NearFarScalar(12000000, 1.0, 30000000, 0.25) };
-      }
-      const ent = v.entities.add(spec);
-      ent._crucixEventId = ev.id;
+      const px = isAlert ? 15 : score >= 55 ? 10 : 8;
+      const labelText = topIds.has(ev.id) ? String(ev.title || '').trim() : '';
+      put('ev:' + ev.id, [sev, isAlert ? 1 : 0, px, labelText, ev.lat, ev.lon].join('|'), () => {
+        const spec = {
+          position: C.Cartesian3.fromDegrees(ev.lon, ev.lat),
+          point: { pixelSize: px,
+            color: C.Color.fromCssColorString(SEV_FILL[sev] || SEV_FILL.none),
+            outlineColor: isAlert ? C.Color.WHITE : C.Color.fromCssColorString('#050b16'), outlineWidth: isAlert ? 2 : 1,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY },
+        };
+        if (labelText){
+          spec.label = { text: labelText.length > 30 ? labelText.slice(0, 29) + '…' : labelText, font: '11px "Space Grotesk", sans-serif',
+            fillColor: C.Color.fromCssColorString('#e8f0f2'), outlineColor: C.Color.fromCssColorString('#050b16'), outlineWidth: 2,
+            style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -14),
+            translucencyByDistance: new C.NearFarScalar(12000000, 1.0, 30000000, 0.25) };
+        }
+        const ent = v.entities.add(spec);
+        ent._crucixEventId = ev.id;
+        return ent;
+      });
     });
   }
   /* aircraft — owned by globe-movement.js (Lane 6 icon audit): contract
@@ -1088,8 +1334,8 @@ function renderGlobeEntities(){
     const civAc = state.layersOn.civilAircraft && sourceVisible('adsb_civ') ? ((snap.layers && snap.layers.civilAircraft) || []) : [];
     [...milAc, ...civAc].forEach(ac=>{
       if (num(ac.lat) == null || num(ac.lon) == null) return;
-      v.entities.add({ position: C.Cartesian3.fromDegrees(ac.lon, ac.lat),
-        point: { pixelSize: 5, color: C.Color.fromCssColorString('rgba(127,206,240,.55)'), disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+      put('ac:' + (ac.id || ac.icao || ac.callsign || (ac.lat + ',' + ac.lon)), ac.lat + '|' + ac.lon, () => v.entities.add({ position: C.Cartesian3.fromDegrees(ac.lon, ac.lat),
+        point: { pixelSize: 5, color: C.Color.fromCssColorString('rgba(127,206,240,.55)'), disableDepthTestDistance: Number.POSITIVE_INFINITY } }));
     });
   }
   /* connections — arcs through the same curvedLine points */
@@ -1098,10 +1344,13 @@ function renderGlobeEntities(){
       if (!c.from || !c.to) return;
       const flat = [];
       curvedLine(c.from, c.to).forEach(p=>flat.push(p[1], p[0]));
-      v.entities.add({ polyline: { positions: C.Cartesian3.fromDegreesArray(flat), width: i === 0 ? 2.5 : 1.25,
-        material: C.Color.fromCssColorString(GLACIER).withAlpha(i === 0 ? 0.9 : 0.4), arcType: C.ArcType.GEODESIC } });
+      put('cn:' + i + ':' + flat[0] + ',' + flat[1] + '>' + flat[flat.length - 2] + ',' + flat[flat.length - 1], (i === 0 ? 'top' : 'std') + '|' + flat.length, () => v.entities.add({ polyline: { positions: C.Cartesian3.fromDegreesArray(flat), width: i === 0 ? 2.5 : 1.25,
+        material: C.Color.fromCssColorString(GLACIER).withAlpha(i === 0 ? 0.9 : 0.4), arcType: C.ArcType.GEODESIC } }));
     });
   }
+  reconcileGlobeEntities(v, desired);
+  globeRenderKey = renderKey;
+  try { v.scene.requestRender(); } catch(e){}
   window.__crucixGlobeEntities = v.entities.values.length;
   if (window.GlobeMovement) window.GlobeMovement.attach(cesiumViewer); /* movement layer (globe-movement.js): aircraft/vessel/train contract glyphs as billboards, additive primitives */
   if (window.GlobeSpace) window.GlobeSpace.attach(cesiumViewer); /* space layer (globe-space.js): additive primitives, survives entities.removeAll() */
@@ -1111,7 +1360,9 @@ function renderGlobeEntities(){
   if (window.GlobeHumanitarian) window.GlobeHumanitarian.attach(cesiumViewer); /* humanitarian layer (globe-humanitarian.js): HDX camp points, populations only with dates, additive primitives */ /* wanted layer (globe-wanted.js): country-level last-known markers only, additive primitives */
   if (window.GlobeLandmarks) window.GlobeLandmarks.attach(cesiumViewer); /* landmarks layer (globe-landmarks.js): labeled famous/reference tier of the landmarks pack, additive primitives; full universe is board-scale */
   if (window.GlobeUniversities) window.GlobeUniversities.attach(cesiumViewer); /* universities layer (globe-universities.js): ranked top-200 tier in gold, additive primitives; full universe is board-scale */
+  if (window.GlobeExchanges) window.GlobeExchanges.attach(cesiumViewer); /* exchanges layer (globe-exchanges.js): 21 major stock exchanges, open green / lunch amber / closed dim from regular hours, additive primitives */
   if (window.GlobeRadio) window.GlobeRadio.attach(cesiumViewer); /* radio layer (globe-radio.js): Radio Browser geo-located stations as ~2° place cells, click a cell to list + play its stations (broadcast.js); additive primitives */
+  if (window.GlobeMesh) window.GlobeMesh.attach(cesiumViewer); /* mesh layer (globe-mesh.js): Meshtastic/LoRa nodes + reports + hazard geometry; renders NOTHING unless a node is present (presence rule) */
   if (window.GlobeRail) window.GlobeRail.attach(cesiumViewer); /* rail layer (globe-rail.js): major rail/metro stations as a point class — lines are board-scale */
   if (window.GlobeCables) window.GlobeCables.attach(cesiumViewer); /* cable layer (globe-cables.js): TeleGeography published routes as hairlines + landing dots, additive primitives */
   if (window.GlobeAirspace) window.GlobeAirspace.attach(cesiumViewer); /* airspace layer (globe-airspace.js): standing conflict-zone tints at country granularity + temporary TFR geometry, additive ground primitives */
@@ -1124,7 +1375,7 @@ function renderGlobeEntities(){
   if (window.GlobePins) window.GlobePins.attach(cesiumViewer); /* pins (globe-pins.js): the operator's saved places from /api/pins, additive primitives; drop/edit/delete round-trip to the same store as the boards */
 }
 window.__crucixSetView = mode => { if (mode === 'globe') showGlobe(); }; /* screenshot/verify hook — globe is the only parent view */
-window.__crucixGlobeCam = (lon, lat, altM) => { if (cesiumViewer){ cesiumViewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, altM || 9200000) }); renderGlobeEntities(); } }; /* screenshot hook: frame the globe (lon/lat/altitude), re-render so label declutter uses the framed height */
+window.__crucixGlobeCam = (lon, lat, altM) => { if (cesiumViewer){ /* honest zoom floor (globe-imagery.js): never frame the globe deeper than its loaded imagery can render sharp */ const fl = (window.CIGlobeImagery && window.CIGlobeImagery.floorM()) || 0; const alt = Math.max(altM || 9200000, fl); cesiumViewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, alt) }); renderGlobeEntities(); } }; /* screenshot hook: frame the globe (lon/lat/altitude), re-render so label declutter uses the framed height */
 
 /* boot: the Cesium globe is the global surface (flat parent removed Dec 28,
    Joshua's reversal) — open on it, then stage, snapshot, stream */
