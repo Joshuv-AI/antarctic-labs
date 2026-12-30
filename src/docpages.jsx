@@ -205,7 +205,7 @@ function scrollToSection(id) {
   if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function NavItem({ go, item, active, onNavigate }) {
+function NavItem({ go, item, active, onNavigate, activeSub, onSubNav }) {
   const isActive = item.page && item.page === active;
   const goToSub = (e, hash) => {
     e.preventDefault();
@@ -216,6 +216,7 @@ function NavItem({ go, item, active, onNavigate }) {
       pendingAnchor = id;
       go(item.href);
     }
+    if (onSubNav) onSubNav(hash);
     onNavigate && onNavigate();
   };
   return (
@@ -236,7 +237,8 @@ function NavItem({ go, item, active, onNavigate }) {
           {item.subs.map(([label, hash]) => (
             <li key={hash}>
               <a
-                className="dp-sub-link"
+                className={activeSub === hash ? "dp-sub-link is-active" : "dp-sub-link"}
+                aria-current={activeSub === hash ? "true" : undefined}
                 href={item.href + hash}
                 onClick={(e) => goToSub(e, hash)}
               >
@@ -255,6 +257,38 @@ function NavItem({ go, item, active, onNavigate }) {
 // the current page's own link omitted.
 // ---------------------------------------------------------------------------
 function DocShell({ go, active, children }) {
+  // Subsection highlighting (2026-12-30, Joshua): the sidebar's active
+  // state tracks the exact subsection in view, not just the page. A
+  // scrollspy over the current page's sub-sections keeps the highlight
+  // on the section the reader is actually looking at; a sub click sets
+  // it immediately and the spy keeps it honest as the scroll lands.
+  const [activeSub, setActiveSub] = useState(null);
+  useEffect(() => {
+    const item = NAV.flatMap((g) => g.items).find((i) => i.page === active);
+    const hashes = item && item.subs ? item.subs.map(([, h]) => h) : [];
+    if (!hashes.length) return undefined;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      let current = null;
+      for (const h of hashes) {
+        const el = document.getElementById(h.slice(1));
+        if (el && el.getBoundingClientRect().top <= 140) current = h;
+      }
+      setActiveSub(current);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [active]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
@@ -324,6 +358,8 @@ function DocShell({ go, active, children }) {
                       go={go}
                       item={item}
                       active={active}
+                      activeSub={activeSub}
+                      onSubNav={setActiveSub}
                       onNavigate={() => setOpen(false)}
                     />
                   ))}
@@ -542,7 +578,7 @@ const PRINCIPLES = [
   ],
   [
     "Agent-operated, and open to your agent.",
-    "The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible. The same registry — 126 actions — is published to your own agent over MCP: 56 read-only tools on the free tier, the full set on Pro, every token revocable and every action audit-logged. Chat runs bring-your-own-key: your model, on your machine, and our servers never see your keys.",
+    "The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible. The same registry — 140 actions — is published to your own agent over MCP: 67 read-only tools on the free tier, the full set on Pro, every token revocable and every action audit-logged. Chat runs bring-your-own-key: your model, on your machine, and our servers never see your keys.",
   ],
 ];
 
@@ -737,7 +773,7 @@ export function CIAbout({ go }) {
       <ul className="dp-bullets">
         <li>Agent operation — the agent runs the system with you, in conversation</li>
         <li>Delivered region alerts — push and webhook, not just on-screen</li>
-        <li>Full agent access — all 126 actions over MCP (free: 56 read-only tools)</li>
+        <li>Full agent access — all 140 actions over MCP (free: 67 read-only tools)</li>
         <li>Unlimited daughter boards, plus the inbound-effects layer</li>
         <li>Forecasts, the predictions desk, and scheduled digests</li>
         <li>The full Energy Complex, and priority refresh across sources</li>
@@ -1438,7 +1474,7 @@ export function CIDocs({ go }) {
         </li>
         <li>
           <strong>Bring your own agent.</strong> The whole system answers
-          to 126 programmatic actions over MCP — 56 read-only tools free,
+          to 140 programmatic actions over MCP — 67 read-only tools free,
           the full set on Pro — with your own model's key, which never
           leaves your machine.
         </li>
@@ -1541,7 +1577,7 @@ export function CIDocs({ go }) {
             <tr>
               <td>Agent interface</td>
               <td>
-                The same system over MCP: 126 actions your own agent can
+                The same system over MCP: 140 actions your own agent can
                 call, tier-gated and audit-logged.
               </td>
             </tr>
@@ -1638,9 +1674,9 @@ export function CIDocs({ go }) {
 
       <SectionHead eyebrow="Agent interface" id="agent-interface" title="Your agent can run it too" />
       <p className="dp-body">
-        The system publishes its action registry — 126 actions, 53 on the
-        intelligence side and 73 on the terminal side — as an MCP server
-        any compatible agent can connect to. The free tier exposes 56
+        The system publishes its action registry — 140 actions across the
+        intelligence and terminal sides — as an MCP server
+        any compatible agent can connect to. The free tier exposes 67
         read-only tools: queries, reads, and lookups across both products.
         Pro unlocks the full registry, including the actions that change
         state — watchlists, boards, alerts, layouts — each one
@@ -1697,7 +1733,7 @@ export function CIDocs({ go }) {
               <td>
                 The full globe and boards, 29 regions, alerts visible
                 on-screen, the terminal's five views with delayed data,
-                56 read-only agent tools, and CSV/JSON exports. No signup
+                67 read-only agent tools, and CSV/JSON exports. No signup
                 for the demo; no trial clock.
               </td>
             </tr>
@@ -1705,7 +1741,7 @@ export function CIDocs({ go }) {
               <td>Pro — $20/mo</td>
               <td>
                 Agent operation in conversation, delivered region alerts
-                (push and webhook), the full 126-action agent interface,
+                (push and webhook), the full 140-action agent interface,
                 unlimited daughter boards, forecasts and scheduled digests,
                 the full Energy Complex, priority refresh, and two desktop
                 keys (Windows). One subscription covers both products.

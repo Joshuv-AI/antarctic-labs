@@ -275,8 +275,8 @@ const TowerApiPage = lazyPage("TowerApiPage");
 // Intelligence and the Finance Terminal, in the docs-style sidebar
 // shell, each page carrying the canonical site footer with its own
 // link omitted. The old /terminal/* set is deleted; those URLs 301 at
-// the edge (functions/_middleware.js) with a client-side fallback
-// below. About, Privacy and Terms resolve from this chunk; their old
+// the edge (functions/_middleware.js) and resolve client-side through
+// legacyRedirect. About, Privacy and Terms resolve from this chunk; their old
 // pages.jsx implementations are retired in place (no longer imported
 // anywhere). Same shared-promise discipline as the pages chunk: one
 // import, one recovery decision.
@@ -295,6 +295,12 @@ const lazyDoc = (name) =>
   lazy(() =>
     sharedDocChunk().then((m) => ({ default: m[name] }))
   );
+// The merged doc pages (About / Sources / Docs / Terms / Privacy) form
+// one shell with a shared sidebar. Navigation BETWEEN them is in-shell
+// movement, not a page load (2026-12-30, Joshua): go() and goDock()
+// swap instantly with no loading animation. Entering the shell from
+// anywhere else still raises the main loader like any page change.
+const DOC_SHELL_PATHS = new Set(["/about", "/sources", "/docs", "/terms", "/privacy"]);
 const About = lazyDoc("CIAbout");
 const PrivacyPage = lazyDoc("CIPrivacy");
 const TermsPage = lazyDoc("CITerms");
@@ -359,18 +365,12 @@ function warmCatalogBrowse() {
 }
 
 function App() {
-  const [path, setPath] = useState(window.location.pathname);
-  // Page-set merge (2026-12-30): the edge 301s /terminal/about etc. to
-  // the merged pages; if an old URL ever reaches the SPA, follow it
-  // client-side rather than rendering a dead route.
-  useEffect(() => {
-    if (path.startsWith("/terminal/")) {
-      const merged = "/" + path.slice("/terminal/".length);
-      if (["/about", "/sources", "/docs", "/terms", "/privacy"].includes(merged)) {
-        window.location.replace(merged);
-      }
-    }
-  }, [path]);
+  const [path, setPath] = useState(
+    () => legacyRedirect(window.location.pathname) || window.location.pathname
+  );
+  // Page-set merge (2026-12-30): /terminal/* URLs resolve through
+  // legacyRedirect at every path entry point (initial state above,
+  // go(), popstate) — a dead route can never render.
   const [navInFlight, setNavInFlight] = useState(false);
   // Tower of Babel in-app boot loader: shown when the library is entered
   // via client-side navigation (the index.html overlay only covers the
@@ -588,6 +588,8 @@ function App() {
     // Any other navigation abandons a pending flight.
     const flight = entryFlightFor(canonical);
     if (!flight) cancelEntryFlight();
+    const inShellNav =
+      DOC_SHELL_PATHS.has(path) && DOC_SHELL_PATHS.has(canonical);
     // Entering the Tower of Babel (landing, library, donate, or any entry
     // page) from inside the app: raise the Tower loader so the transition
     // gets the same branded beat as the initial page load and the ENTER THE
@@ -609,7 +611,7 @@ function App() {
     if (enteringTower && !flight) {
       dismissBrandBoot();
       raiseTowerBoot();
-    } else if (!flight) {
+    } else if (!flight && !inShellNav) {
       dismissBrandBoot();
       raiseBrandBoot();
     } else {
@@ -622,7 +624,7 @@ function App() {
     // keep the standard delay for their loader choreography. A flight
     // navigation swaps almost immediately — its cover is mid-air and the
     // reader must paint beneath it without a beat of dissolved page.
-    const swapDelay = flight ? 60 : enteringTower ? 150 : 520;
+    const swapDelay = flight ? 60 : enteringTower ? 150 : inShellNav ? 0 : 520;
     window.setTimeout(() => {
       window.history.pushState({}, "", canonical);
       // path state is a pathname everywhere else (initial state and the
@@ -646,7 +648,7 @@ function App() {
       canonical === "/tower-of-babel/library" ||
       canonical === "/tower-of-babel/donate" ||
       canonical.startsWith("/tower-of-babel/library/");
-    if (!isTower) raiseBrandBoot();
+    if (!isTower && !(DOC_SHELL_PATHS.has(path) && DOC_SHELL_PATHS.has(canonical))) raiseBrandBoot();
     go(to);
   };
   const match = matchRoute(path);

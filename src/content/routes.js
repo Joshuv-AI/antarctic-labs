@@ -83,31 +83,6 @@ export const routeMeta = {
     description:
       "Central Intelligence documentation: getting started with the free demo, the globe and local-board views, Free vs Pro, and how fresh the data is — published snapshots, named states, no synthetic data.",
   },
-  "/terminal/about": {
-    title: `About — Finance Terminal | ${SITE_NAME}`,
-    description:
-      "Finance Terminal is Antarctic Labs' markets workspace: quotes, charts, options, filings, positioning, and the macro calendar in one terminal — built on public data, labeled honestly, free to open.",
-  },
-  "/terminal/sources": {
-    title: `Sources — Finance Terminal | ${SITE_NAME}`,
-    description:
-      "Where every Finance Terminal number comes from: 21 data routes over named public sources — Yahoo, Cboe, Treasury, FRED, SEC EDGAR, CFTC, FINRA, Nasdaq — with every delay stated on its face.",
-  },
-  "/terminal/docs": {
-    title: `Docs — Finance Terminal | ${SITE_NAME}`,
-    description:
-      "Finance Terminal documentation: the five views (Markets, Calendar, Strategy, Bots, Journal), paper trading, backtesting with honest fills, and exactly how fresh every number is.",
-  },
-  "/terminal/terms": {
-    title: `Terms of Use — Finance Terminal | ${SITE_NAME}`,
-    description:
-      "Finance Terminal terms of use: not a brokerage, not investment advice, delayed data as-is, paper trading and backtesting limits, and Pro subscriptions billed through Stripe.",
-  },
-  "/terminal/privacy": {
-    title: `Privacy Policy — Finance Terminal | ${SITE_NAME}`,
-    description:
-      "Finance Terminal privacy policy: local-first data, no accounts on the free tier, no sale of personal data, and Pro payments handled by Stripe.",
-  },
   "/privacy": {
     title: `Privacy Policy — Central Intelligence | ${SITE_NAME}`,
     description:
@@ -183,23 +158,29 @@ export const routes = [
   "/about",
   "/sources",
   "/docs",
-  "/terminal/about",
-  "/terminal/sources",
-  "/terminal/docs",
-  "/terminal/terms",
-  "/terminal/privacy",
   "/privacy",
   "/contact",
   "/terms",
   "/rights-and-sources",
-  // Legacy patterns preserved for backward compatibility.
-  "/systems",
-  "/history",
-  "/operator",
-  "/field-interests",
+  // Legacy aliases (/systems, /history, /operator, /field-interests,
+  // /government) are NOT routes: legacyRedirect resolves them to their
+  // canonical targets before matching, here and at the edge.
 ];
 // Map any legacy path to its canonical redirect target.
+const TERMINAL_MERGED = {
+  "/terminal/about": "/about",
+  "/terminal/sources": "/sources",
+  "/terminal/docs": "/docs",
+  "/terminal/terms": "/terms",
+  "/terminal/privacy": "/privacy",
+};
 export function legacyRedirect(path) {
+  // Page-set merge (2026-12-30): the Terminal doc set was deleted into
+  // the single merged set. The edge 301s these URLs; the SPA resolves
+  // them here so no navigation path can land on a dead route.
+  if (path in TERMINAL_MERGED) {
+    return TERMINAL_MERGED[path];
+  }
   if (path in routeMetaLegacy) {
     return routeMetaLegacy[path].redirect;
   }

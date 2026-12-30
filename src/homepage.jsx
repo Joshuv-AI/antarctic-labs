@@ -47,7 +47,7 @@ const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 6:50 PM ET";
    the permanent fallback. After paint, this page polls the same
    read-only public feed the demo uses (fixed contract:
    { generatedAt, storeStamp, pulse: { topSignals[], instability,
-   chokepoints[], disruptedCount, alerts[] }, live }) and swaps the CI
+   chokepoints[], disruptedCount }, alerts[] }) and swaps the CI
    cards in place when a complete, valid feed arrives. The swap is one
    atomic state set built entirely from the new feed — no partial
    update, no flicker — and any failure (offline, malformed, a missing
@@ -86,7 +86,7 @@ function feedRow(r) {
   if (!r || typeof r !== "object") return null;
   const label = r.label || r.country || r.name;
   const score =
-    typeof r.score === "number" ? r.score : typeof r.events === "number" ? r.events : typeof r.count === "number" ? r.count : null;
+    typeof r.score === "number" ? r.score : typeof r.events24h === "number" ? r.events24h : typeof r.events === "number" ? r.events : typeof r.count === "number" ? r.count : null;
   if (typeof label !== "string" || score === null) return null;
   return { label, score, trend: typeof r.trend === "string" ? r.trend : "—" };
 }
@@ -138,8 +138,9 @@ function mapFeedPulse(feed) {
     const chokeSummary = disrupted === 0 ? `0 of ${chokeTotal} disrupted — every strait on watch` : `${disrupted} of ${chokeTotal} disrupted`;
     const chokeNote =
       "Disruption scores computed by the chokepoints panel over the current store: warnings, shipping disruptions, and 7-day incident volume in radius. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.";
-    if (!Array.isArray(pulse.alerts)) return null;
-    const alertItems = pulse.alerts.map(feedItem).filter(Boolean).slice(0, 4);
+    const rawAlerts = Array.isArray(pulse.alerts) ? pulse.alerts : feed.alerts;
+    if (!Array.isArray(rawAlerts)) return null;
+    const alertItems = rawAlerts.map(feedItem).filter(Boolean).slice(0, 4);
     const alertsCard = alertItems.length
       ? {
           ...baked["Alerts"],
@@ -489,7 +490,7 @@ const VIEWS = {
       ],
       bullets: [
         "140 actions in one registry — the same actions drive the interface, the built-in agent, and your agent over MCP",
-        "Free: 56 read-only MCP tools. Pro: the full action set",
+        "Free: 67 read-only MCP tools. Pro: the full action set",
         "Bring your own key: your model, your machine — keys never leave it, and inference costs us nothing to pass on",
         "Destructive actions preview first and ask; every token is revocable and every action audit-logged",
         "Local-first: zero telemetry, no account required for the free system",
@@ -504,7 +505,7 @@ const VIEWS = {
         "All map layers except the Pro decision layer",
         "Place debriefs, instability scores, chokepoints, cables",
         "Region alerts on the dashboard — watch any region free",
-        "56 read-only agent tools over MCP — and every table exports as CSV or JSON",
+        "67 read-only agent tools over MCP — and every table exports as CSV or JSON",
       ],
       proItems: [
         "Agent operation — the agent runs the system with you, in conversation",
@@ -524,7 +525,7 @@ const VIEWS = {
       ["What is a global intelligence dashboard?", "A single live view that fuses signals most tools keep separate: conflict events, ship and aircraft tracking, shipping chokepoints, satellites, subsea cables, pipelines, cameras, and cyber threats — on one real-time map, with scoring and briefs on top. Central Intelligence is a free one — that also works at street level."],
       ["Where does the data come from?", "From dozens of attributed public sources, named on every panel: GDELT for conflict and headlines, USGS and EMSC for seismic, NASA FIRMS for fires, OpenSky and ADS-B sources for aircraft, Digitraffic for Baltic vessels, CISA for known exploited vulnerabilities, IODA for outages, OFAC for sanctions — plus 626 curated news feeds in 14 packs. Every panel cites its sources and timestamps inline."],
       ["Can I watch chokepoints like Hormuz or Bab el-Mandeb in real time?", "You can watch all 13 scored chokepoints, with disruption scores built from warnings, incidents, and war-zone status. Vessel crossings are shown only where a real vessel layer covers that water today — currently the Baltic — and the panel says so plainly where coverage does not exist yet. A score never invents a ship count."],
-      ["Can my own AI agent use it?", "Yes — that is what the registry is for. The system publishes 140 actions through an MCP server: connect your own agent or model and it can drive the board, the watchlists, and the terminal on your keys and your tokens, which never pass through our servers. The free tier includes 56 read-only tools; Pro unlocks the full set. Chat inside the desktop app is bring-your-own-key too — your key stays on your machine."],
+      ["Can my own AI agent use it?", "Yes — that is what the registry is for. The system publishes 140 actions through an MCP server: connect your own agent or model and it can drive the board, the watchlists, and the terminal on your keys and your tokens, which never pass through our servers. The free tier includes 67 read-only tools; Pro unlocks the full set. Chat inside the desktop app is bring-your-own-key too — your key stays on your machine."],
       ["Why should I trust an alert?", "Because an alert has to clear a fixed gate. It fires on fused stories scoring 70 or above, deduplicated by story so the same event cannot spam you twice, with surge detection per source on top. Every alert links the evidence it fired on — corroborators, sources, and timeline — so you can check it in one click."],
       ["Can I use it in the field, or only at a desk?", "It was built for the field first. Daughter boards, the field planner, markup, pins, and location debriefs exist for someone who is moving: what is around you, what is bearing in, what changed while you traveled. The desktop app is the full system; the web demo runs anywhere a browser does."],
       ["What is a region?", "The primary way the map is organized: 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own — reporting volume, instability, and posture computed from the same fused store. Draw and name your own region and it is watched the same way. Under a region, daughter boards are the street-level tier: a complete local board around any point at a 100 km radius."],
@@ -808,7 +809,7 @@ const VIEWS = {
         "Every imported headline arrives with its source reliability grade attached",
         "System probabilities are intelligence forecasts with falsifiers — never trading signals, and labeled as such wherever they appear",
         "Local-first desktop app: your watchlist and paper portfolio never leave your machine",
-        "The same 140-action registry is open to your own agent over MCP — 56 read-only tools free, the full set on Pro",
+        "The same 140-action registry is open to your own agent over MCP — 67 read-only tools free, the full set on Pro",
         "Bring your own key: chat runs on your model, on your machine — our servers never see your keys",
       ],
     },
@@ -828,7 +829,7 @@ const VIEWS = {
         "Options chains with Greeks + positioning pack (COT / shorts / FTD)",
         "Filings, insider, 13F, and congressional desks + keyword alerts",
         "Predictions desk + world-risk panels (chokepoints, country risk, energy)",
-        "Full agent access over MCP — all 140 actions (free tier: 56 read-only tools)",
+        "Full agent access over MCP — all 140 actions (free tier: 67 read-only tools)",
         "2 desktop keys (Windows). One Pro covers both products: Central Intelligence and the Finance Terminal.",
       ],
       under:
@@ -845,7 +846,7 @@ const VIEWS = {
       ["How does the backtest work?", "In the STRATEGY workshop: 57 indicators to build from, backtest v2 with run history and side-by-side compare, Monte Carlo and walk-forward validation, and imports in multiple formats. The fill rules did not soften — signals fill at the open of the bar after the signal, never on the signal bar itself, with fees and slippage charged on every side, against a buy-and-hold benchmark computed the same way. It teaches structure; it does not promise returns."],
       ["Why are filings and insiders built in?", "Because they are the primary source, they are public, and they are the data paid terminals most reliably resell. Full-text filing search since 2001, Form 4 insider transactions as filed, 13F holders, and congressional trades — built into the desk at no extra tier, each dated by its filing."],
       ["What is the connection to Central Intelligence?", "One system, two desks, one switch — and the join has surfaces, not just a slogan: one watchlist shared by both, merged country pages that carry a country's risk and its markets together, a market clock covering 21 exchanges, a ⌘K command bar that drives both, and layouts you can share. The terminal reads the intelligence system's wire, country-risk, chokepoint, sanctions, energy, and forecast layers as context — and keeps prices strictly on the terminal side of the switch, where they belong. One Pro subscription covers both."],
-      ["Can my own AI agent drive it?", "Yes. The terminal and the intelligence board share one registry of 140 actions, published over MCP: your agent can pull filings, work the watchlist, run the workshop, and stage evidence — on your keys and your tokens, which never pass through our servers. Free includes 56 read-only tools; Pro unlocks the full set, and destructive actions preview and confirm before they run."],
+      ["Can my own AI agent drive it?", "Yes. The terminal and the intelligence board share one registry of 140 actions, published over MCP: your agent can pull filings, work the watchlist, run the workshop, and stage evidence — on your keys and your tokens, which never pass through our servers. Free includes 67 read-only tools; Pro unlocks the full set, and destructive actions preview and confirm before they run."],
       ["Does it work on my computer?", "Yes — a native desktop app for Windows, plus the web demo in any modern browser. The desktop app is a standalone, finished application. Pro includes two desktop keys, and one Pro covers both products."],
       ["Is this financial advice?", "No. The terminal is an informational and preparation tool. Its forecasts are graded intelligence calls with stated falsifiers, not trading signals; its scorecard shows its working, not a recommendation. Verify what you see, and consult a qualified professional before decisions where an error could cause loss."],
       ["Is my activity tracked?", "On the desktop app, no. Watchlists and the paper portfolio are local, there is no telemetry, and no account is required for the free system. The public web demo serves published snapshots — it does not build a profile of its visitors."],

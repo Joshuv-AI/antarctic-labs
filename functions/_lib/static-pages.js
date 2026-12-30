@@ -227,7 +227,7 @@ const HOME_FAQS = [
   },
   {
     q: "What does the agent actually do?",
-    a: "It operates the system. Ask it about a place, a country, or a story and it refreshes the right sources, queries the fused store, stages the evidence in conversation, and rebuilds boards around your question. It can change watchlists, trackers, and board definitions — every change logged, every change reversible. The same 140 actions are published to your own agent over MCP — 56 read-only tools free, the full set on Pro — and chat runs on your own model key, which never leaves your machine. You talk. It drives.",
+    a: "It operates the system. Ask it about a place, a country, or a story and it refreshes the right sources, queries the fused store, stages the evidence in conversation, and rebuilds boards around your question. It can change watchlists, trackers, and board definitions — every change logged, every change reversible. The same 140 actions are published to your own agent over MCP — 67 read-only tools free, the full set on Pro — and chat runs on your own model key, which never leaves your machine. You talk. It drives.",
   },
   {
     q: "Is my activity tracked?",
@@ -352,8 +352,8 @@ const PAGES = {
 <h2>Two products, one switch</h2>
 <p>The homepage toggles between Central Intelligence and the Finance Terminal — a free markets workstation with full charting, an 11-signal scorecard, options chains with Greeks, the official Treasury yield curve, and SEC EDGAR, CFTC, and FINRA desks built in. One Pro subscription covers both products.</p>
 <h2>Access</h2>
-<p>Free is the observatory. Pro is the operations room. The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro ($20/month) adds agent operation, delivered region alerts (push and webhook), the full 140-action agent interface (free includes 56 read-only tools), unlimited daughter boards with the inbound-effects layer, forecasts, the predictions desk, scheduled digests, the full Energy Complex, priority refresh, and 2 desktop keys (Windows).</p>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>
+<p>Free is the observatory. Pro is the operations room. The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro ($20/month) adds agent operation, delivered region alerts (push and webhook), the full 140-action agent interface (free includes 67 read-only tools), unlimited daughter boards with the inbound-effects layer, forecasts, the predictions desk, scheduled digests, the full Energy Complex, priority refresh, and 2 desktop keys (Windows).</p>
+
 <details class="home-faq-static">
 <summary>Questions, answered</summary>
 ${faqSection(HOME_FAQS)}
@@ -392,7 +392,7 @@ ${faqSection(HOME_FAQS)}
 <li><strong>Sources named on every panel.</strong> Every panel cites the sources behind it and timestamps its readings inline. Where a lane is down, the panel names it down.</li>
 <li><strong>Convergence over noise.</strong> An alert has to clear a fixed gate: fused stories scoring 70 or above, deduplicated by story, with surge detection per source on top. Every alert links the evidence it fired on.</li>
 <li><strong>Forecasts with a record.</strong> System forecasts carry a probability, a documented basis, a falsifier, and a hard horizon date — and the ledger grades them: 2,354 outcomes scored so far.</li>
-<li><strong>Agent-operated, and open to your agent.</strong> The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible. The same registry — 140 actions — is published to your own agent over MCP: 56 read-only tools on the free tier, the full set on Pro, every token revocable and every action audit-logged. Chat runs bring-your-own-key: your model, on your machine, and our servers never see your keys.</li>
+<li><strong>Agent-operated, and open to your agent.</strong> The system is run by its agent: it refreshes sources on demand, queries the fused store, stages evidence in conversation, and mutates watchlists, boards, and configuration — every change logged, every change reversible. The same registry — 140 actions — is published to your own agent over MCP: 67 read-only tools on the free tier, the full set on Pro, every token revocable and every action audit-logged. Chat runs bring-your-own-key: your model, on your machine, and our servers never see your keys.</li>
 </ul>
 <h2>Two products, one switch</h2>
 <table>
@@ -403,7 +403,7 @@ ${faqSection(HOME_FAQS)}
 <p>It runs wherever you work: the web demo in any modern browser, free with no signup — the same system, read-only, refreshed through the day; a standalone desktop application for Windows; and in the field, through daughter boards, the field planner, markup, pins, and location debriefs.</p>
 <p>44 source adapters · 626 news &amp; OSINT feeds · 26,869 public cameras · 66,101 infrastructure points · 29 curated regions · 49,655 TV &amp; radio stations. Counts read from the running system's own catalogs, December 30, 2026.</p>
 <h2>Free is the observatory. Pro is the operations room.</h2>
-<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro, at $20 a month, adds agent operation, delivered region alerts (push and webhook), full agent access — all 140 actions over MCP, where free includes 56 read-only tools — unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys (Windows). One Pro subscription covers both products.</p>
+<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro, at $20 a month, adds agent operation, delivered region alerts (push and webhook), full agent access — all 140 actions over MCP, where free includes 67 read-only tools — unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys (Windows). One Pro subscription covers both products.</p>
 <h2>Origin</h2>
 <p>Antarctic Labs began in October 2026, as a proprietary trading and computing firm working from one position: own the hardware, own the systems, and let the results decide what grows. Central Intelligence and the Finance Terminal are the systems the firm built for its own work — watching the world its capital moves through, and the markets it moves through it in — released as public products, with the map free.</p>
 <h2>Mission</h2>
@@ -416,7 +416,7 @@ ${faqSection(HOME_FAQS)}
 <tr><th scope="row">Client work</th><td>None</td></tr>
 <tr><th scope="row">Founded</th><td>October 2026</td></tr>
 </table>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+`
   },
 
   "/government-contracting": {
@@ -780,7 +780,7 @@ PAGES["/sources"] = {
 <p>Search across stories, places, facilities, and catalogs at once; a result on the page highlights on the map, and a point on the map opens its record.</p>
 <h2>Now watch them converge.</h2>
 <p>Open the demo to follow the sources above as one live operating picture.</p>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+`
 };
 
 PAGES["/docs"] = {
@@ -820,7 +820,7 @@ PAGES["/docs"] = {
 <h2>Regions</h2>
 <p>Regions are the primary way in: 29 curated geopolitical regions, each with a live pulse in the picker and a page of its own, and the viewport intel feed follows the map — what matters in the part of the world on screen leads, with critical items pinned. Draw your own boundary and the system watches it the same way, as a custom region. Navigation is built into the map: worldwide place search, multi-stop routes with alternates and turn-by-turn maneuvers, and a SAFE route option that scores the hazards on each alternative and says what it could not account for. A further option, SAFEST, is in build — its first slice scores known cameras per alternative — and is not offered until it ships.</p>
 <h2>The agent interface</h2>
-<p>The system publishes its action registry — 140 actions — as an MCP server any compatible agent can connect to. The free tier exposes 56 read-only tools; Pro unlocks the full registry, including state-changing actions, each one audit-logged, with destructive actions gated behind a preview and a confirmation. Tokens are issued per agent and revocable at any time, effective immediately. Chat runs bring-your-own-key: your provider key is used from your machine and never transits or rests on our servers.</p>
+<p>The system publishes its action registry — 140 actions — as an MCP server any compatible agent can connect to. The free tier exposes 67 read-only tools; Pro unlocks the full registry, including state-changing actions, each one audit-logged, with destructive actions gated behind a preview and a confirmation. Tokens are issued per agent and revocable at any time, effective immediately. Chat runs bring-your-own-key: your provider key is used from your machine and never transits or rests on our servers.</p>
 <h2>Delivered alerts</h2>
 <p>Every alert clears the same gate first: fused stories scoring 70 or above, deduplicated by story, with the evidence linked. On the free tier alerts are visible on the dashboard and on region pages. Pro delivers them — push and webhook delivery for region alerts and watchlist events. The gate does not change with the tier; only the delivery does.</p>
 <h2>Free vs Pro</h2>
@@ -842,7 +842,7 @@ PAGES["/docs"] = {
 <p>On the desktop app, no. It runs locally, with no telemetry and no account required for the free system, and no cloud copy of what you looked at. The public web demo serves published snapshots — it does not build a profile of its visitors.</p>
 <h3>Where does the data come from?</h3>
 <p>From dozens of attributed public sources, named on every panel — the full inventory, with the methodology, is on the <a href="/sources">Sources</a> page.</p>
-<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>`
+`
 };
 
 export function staticPageFor(path) {
