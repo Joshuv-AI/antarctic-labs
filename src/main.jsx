@@ -237,7 +237,7 @@ import { loadBootstrap, isCatalogPending } from "./lib/catalog.js";
 // the initial bundle for every visitor. Each page is now a lazy() slice of
 // ONE shared chunk: it downloads on first navigation (or first FAQ render
 // on the homepage) and is cached for the rest of the session. The in-app
-// PageCurtain beat covers the fetch; the RouteErrorBoundary covers a failed
+// branded-loader beat covers the fetch; the RouteErrorBoundary covers a failed
 // fetch with a retry instead of a blank screen.
 const importPagesChunk = () => importWithChunkRetry(() => import("./pages.jsx"));
 // One shared promise for the pages chunk: every lazy route slice awaits the
@@ -337,10 +337,6 @@ function scrollToTopInstant() {
   }
   root.style.scrollBehavior = prev;
 }
-function pathLabel(path) {
-  if (path === "/") return "ANTARCTIC LABS";
-  return path.replace("/", "").replaceAll("-", " ").toUpperCase();
-}
 // Map the current route to the animated dock's active item id.
 function dockActiveId(path) {
   if (path === "/") return "home";
@@ -375,7 +371,7 @@ function App() {
       }
     }
   }, [path]);
-  const [transitioning, setTransitioning] = useState(false);
+  const [navInFlight, setNavInFlight] = useState(false);
   // Tower of Babel in-app boot loader: shown when the library is entered
   // via client-side navigation (the index.html overlay only covers the
   // initial page load). Dismissed when the library reports it has painted.
@@ -574,11 +570,11 @@ function App() {
     };
   }, [path]);
   const go = (to) => {
-    if (to === path || transitioning) return;
+    if (to === path || navInFlight) return;
     const canonical = legacyRedirect(to) || to;
     if (to === path || canonical === path) return;
     // Warm the lazy pages chunk the moment navigation is committed: the
-    // 520ms/150ms curtain beat below becomes fetch head-start, so the
+    // 520ms/150ms loader beat below becomes fetch head-start, so the
     // chunk usually arrives before the new route renders. Best-effort
     // only (raw import, no retry) — a failure here is handled by the
     // render path's chunk-retry logic when the route actually mounts.
@@ -603,29 +599,27 @@ function App() {
         canonical === "/tower-of-babel/donate" ||
         canonical.startsWith("/tower-of-babel/library/")) &&
       path !== canonical;
+    // One loading treatment site-wide (2026-12-30): every non-Tower
+    // destination raises the main Antarctic Labs loader (BrandLoader —
+    // the same animation the top dock raises and the entrance ritual
+    // uses). The old PageCurtain sweep, the legacy transition the trust
+    // pages already dropped in Nov 2026 as "the odd one out", is
+    // removed entirely: no route shows it any more. Tower entry keeps
+    // its own boot loader; an entry flight is its own cover.
     if (enteringTower && !flight) {
       dismissBrandBoot();
       raiseTowerBoot();
+    } else if (!flight) {
+      dismissBrandBoot();
+      raiseBrandBoot();
     } else {
-      dismissTowerBoot();
+      dismissBrandBoot();
     }
-    // Trust + Contact pages (Joshua 2026-11-20): navigation to Privacy,
-    // Terms, Rights & Sources or Contact — from the footer, a page body,
-    // anywhere in the app — raises the SAME branded loader the top dock
-    // raises for the homepage (the real BrandLoader via raiseBrandBoot,
-    // exactly as goDock does), never just the bare curtain. Their old
-    // treatment (curtain only) was the odd one out.
-    const isTrustDest =
-      canonical === "/privacy" ||
-      canonical === "/terms" ||
-      canonical === "/rights-and-sources" ||
-      canonical === "/contact";
-    if (isTrustDest && !enteringTower) raiseBrandBoot();
-    setTransitioning(!flight);
+    setNavInFlight(!flight);
     // Tower routes get a shorter swap delay: the Tower boot overlay is
-    // already covering the screen, so the full 520ms curtain beat is pure
+    // already covering the screen, so the full 520ms loader beat is pure
     // added latency before the new page even starts mounting. Other routes
-    // keep the standard delay for their curtain choreography. A flight
+    // keep the standard delay for their loader choreography. A flight
     // navigation swaps almost immediately — its cover is mid-air and the
     // reader must paint beneath it without a beat of dissolved page.
     const swapDelay = flight ? 60 : enteringTower ? 150 : 520;
@@ -638,7 +632,7 @@ function App() {
       setPath(canonical.split("?")[0]);
       scrollToTopInstant();
       window.setTimeout(() => {
-        setTransitioning(false);
+        setNavInFlight(false);
       }, 80);
     }, swapDelay);
   };
@@ -687,10 +681,6 @@ function App() {
           onNavigate={(item) => goDock(item.path)}
         />
       </div>
-      <PageCurtain
-        active={transitioning}
-        label={pathLabel(path)}
-      />
       {towerBoot && <TowerBoot />}
       <EntryFlightOverlay path={path} />
       {brandBoot && <BrandLoader leaving={brandBootLeaving} />}
@@ -699,7 +689,7 @@ function App() {
           one Suspense boundary for the lazy page chunk. A failed chunk or a
           render crash swaps in the recovery panel — never a blank screen.
           The Suspense fallback is null: in-app navigation is already
-          covered by the PageCurtain beat, and on cold load the dock and
+          covered by the branded-loader beat, and on cold load the dock and
           shell paint first. */}
       <RouteErrorBoundary key={path}>
       <Suspense fallback={null}>
@@ -941,19 +931,6 @@ function App() {
         </footer>
       )}
     </>
-  );
-}
-function PageCurtain({ active, label }) {
-  return (
-    <div
-      className={`page-curtain ${
-        active ? "is-active" : ""
-      }`}
-      aria-hidden="true"
-    >
-      <div className="curtain-glow" />
-      <span>{label}</span>
-    </div>
   );
 }
 // Tower of Babel boot loader for in-app navigation into the library.

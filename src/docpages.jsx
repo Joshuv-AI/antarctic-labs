@@ -28,8 +28,6 @@
 import { useEffect, useState } from "react";
 
 const GITHUB_URL = "https://github.com/Joshuv-AI/antarctic-labs";
-const DISCLAIMER =
-  "For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.";
 
 // ---------------------------------------------------------------------------
 // Brand mark — the lab's globe-and-pulse mark, drawn inline so the pages
@@ -64,7 +62,20 @@ export function LogoMark({ size = 34 }) {
 // page it links to. `omit` names the current page ("about", "sources",
 // "docs", "terms", "privacy"); that page's own link is left out.
 // ---------------------------------------------------------------------------
-export function SiteFooter({ omit = null }) {
+function FooterLink({ go, href, children }) {
+  return (
+    <a
+      href={href}
+      onClick={(e) => {
+        if (goTo(go, href)) e.preventDefault();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function SiteFooter({ omit = null, go = null }) {
   return (
     <footer className="hp-footer">
       <div className="hp-footer-brand">
@@ -91,9 +102,9 @@ export function SiteFooter({ omit = null }) {
       </div>
       <nav className="hp-footer-links" aria-label="Product pages">
         <a href="/#demo">Dashboard</a>
-        {omit !== "about" && <a href="/about">About</a>}
-        {omit !== "sources" && <a href="/sources">Sources</a>}
-        {omit !== "docs" && <a href="/docs">Docs</a>}
+        {omit !== "about" && <FooterLink go={go} href="/about">About</FooterLink>}
+        {omit !== "sources" && <FooterLink go={go} href="/sources">Sources</FooterLink>}
+        {omit !== "docs" && <FooterLink go={go} href="/docs">Docs</FooterLink>}
         <a href={GITHUB_URL} target="_blank" rel="noreferrer">
           GitHub
         </a>
@@ -102,8 +113,8 @@ export function SiteFooter({ omit = null }) {
         © 2026 Antarctic Labs · Built by Joshua Almodovar
       </p>
       <div className="hp-footer-legal">
-        {omit !== "terms" && <a href="/terms">Terms</a>}
-        {omit !== "privacy" && <a href="/privacy">Privacy</a>}
+        {omit !== "terms" && <FooterLink go={go} href="/terms">Terms</FooterLink>}
+        {omit !== "privacy" && <FooterLink go={go} href="/privacy">Privacy</FooterLink>}
       </div>
     </footer>
   );
@@ -179,8 +190,34 @@ function goTo(go, href) {
   return true;
 }
 
+// Section jumps from the sidebar (2026-12-30 fix): the sub-items used
+// to be plain "#hash" anchors with no handler — on mobile the drawer
+// stayed open over the page so a tap only highlighted the item, and
+// from any other page the sub-items were not rendered at all. Now the
+// sub-lists render under their parent on every page, and a sub click
+// closes the drawer, then either scrolls to the section on this page
+// or navigates to the section's page and scrolls there once it mounts
+// (pendingAnchor, consumed by DocShell's effect below).
+let pendingAnchor = null;
+
+function scrollToSection(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function NavItem({ go, item, active, onNavigate }) {
   const isActive = item.page && item.page === active;
+  const goToSub = (e, hash) => {
+    e.preventDefault();
+    const id = hash.slice(1);
+    if (isActive) {
+      scrollToSection(id);
+    } else if (go) {
+      pendingAnchor = id;
+      go(item.href);
+    }
+    onNavigate && onNavigate();
+  };
   return (
     <li className="dp-nav-item">
       <a
@@ -194,11 +231,15 @@ function NavItem({ go, item, active, onNavigate }) {
       >
         {item.label}
       </a>
-      {isActive && item.subs && (
+      {item.subs && (
         <ul className="dp-subnav">
           {item.subs.map(([label, hash]) => (
             <li key={hash}>
-              <a className="dp-sub-link" href={hash}>
+              <a
+                className="dp-sub-link"
+                href={item.href + hash}
+                onClick={(e) => goToSub(e, hash)}
+              >
                 {label}
               </a>
             </li>
@@ -223,6 +264,26 @@ function DocShell({ go, active, children }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open ]);
+  // Land on the section a sidebar sub-item asked for (pendingAnchor,
+  // set by NavItem just before navigating here). Retried across a few
+  // frames while the page settles; a target that does not exist on
+  // this page is dropped, never left pending.
+  useEffect(() => {
+    if (!pendingAnchor) return undefined;
+    const id = pendingAnchor;
+    pendingAnchor = null;
+    let tries = 0;
+    let raf = 0;
+    const attempt = () => {
+      if (document.getElementById(id)) {
+        scrollToSection(id);
+        return;
+      }
+      if (tries++ < 30) raf = requestAnimationFrame(attempt);
+    };
+    raf = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
   return (
     <>
       <div className={open ? "dp-shell dp-menu-open" : "dp-shell"}>
@@ -285,7 +346,7 @@ function DocShell({ go, active, children }) {
           {children}
         </main>
       </div>
-      <SiteFooter omit={active} />
+      <SiteFooter omit={active} go={go} />
     </>
   );
 }
@@ -408,10 +469,6 @@ function SectionHead({ eyebrow, title, id }) {
       <h2 className="dp-h2">{title}</h2>
     </div>
   );
-}
-
-function Disclaimer() {
-  return <p className="dp-disclaimer">{DISCLAIMER}</p>;
 }
 
 function PageLink({ go, href, children }) {
@@ -768,7 +825,6 @@ export function CIAbout({ go }) {
           — the lab's repositories
         </li>
       </ul>
-      <Disclaimer />
     </DocShell>
   );
 }
@@ -1291,7 +1347,6 @@ export function CISources({ go }) {
         <PageLink go={go} href="/docs">the Docs</PageLink> for how the two
         systems are organized.
       </p>
-      <Disclaimer />
     </DocShell>
   );
 }
@@ -1710,7 +1765,6 @@ export function CIDocs({ go }) {
           can weigh them yourself; nothing here is a recommendation.
         </p>
       </div>
-      <Disclaimer />
     </DocShell>
   );
 }
@@ -1854,7 +1908,6 @@ export function CITerms({ go }) {
         Florida, United States. Questions about these terms: use the
         contact routes on the Contact page.
       </p>
-      <Disclaimer />
     </DocShell>
   );
 }
@@ -1948,7 +2001,6 @@ export function CIPrivacy({ go }) {
         entirely. Questions and requests: use the contact routes on the
         Contact page.
       </p>
-      <Disclaimer />
     </DocShell>
   );
 }
