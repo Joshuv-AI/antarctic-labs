@@ -225,7 +225,7 @@ function DocShell({ go, active, children }) {
   }, [open ]);
   return (
     <>
-      <div className="dp-shell">
+      <div className={open ? "dp-shell dp-menu-open" : "dp-shell"}>
         <div className="dp-topbar">
           <span className="dp-topbar-brand">
             <LogoMark size={26} />
