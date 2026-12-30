@@ -31,7 +31,7 @@
 
 import { useEffect, useState } from "react";
 
-const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 12:47 AM ET";
+const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 6:50 PM ET";
 
 // Pass 3 (Joshua Dec 29): line icons for the S5 indicator cards and the
 // S6b feature tiles — inline SVG, stroke style, decorative only.
@@ -139,10 +139,10 @@ const VIEWS = {
         title: "Top signals",
         kind: "signals",
         items: [
-          { title: "Flood Warning — Pitt, NC", source: "National Weather Service", place: "Pitt, NC", age: "2h" },
-          { title: "Storm Warning — Chesapeake Bay from Smith Point to Windmill Point VA; Chesapeake Bay from Windmill Point to New Point Comfort VA +2 more areas", source: "National Weather Service", place: "Chesapeake Bay, VA", age: "9h" },
-          { title: "Flood Warning — Loudoun, VA", source: "National Weather Service", place: "Loudoun, VA", age: "<1h" },
-          { title: "Flood Warning — Alachua, FL; Columbia, FL", source: "National Weather Service", place: "Alachua, FL", age: "<1h" },
+          { title: "Flood Warning — Jones, NC; Lenoir, NC", source: "National Weather Service", place: "Jones, NC; Lenoir, NC", age: "6h" },
+          { title: "Flood Warning — Culpeper, VA; Fauquier, VA", source: "National Weather Service", place: "Culpeper, VA; Fauquier, VA", age: "6h" },
+          { title: "Flood Warning — Baker, FL; Nassau, FL +1 more areas", source: "National Weather Service", place: "Baker, FL; Nassau, FL; Charlton, GA", age: "6h" },
+          { title: "Heavy Freezing Spray Warning — Bristol Bay from Port Heiden to Cape Chichagof out to 15 NM", source: "National Weather Service", place: "Bristol Bay from Port Heiden to Cape Chichagof out to 15 NM", age: "8h" },
         ],
         note: "The highest-scored stories in the fused store when this pulse was published — headline, source, and age exactly as the store carries them.",
       },
@@ -151,14 +151,14 @@ const VIEWS = {
         title: "Instability index",
         kind: "bars",
         summary:
-          "4 of 186 countries have any reporting in this snapshot — ranked here by reported events in the last 24 hours. No country clears the instability threshold: every conflict, unrest, and economic-stress input in the store is zero.",
+          "4 of 190 countries have any reporting in this snapshot — ranked here by reported events in the last 24 hours. One country registers on the fused index: Cuba, at 24 of 100, inside the low band and below the moderate line.",
         rows: [
-          { label: "United States", score: 89, trend: "—" },
-          { label: "Iceland", score: 18, trend: "—" },
-          { label: "Bahamas", score: 16, trend: "—" },
-          { label: "India", score: 1, trend: "—" },
+          { label: "Cuba", score: 3, trend: "—" },
+          { label: "Mexico", score: 2, trend: "—" },
+          { label: "Poland", score: 1, trend: "—" },
+          { label: "United States", score: 1, trend: "—" },
         ],
-        note: "Bars show raw 24-hour reporting volume — the material the index fuses. The fused composite itself (0–100, from 6 signals per country: conflict, unrest, tempo, force movements, economic stress, official statements) scores the United States 4 and every other country 0; the only nonzero input anywhere in the store is a single official statement. The full ranked list publishes in the demo the moment a country clears the threshold.",
+        note: "Bars show raw 24-hour reporting volume — the material the index fuses. The fused composite itself (0–100, from 6 signals per country: conflict, unrest, tempo, force movements, economic stress, official statements) scores Cuba 24 and every other country 0; the only nonzero inputs anywhere in the store are Cuba's 3 conflict points and their 24-hour tempo. The full ranked list publishes in the demo the moment a country clears the threshold.",
       },
       {
         icon: "anchor",
@@ -171,7 +171,7 @@ const VIEWS = {
           { label: "Danish Straits", score: 20, trend: "—" },
           { label: "Dover Strait", score: 20, trend: "—" },
         ],
-        note: "Disruption scores computed by the chokepoints panel over the current store: every strait sits at 20 on 7-day incident volume alone (Kerch Strait 844 incidents, Dover Strait 756, Strait of Gibraltar 707) with zero current warnings and zero shipping disruptions in radius. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.",
+        note: "Disruption scores computed by the chokepoints panel over the current store: every strait sits at 20 on 7-day incident volume alone (Kerch Strait 845 incidents, Dover Strait 756, Strait of Gibraltar 707) with zero current warnings and zero shipping disruptions in radius. Crossings appear only where a real vessel layer covers the water — no coverage, no invented count.",
       },
       {
         icon: "bell",
@@ -179,7 +179,7 @@ const VIEWS = {
         kind: "state",
         body: "Convergence and high-score stories that cleared the alert gate — score 70 and above, deduplicated by story.",
         state:
-          "No story has cleared the gate in this snapshot — the gate is 70 and the highest fused story sits at 68. Closest to it: Flood Warning — Pitt, NC (68), Storm Warning — Chesapeake Bay (68), and Flood Warning — Loudoun, VA (67), all National Weather Service. The lane publishes in the demo the moment a story clears 70.",
+          "No story has cleared the gate in this snapshot — the gate is 70 and the highest fused story sits at 68. Closest to it: Flood Warning — Jones, NC; Lenoir, NC (68), Flood Warning — Culpeper, VA; Fauquier, VA (67), and Flood Warning — Baker, FL; Nassau, FL (66), all National Weather Service. The lane publishes in the demo the moment a story clears 70.",
       },
     ],
     pulseFootnote:
