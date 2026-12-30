@@ -39,11 +39,34 @@ const FOOT = `<footer>
 <p>© 2026 Antarctic Labs. All rights reserved.</p>
 </footer>`;
 
+// 404 footer (2026-12-29): the not-found page carries the homepage's
+// footer construction (pass 4) — centered mark + wordmark, product link
+// row, copyright line, divider, legal row — with the Central
+// Intelligence link set. Dashboard points at the demo itself (/demo/):
+// the homepage footer's #demo anchor does not exist on this page.
+const FOOT404 = `<footer style="text-align: center; margin-top: 3rem;">
+<div>
+<svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+<circle cx="24" cy="24" r="21" stroke="#0f5d75" stroke-width="1.6" opacity="0.9" />
+<ellipse cx="24" cy="24" rx="21" ry="8.5" stroke="#0f5d75" stroke-width="1" opacity="0.55" />
+<ellipse cx="24" cy="24" rx="8.5" ry="21" stroke="#0f5d75" stroke-width="1" opacity="0.55" />
+<path d="M7 26 L17 26 L20.5 19 L25 31 L28.5 24.5 L31 26 L41 26" stroke="#0f5d75" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+</svg>
+<div style="letter-spacing: 0.18em; font-size: 0.85rem; margin-top: 0.35rem;">ANTARCTIC LABS</div>
+</div>
+<nav aria-label="Product pages" style="margin-top: 1rem;">
+<a href="/demo/">Dashboard</a> · <a href="/about">About</a> · <a href="/sources">Sources</a> · <a href="/docs">Docs</a> · <a href="https://github.com/Joshuv-AI/antarctic-labs">GitHub</a>
+</nav>
+<p>© 2026 Antarctic Labs · Built by Joshua Almodovar</p>
+<hr />
+<p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+</footer>`;
+
 // Footer self-link rule (Joshua 2026-11-20): the footer never links to
 // the page you are already on. On the four trust pages the static footer
 // omits the current page's own trust link and keeps the other three;
 // every other page keeps the full FOOT above, unchanged. (The 404 page
-// uses FOOT directly: its path is never one of the four.)
+// uses FOOT404 below: its path is never one of the four.)
 const TRUST_PATHS = ["/contact", "/privacy", "/terms", "/rights-and-sources"];
 const TRUST_LABELS = {
   "/contact": "Contact",
@@ -964,7 +987,7 @@ ${NAV}
 <p>The page at ${SITE}${esc(path)} does not exist. It may have been moved, or the address may be mistyped.</p>
 <p>From here you can go to the <a href="/">Antarctic Labs home page</a>, browse the <a href="/tower-of-babel/library">Tower of Babel library</a> of 2,557,923 free works, read <a href="/about">about the firm</a>, or email <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> if you were expecting something here.</p>
 </main>
-${FOOT}
+${FOOT404}
 </body>
 </html>
 `;
