@@ -55,7 +55,7 @@ const FOOT404 = `<footer style="text-align: center; margin-top: 3rem;">
 <div style="letter-spacing: 0.18em; font-size: 0.85rem; margin-top: 0.35rem;">ANTARCTIC LABS</div>
 </div>
 <nav aria-label="Product pages" style="margin-top: 1rem;">
-<a href="/demo/">Dashboard</a> · <a href="/about">About</a> · <a href="/sources">Sources</a> · <a href="/docs">Docs</a> · <a href="https://github.com/Joshuv-AI/antarctic-labs">GitHub</a>
+<a href="/demo/">Dashboard</a> · <a href="/about">About</a> · <a href="/sources">Sources</a> · <a href="/docs">Docs</a> · <a href="https://github.com/Joshuv-AI/antarctic-labs">GitHub</a> · <a href="/contact">Contact</a>
 </nav>
 <p>© 2026 Antarctic Labs · Built by Joshua Almodovar</p>
 <hr />
@@ -98,6 +98,7 @@ function footProduct(path) {
     ["/sources", "Sources"],
     ["/docs", "Docs"],
     ["https://github.com/Joshuv-AI/antarctic-labs", "GitHub"],
+    ["/contact", "Contact"],
   ]
     .filter(([href]) => href !== omit && !(path === "/" && href === "/demo/"))
     .map(([href, label]) => `<a href="${href}">${label}</a>`)
@@ -498,7 +499,23 @@ PAGES["/contact"] = {
   body: `<h1>Contact</h1>
 <p>One address reaches the lab:</p>
 <p><a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a></p>
+<h2>Product support</h2>
+<p>Questions about Central Intelligence, the Finance Terminal, Pro billing, or your desktop keys — write to <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> and a human will answer.</p>
+<h2>Library</h2>
 <p>For a work you would like to see in the library, the <a href="/tower-of-babel/library/suggest">suggestion form</a> is faster. For API keys and tiers, see <a href="/tower-of-babel/library/research">API access</a>. Corrections to a catalog record and rights questions are covered in <a href="/rights-and-sources">Rights &amp; Sources</a> — email the address above with the work's title or link.</p>`,
+};
+
+PAGES["/pro/claim"] = {
+  path: "/pro/claim",
+  title: "Claim Your Pro Key | ANTARCTIC LABS",
+  description:
+    "Claim a Central Intelligence / Finance Terminal Pro key: prove the purchase with your checkout email and Stripe session id and leave with a working key.",
+  body: `<h1>Claim your Pro key</h1>
+<p>Paid for Pro? Your key was emailed to you. If it never arrived — or you lost it — prove the purchase on this page and leave with a working key.</p>
+<h2>What you need</h2>
+<p>The email address you used at checkout and the session id from your Stripe receipt (it starts with cs_). Both are required — an email alone is never enough. The claim form runs in the interactive site; if it is unavailable, write to <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> with your session id.</p>
+<h2>How claiming works</h2>
+<p>Each claim revokes the previous key for the purchase and issues a new one, shown once. Treat the key like a password: anyone holding it can use your Pro access. To redeem: open the app, go to agent access, and choose “Redeem a Pro key”. For the MCP server, set the key as CRUCIX_AGENT_TOKEN in your MCP config.</p>`,
 };
 
 PAGES["/terms"] = {
@@ -516,6 +533,8 @@ PAGES["/terms"] = {
 <p>The free dashboard and these public pages are provided as-is and as-available, without warranty or any service commitment, and may be modified, limited, or withdrawn at any time. The billing and refund terms below apply only to the paid plan.</p>
 <h2>Pro subscriptions and billing</h2>
 <p>Pro is a monthly subscription at $20 a month, sold and processed through Stripe, which handles your payment details — your full card number is entered with and held by Stripe, and never reaches our servers. Subscriptions renew automatically until you cancel. Cancel at any time: cancellation stops future renewals, and your access continues to the end of the period already paid for. If a payment fails, we will tell you and retry before the subscription lapses back to the free tier. Fees are non-refundable except where we discontinue a paid feature or where consumer-protection law requires otherwise. Price changes take effect at your next renewal, with notice given on this page and in the product beforehand.</p>
+<h2>Advertising</h2>
+<p>Some pages carry advertising served by Google AdSense. Advertisements are provided by Google and its partners; their presence is not an endorsement of any advertiser by Antarctic Labs.</p>
 <h2>Acceptable use</h2>
 <p>You agree not to: use the service unlawfully, or to harm, harass, surveil, or endanger any person; use the service in a high-risk system — one where failure or inaccuracy could result in death, serious injury, or severe physical or environmental damage; circumvent plan limits, access controls, or the gated decision layer; scrape or redistribute the service's fused data as a standalone database or feed; disrupt, overload, or attempt to gain unauthorized access to the service or its infrastructure; or misrepresent affiliation with or endorsement by Antarctic Labs. Nothing here prohibits lawful journalism, academic research, or regulatory compliance work using the public information the service surfaces.</p>
 <h2>Intelligence disclaimer</h2>
@@ -826,6 +845,7 @@ PAGES["/docs"] = {
 <h2>Free vs Pro</h2>
 <p><strong>Free — $0.</strong> The free tier is a full product, not a trial: the full globe and local boards, all map layers except the Pro decision layer, place debriefs, instability scores, chokepoints, the breaking-alert pipeline, and watchlists. No signup, no trial clock, no ads.</p>
 <p><strong>Pro — $20 / month.</strong> Pro adds the decision layer: agent operation, delivered region alerts (push and webhook), the full 140-action agent interface, unlimited daughter boards with the inbound-effects layer, forecasts and the predictions desk, scheduled digests, the full Energy Complex, priority refresh across sources, and two desktop keys (Windows). One Pro subscription covers both of the lab's products.</p>
+<p><a href="https://buy.stripe.com/14A14m9pBfOA2VI7UG4gg00">Get Pro — $20/month</a></p>
 <h2>Data &amp; freshness</h2>
 <p>The browser demo runs the real interface read-only on the public feed, refreshed through the day; the desktop app runs the full system locally. Catalog counts are dated where they appear — this site's own inventory snapshot is December 30, 2026. In both, the rule is the same: no synthetic data is ever rendered.</p>
 <ul>

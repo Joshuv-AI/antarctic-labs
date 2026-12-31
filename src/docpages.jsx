@@ -28,6 +28,9 @@
 import { useEffect, useState } from "react";
 
 const GITHUB_URL = "https://github.com/Joshuv-AI/antarctic-labs";
+// Pro checkout (buyer-journey F-1, 2026-12-30) — same Stripe payment
+// link as the homepage pricing card.
+const PRO_PAYMENT_LINK = "https://buy.stripe.com/14A14m9pBfOA2VI7UG4gg00";
 
 // ---------------------------------------------------------------------------
 // Brand mark — the lab's globe-and-pulse mark, drawn inline so the pages
@@ -108,6 +111,7 @@ export function SiteFooter({ omit = null, go = null }) {
         <a href={GITHUB_URL} target="_blank" rel="noreferrer">
           GitHub
         </a>
+        <FooterLink go={go} href="/contact">Contact</FooterLink>
       </nav>
       <p className="hp-footer-copy">
         © 2026 Antarctic Labs · Built by Joshua Almodovar
@@ -783,6 +787,9 @@ export function CIAbout({ go }) {
         One Pro subscription covers both products. Pro pays for the feeds
         and the compute; the map stays free because a map everyone can check
         is worth more than a map nobody can.
+      </p>
+      <p className="dp-body">
+        <a href={PRO_PAYMENT_LINK}>Get Pro — $20/month</a>
       </p>
 
       <SectionHead eyebrow="Origin" title="Origin" />
@@ -1871,6 +1878,14 @@ export function CITerms({ go }) {
         except where the law requires it.
       </p>
 
+      <SectionHead eyebrow="Advertising" title="Advertising" />
+      <p className="dp-body">
+        Some pages carry advertising served by Google AdSense.
+        Advertisements are provided by Google and its partners; their
+        presence is not an endorsement of any advertiser by Antarctic
+        Labs.
+      </p>
+
       <SectionHead eyebrow="Agent interface" title="Programmatic access and your tokens" />
       <p className="dp-body">
         The service publishes a programmatic agent interface (MCP). Access
@@ -1999,6 +2014,16 @@ export function CIPrivacy({ go }) {
         no advertising and no third-party telemetry. We do not run
         cross-site trackers of our own, and we do not sell analytics data.
       </p>
+      <p className="dp-body">
+        Third-party vendors, including Google, use cookies to serve ads
+        based on your prior visits to this and other websites. You can opt
+        out of personalized advertising in{" "}
+        <a href="https://adssettings.google.com">Google Ads Settings</a>{" "}
+        or at{" "}
+        <a href="https://www.aboutads.info/choices">aboutads.info/choices</a>.
+        We do not sell personal data, and we do not share it for
+        advertising.
+      </p>
 
       <SectionHead eyebrow="Payments" title="Payments and subscriptions" />
       <p className="dp-body">
@@ -2034,8 +2059,8 @@ export function CIPrivacy({ go }) {
         correction or deletion, and revoke agent-interface tokens at any
         time from within the app. Because the free products hold your data
         locally, deleting the application's data directory removes it
-        entirely. Questions and requests: use the contact routes on the
-        Contact page.
+        entirely. Questions and requests: write to{" "}
+        <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a>.
       </p>
     </DocShell>
   );

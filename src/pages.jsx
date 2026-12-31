@@ -11053,10 +11053,139 @@ export function ContactPage({ go }) {
       </section>
 
       <section className="trust-block section reveal">
-        <span className="section-index">EMAIL</span>
+        <span className="section-index">PRODUCT SUPPORT</span>
+        <div>
+          <p className="body-copy">Questions about Central Intelligence, the Finance Terminal, Pro billing, or your desktop keys — write to <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> and a human will answer.</p>
+        </div>
+      </section>
+
+      <section className="trust-block section reveal">
+        <span className="section-index">LIBRARY</span>
         <div>
           <p className="body-copy"><a className="contact-email" href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a></p>
           <p className="body-copy">For a work you would like to see in the library, the <a href="#" onClick={(e) => { e.preventDefault(); go("/tower-of-babel/library/suggest"); }}>suggestion form</a> is faster. For API keys and tiers, see <a href="#" onClick={(e) => { e.preventDefault(); go("/tower-of-babel/library/research"); }}>API access</a>. Corrections to a catalog record and rights questions are covered in <a href="#" onClick={(e) => { e.preventDefault(); go("/rights-and-sources"); }}>Rights &amp; Sources</a> — email the address above with the work&apos;s title or link.</p>
+        </div>
+      </section>
+    </main>
+  );
+}
+// ----- Pro claim (2026-12-30, fulfillment lane) ------------------------------
+// The buyer's after-payment landing: the Stripe payment link redirects
+// here with ?session_id=cs_... The buyer proves the purchase with the
+// checkout email + that session id; POST /api/pro/claim (a thin Pages
+// relay to the Crucix server, which re-verifies against the order)
+// returns a fresh Pro key, shown ONCE. A claim revokes the order's
+// previous key — the page says so before the buyer submits. The key is
+// a password: never accepted as proof here, never shown anywhere else.
+export function ProClaimPage({ go }) {
+  const [email, setEmail] = useState("");
+  const [sessionId, setSessionId] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("session_id") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [notFound, setNotFound] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setFieldErrors({});
+    setNotFound(false);
+    setFailed(false);
+    try {
+      const r = await fetch("/api/pro/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), sessionId: sessionId.trim() }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 200 && data.result && data.result.key) {
+        setResult(data.result);
+      } else if (r.status === 404) {
+        setNotFound(true);
+      } else if (r.status === 400) {
+        const errs = {};
+        const code = (data && data.error) || "";
+        if (code === "INVALID_EMAIL") errs.email = "That email address doesn't look right.";
+        else if (code === "SESSION_REQUIRED") errs.sessionId = "The session id is required — it's the cs_... line on your Stripe receipt.";
+        else errs.form = "Check the two fields and try again.";
+        setFieldErrors(errs);
+      } else {
+        setFailed(true);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page-shell inner-page about-page contact-page trust-page" id="main-content" tabIndex={-1}>
+      <section className="inner-hero section">
+        <div className="section-index">PRO</div>
+        <h1>Claim your Pro key</h1>
+        <p className="trust-lede">Paid for Pro? Your key was emailed to you. If it never arrived — or you lost it — prove the purchase here and leave with a working key.</p>
+      </section>
+
+      <section className="trust-block section reveal">
+        <span className="section-index">YOUR KEY</span>
+        <div>
+          {result ? (
+            <>
+              <p className="body-copy">Here is your Pro key. It is shown once — save it somewhere safe. Treat it like a password: anyone holding it can use your Pro access.</p>
+              <p className="body-copy"><code className="claim-key">{result.key}</code></p>
+              <p className="body-copy">
+                <button type="button" className="text-link" onClick={() => {
+                  try {
+                    navigator.clipboard.writeText(result.key);
+                    setCopied(true);
+                  } catch { /* clipboard unavailable — the key is on screen to copy by hand */ }
+                }}>{copied ? "Copied" : "Copy the key"}</button>
+              </p>
+              <p className="body-copy">This claim revoked the previous key for this purchase — devices still using the old one have stopped working. To redeem: open the app, go to agent access, and choose “Redeem a Pro key”. For the MCP server, set this key as CRUCIX_AGENT_TOKEN in your MCP config.</p>
+              {result.delivery && result.delivery.status === "sent" && (
+                <p className="body-copy">A copy has also been emailed to you.</p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="body-copy">Enter the email address you used at checkout and the session id from your Stripe receipt (it starts with cs_). Both are required — an email alone is never enough.</p>
+              <form onSubmit={submit}>
+                <p className="body-copy">
+                  <label>
+                    Checkout email<br />
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
+                  </label>
+                  {fieldErrors.email && <span className="claim-error"> {fieldErrors.email}</span>}
+                </p>
+                <p className="body-copy">
+                  <label>
+                    Session id<br />
+                    <input type="text" required value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="cs_..." autoComplete="off" />
+                  </label>
+                  {fieldErrors.sessionId && <span className="claim-error"> {fieldErrors.sessionId}</span>}
+                </p>
+                {fieldErrors.form && <p className="body-copy claim-error">{fieldErrors.form}</p>}
+                {notFound && (
+                  <p className="body-copy">No fulfilled Pro order matches that email + session id. Check the email you used at checkout and the session id on your Stripe receipt (cs_...). Still stuck? <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a>.</p>
+                )}
+                {failed && (
+                  <p className="body-copy">Something went wrong claiming your key. Try again in a moment — or write to <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> with your session id and we will sort it out.</p>
+                )}
+                <p className="body-copy">Heads up: each claim replaces your key. If you claim again, the key shown here stops working and a new one is issued.</p>
+                <p className="body-copy"><button type="submit" className="text-link" disabled={busy}>{busy ? "Checking…" : "Claim my key"}</button></p>
+              </form>
+            </>
+          )}
         </div>
       </section>
     </main>

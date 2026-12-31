@@ -53,6 +53,10 @@ const PULSE_AS_OF = "Published pulse · Dec 29, 2026 · store as of 6:50 PM ET";
    update, no flicker — and any failure (offline, malformed, a missing
    field) leaves the baked snapshot exactly as published. */
 const FEED_URL = "https://raw.githubusercontent.com/Joshuv-AI/antarctic-labs/feed/public-feed.json";
+// Pro checkout (buyer-journey F-1, 2026-12-30): the Stripe payment link
+// for Antarctic Labs Pro. Its checkout carries metadata
+// product=crucix-pro and redirects after payment to /pro/claim.
+const PRO_PAYMENT_LINK = "https://buy.stripe.com/14A14m9pBfOA2VI7UG4gg00";
 
 function feedTimeET(v) {
   try {
@@ -1299,10 +1303,24 @@ export default function Homepage() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
-            <a className="hp-btn hp-btn-primary" href="#pricing">See Pro →</a>
+            <a className="hp-btn hp-btn-primary" href={PRO_PAYMENT_LINK}>Get Pro — $20/month</a>
+            <p className="hp-price-note">
+              $20/month through Stripe. Renews until you cancel — cancel
+              anytime and Pro runs to the end of the paid period. Fees
+              already paid aren't refunded except where the law requires
+              it.
+            </p>
+            <p className="hp-price-note">
+              Your two desktop keys are emailed to the address you check
+              out with.
+            </p>
           </article>
         </div>
         <p className="body-copy">{data.pricing.under}</p>
+        <p className="body-copy">
+          Questions before you buy?{" "}
+          <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a>
+        </p>
         <p className="hp-pricing-disclaimer">{DISCLAIMER}</p>
       </section>
 
@@ -1331,12 +1349,13 @@ export default function Homepage() {
       <section className="section reveal hp-section hp-closer">
         <h2 className="hp-h2">{data.closer.heading}</h2>
         <p className="body-copy hp-lede">{data.closer.body}</p>
+        <SignupForm />
         <div className="hp-ctas">
           <a className="hp-btn hp-btn-primary" href={demoHref}>
             Launch the demo — Free
           </a>
-          <a className="hp-btn" href="#pricing">
-            Or see Pro plans →
+          <a className="hp-btn" href={PRO_PAYMENT_LINK}>
+            Get Pro — $20/month
           </a>
         </div>
       </section>
@@ -1344,6 +1363,71 @@ export default function Homepage() {
       <SiteFooter />
 
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Email capture (buyer-journey F-4) — one line + one field in the closer.
+// Posts to the /api/homepage-subscribe Pages Function, which forwards each signup
+// to hello@antarctic-labs.com (the inbox is the v1 list). The `website`
+// field is a honeypot: real visitors never see or fill it.
+// ---------------------------------------------------------------------------
+function SignupForm() {
+  const [email, setEmail] = useState("");
+  const [website, setWebsite] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (done) {
+    return <p className="body-copy hp-signup-done">You're on the list.</p>;
+  }
+  return (
+    <div className="hp-signup">
+      <p className="body-copy">
+        Not ready yet? One email when something ships — launches, graded
+        forecasts, new regions. No spam, unsubscribe anytime.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          try {
+            const r = await fetch("/api/homepage-subscribe", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ email, website }),
+            });
+            if (r.ok) setDone(true);
+          } catch {
+            /* leave the form in place so the visitor can retry */
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          aria-label="Email address"
+        />
+        <input
+          type="text"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          style={{ position: "absolute", left: "-9999px", width: "1px", height: "1px", opacity: 0 }}
+        />
+        <button type="submit" className="hp-btn" disabled={busy}>
+          Keep me posted
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -1396,6 +1480,7 @@ function SiteFooter() {
         >
           GitHub
         </a>
+        <a href="/contact">Contact</a>
       </nav>
       <p className="hp-footer-copy">
         © 2026 Antarctic Labs · Built by Joshua Almodovar

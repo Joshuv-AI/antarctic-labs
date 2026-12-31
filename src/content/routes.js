@@ -93,6 +93,11 @@ export const routeMeta = {
     description:
       "Contact Antarctic Labs: one email address for the lab, the Tower of Babel library, corrections and rights questions.",
   },
+  "/pro/claim": {
+    title: `Claim Your Pro Key | ${SITE_NAME}`,
+    description:
+      "Claim a Central Intelligence / Finance Terminal Pro key: prove the purchase with your checkout email and Stripe session id and leave with a working key.",
+  },
   "/terms": {
     title: `Terms of Use — Central Intelligence | ${SITE_NAME}`,
     description:
@@ -160,6 +165,7 @@ export const routes = [
   "/docs",
   "/privacy",
   "/contact",
+  "/pro/claim",
   "/terms",
   "/rights-and-sources",
   // Legacy aliases (/systems, /history, /operator, /field-interests,
