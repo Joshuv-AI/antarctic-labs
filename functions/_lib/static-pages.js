@@ -153,7 +153,7 @@ function footFor(path) {
 const API_FAQS = [
   {
     q: "Is there a free API for Project Gutenberg texts?",
-    a: "Project Gutenberg itself has no official API; that gap is why third-party services like Gutendex exist, and Gutendex serves metadata only. The Tower of Babel takes the other approach: a free, keyless catalog over 2,557,923 works — Gutenberg-sourced public domain works included — serving the full text of each work whose text is present as a plain .txt file, not just metadata. Confirm with a request before assuming text exists.",
+    a: "Project Gutenberg itself has no official API; that gap is why third-party services like Gutendex exist, and Gutendex serves metadata only. The Tower of Babel takes the other approach: a free, keyless catalog over 2,557,924 works — Gutenberg-sourced public domain works included — serving the full text of each work whose text is present as a plain .txt file, not just metadata. Confirm with a request before assuming text exists.",
   },
   {
     q: "How can my AI agent access public domain books?",
@@ -355,7 +355,32 @@ const PAGES = {
 <h2>Two products, one switch</h2>
 <p>The homepage toggles between Central Intelligence and the Finance Terminal — a free markets workstation with full charting, an 11-signal scorecard, options chains with Greeks, the official Treasury yield curve, and SEC EDGAR, CFTC, and FINRA desks built in. One Pro subscription covers both products.</p>
 <h2>Access</h2>
-<p>Free is the observatory. Pro is the operations room. The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro ($20/month) adds agent operation, delivered region alerts (push and webhook), the full 140-action agent interface (free includes 67 read-only tools), unlimited daughter boards with the inbound-effects layer, forecasts, the predictions desk, scheduled digests, the full Energy Complex, priority refresh, and 2 desktop keys (Windows).</p>
+<p>Free is the observatory. Pro is the operations room.</p>
+<p>The dashboard is free — the full globe, the boards, every layer except the gated decision layer. No signup, no trial clock. Pro adds the operator.</p>
+<p><strong>Free plan — $0.</strong> The free tier is a full product, not a trial.</p>
+<ul>
+<li>Full globe + local boards</li>
+<li>All map layers except the Pro decision layer</li>
+<li>Place debriefs, instability scores, chokepoints, cables</li>
+<li>Region alerts on the dashboard — watch any region free</li>
+<li>67 read-only agent tools over MCP — and every table exports as CSV or JSON</li>
+</ul>
+<p><a href="/demo/">Launch the demo</a></p>
+<p><strong>Pro plan — $20 / month.</strong> Act on live signals:</p>
+<ul>
+<li>Agent operation — the agent runs the system with you, in conversation</li>
+<li>Delivered region alerts — push and webhook, not just on-screen</li>
+<li>Full agent access — all 140 actions over MCP</li>
+<li>Unlimited daughter boards + inbound-effects layer</li>
+<li>Forecasts, predictions desk, scheduled digests, and the full Energy Complex</li>
+<li>2 desktop keys (Windows)</li>
+</ul>
+<p><a href="https://buy.stripe.com/14A14m9pBfOA2VI7UG4gg00">Get Pro — $20/month</a></p>
+<p>$20/month through Stripe. Renews until you cancel — cancel anytime and Pro runs to the end of the paid period. Fees already paid aren't refunded except where the law requires it.</p>
+<p>Your two desktop keys are emailed to the address you check out with.</p>
+<p>Pro pays for the feeds and the compute. The map stays free because a map everyone can check is worth more than a map nobody can.</p>
+<p>Questions before you buy? <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a></p>
+<p>For informational purposes only. Nothing on this page or in these products is financial, investment, legal, security, or safety advice. Verify what you see, and consult a qualified professional before decisions where an error could cause loss or harm.</p>
 
 <details class="home-faq-static">
 <summary>Questions, answered</summary>
@@ -369,7 +394,7 @@ ${faqSection(HOME_FAQS)}
     description:
       "About Antarctic Labs and Central Intelligence: a free live intelligence dashboard fusing 626 OSINT feeds, 26,869 public cameras, and 66,101 infrastructure points on one map — the lab, the method, and the people.",
     body: `<h1>Antarctic Labs builds live intelligence systems — and trades on infrastructure it owns.</h1>
-<p>Antarctic Labs is a proprietary trading and computing firm. Its public products are Central Intelligence — a free, live intelligence dashboard that fuses 626 news and OSINT feeds from dozens of attributed sources onto one map — and the Finance Terminal, a free markets workstation built on public data. The lab also keeps the Tower of Babel, a preservation library of 2,557,923 works, free to read. We trade our own capital on infrastructure we own. We do not build for clients, and we do not sell services.</p>
+<p>Antarctic Labs is a proprietary trading and computing firm. Its public products are Central Intelligence — a free, live intelligence dashboard that fuses 626 news and OSINT feeds from dozens of attributed sources onto one map — and the Finance Terminal, a free markets workstation built on public data. The lab also keeps the Tower of Babel, a preservation library of 2,557,924 works, free to read. We trade our own capital on infrastructure we own. We do not build for clients, and we do not sell services.</p>
 <h2>What it covers</h2>
 <p>Most intelligence tools show one slice of reality: a conflict map, a ship tracker, a market terminal, a weather feed. Central Intelligence puts the slices on one surface so they can explain each other.</p>
 <h3>Geopolitics and conflict</h3>
@@ -583,9 +608,9 @@ PAGES["/tower-of-babel"] = {
   path: "/tower-of-babel",
   title: "Free Online Library | Tower of Babel",
   description:
-    "A free, searchable online library: 2,557,923 books, sacred texts, declassified documents, papers, and transcripts preserved in clean, readable text.",
+    "A free, searchable online library: 2,557,924 books, sacred texts, declassified documents, papers, and transcripts preserved in clean, readable text.",
   body: `<h1>Tower of Babel</h1>
-<p>Tower of Babel is a library and archival project from Antarctic Labs — 2,557,923 books, documents, transcripts, and texts in one organized, searchable collection. Individual resources appear here once finalized.</p>
+<p>Tower of Babel is a library and archival project from Antarctic Labs — 2,557,924 books, documents, transcripts, and texts in one organized, searchable collection. Individual resources appear here once finalized.</p>
 <p><a href="/tower-of-babel/library">Enter the Library</a> — the full catalog, searchable.</p>
 <h2>What the library is</h2>
 <p>The Tower of Babel preserves the written record of humanity and makes it free to read. Its holdings are public-domain and openly licensed works, gathered from the great open sources — Project Gutenberg, open scholarly journals, official legal publishers, and government declassification releases — verified against their sources, and preserved as clean, searchable plain text. A work enters the catalog only when its full text is in hand: the library publishes no metadata-only placeholders, and every record states its own rights status and license (see <a href="/rights-and-sources">Rights &amp; Sources</a>).</p>
@@ -611,10 +636,10 @@ PAGES["/tower-of-babel/library"] = {
   path: "/tower-of-babel/library",
   title: "Free Classic Books Online | Tower of Babel Library",
   description:
-    "Read free classic books online: search 2,557,923 books, documents, and texts in the Tower of Babel's free library catalog. No sign-up.",
+    "Read free classic books online: search 2,557,924 books, documents, and texts in the Tower of Babel's free library catalog. No sign-up.",
   body: `<h1>The Library</h1>
 <p>The catalog of collected books, documents, research, references, and other material. Individual resources appear here once finalized.</p>
-<p>The catalog holds 2,557,923 works and grows daily: books of classic literature, philosophy, and the sacred texts of every religion and tradition; declassified government documents released to the public; scientific papers; reference works; foundational political documents; and long-form podcast transcripts. Every work is preserved as clean, searchable plain text where the text is present, and every record carries its own rights status and license.</p>
+<p>The catalog holds 2,557,924 works and grows daily: books of classic literature, philosophy, and the sacred texts of every religion and tradition; declassified government documents released to the public; scientific papers; reference works; foundational political documents; and long-form podcast transcripts. Every work is preserved as clean, searchable plain text where the text is present, and every record carries its own rights status and license.</p>
 <h2>Start reading</h2>
 <ul>
 <li><a href="/tower-of-babel/library/shakespeare-hamlet-1603">Hamlet — William Shakespeare</a></li>
@@ -640,9 +665,9 @@ PAGES["/tower-of-babel/api"] = {
   title: "Free Books API for AI Agents | Tower of Babel",
   faq: API_FAQS,
   description:
-    "Free books API for AI agents: machine-readable catalog of 2,557,923 works (books, sacred texts, declassified documents, papers, transcripts) with plain-text .txt downloads where text is present. No key, no sign-up.",
+    "Free books API for AI agents: machine-readable catalog of 2,557,924 works (books, sacred texts, declassified documents, papers, transcripts) with plain-text .txt downloads where text is present. No key, no sign-up.",
   body: `<h1>Free books API for AI agents</h1>
-<p>A free books API that gives AI agents machine-readable access to 2,557,923 public works: books, the sacred texts of every tradition, declassified documents, scientific papers, reference works, and transcripts. A machine-readable catalog, predictable text URLs, no key, no sign-up. Fetch the catalog, filter the records, pull the full text of whichever works have text available, confirmed with a plain HTTP request.</p>
+<p>A free books API that gives AI agents machine-readable access to 2,557,924 public works: books, the sacred texts of every tradition, declassified documents, scientific papers, reference works, and transcripts. A machine-readable catalog, predictable text URLs, no key, no sign-up. Fetch the catalog, filter the records, pull the full text of whichever works have text available, confirmed with a plain HTTP request.</p>
 <p>The Tower of Babel API is a static, keyless data surface: a JSON catalog of every holding plus direct plain-text downloads at predictable URLs. It is not a query service. There is no search endpoint, no authentication, and no published rate limit. An agent downloads the catalog once, filters it locally by title, collection, creator, or rights status, then fetches only the texts it needs. The full text is served where present, not just metadata, which is what separates it from metadata-only book APIs.</p>
 <h2>What you get</h2>
 <p>Two things. First, the catalog: a complete JSON record for every holding — title, creator, year, collection, description, source, rights status, license, and the download URL where text is present — served merged at /catalog.json and in shards under /catalog-shards/ for incremental fetching, with a lightweight index at /catalog-index.json for fast listing. Second, the texts themselves: clean UTF-8 .txt files served from predictable URLs under /tower-of-babel/. Together they form a complete static API. Download the catalog, filter it, fetch texts. No key to request, no account to create, no usage tier to watch. No uptime SLA is offered; it is free infrastructure, maintained as a public resource.</p>
@@ -651,7 +676,7 @@ PAGES["/tower-of-babel/api"] = {
 <h2>How an agent uses it</h2>
 <p>The fetch pattern is three steps. One: GET https://antarctic-labs.com/catalog.json (or the shards under /catalog-shards/) and parse the records. Two: filter locally. Find works by title substring, collection, creator, year range, or rights_status. There is no server-side search, so filtering happens in the agent's own code after the download. Three: GET the download_url for each selected record and read the plain text. For retrieval-augmented generation, the practical setup is to ingest the catalog once, embed or index the texts the agent needs, and re-fetch the catalog on a schedule to pick up new holdings — the library grows daily. Because text URLs are addressed by artifact_id, a URL that returns 200 keeps returning the same text, so cached texts stay valid. Agents should handle non-200 responses gracefully rather than assuming every catalogued work has a downloadable file.</p>
 <h2>Corpus composition</h2>
-<p>The catalog holds 2,557,923 works. The book collection covers classic literature, philosophy, and foundational political documents: the public domain canon, preserved as clean text. The sacred collection holds the scriptures and sacred writings of every religion and tradition, without favoritism. Declassified holds government documents released into the public record. Papers and reference hold scientific papers and reference works at scale, and podcasts holds long-form conversation transcripts, useful as contemporary spoken-language corpora. The mix is the point: most free book APIs serve fiction and poetry metadata. This corpus adds primary-source government documents, the world's sacred texts, and a large research literature, in full text, in one schema, at one base URL.</p>
+<p>The catalog holds 2,557,924 works. The book collection covers classic literature, philosophy, and foundational political documents: the public domain canon, preserved as clean text. The sacred collection holds the scriptures and sacred writings of every religion and tradition, without favoritism. Declassified holds government documents released into the public record. Papers and reference hold scientific papers and reference works at scale, and podcasts holds long-form conversation transcripts, useful as contemporary spoken-language corpora. The mix is the point: most free book APIs serve fiction and poetry metadata. This corpus adds primary-source government documents, the world's sacred texts, and a large research literature, in full text, in one schema, at one base URL.</p>
 <h2>Licensing and limits</h2>
 <p>Rights are per record, not per site. Each catalog entry carries rights_status and license fields; the readable collection centers on public domain works and documents released to the public. Agents building datasets or products on the corpus should read those two fields on every record they use rather than assuming uniform rights. The static catalog surface described above needs no API key, no authentication, and has no published rate limit. Alongside it, a keyed API (v1, below) is rolling out for server-side search, full-text delivery, and bulk snapshots at published daily limits — the key is free at the first tier and the static surface stays keyless either way. The catalog is a snapshot that grows as holdings are added, so agents should re-fetch it periodically instead of treating a local copy as permanent. No uptime SLA is offered. It is free infrastructure, maintained as a public resource.</p>
 <h2>Harvest with OAI-PMH</h2>
@@ -668,7 +693,7 @@ PAGES["/tower-of-babel/library/research"] = {
   description:
     "Get a Tower of Babel API key: a free key by email, paid tiers above it — server-side search, full-text delivery, and bulk snapshots of the library.",
   body: `<h1>API access</h1>
-<p>Get a Tower of Babel API key: a free key by email, paid tiers above it — server-side search, full-text delivery, and bulk snapshots of the library of 2,557,923 works. The texts themselves stay free on this site either way; a key buys the maintained pipe, the throughput, and someone standing behind it, never access.</p>
+<p>Get a Tower of Babel API key: a free key by email, paid tiers above it — server-side search, full-text delivery, and bulk snapshots of the library of 2,557,924 works. The texts themselves stay free on this site either way; a key buys the maintained pipe, the throughput, and someone standing behind it, never access.</p>
 <h2>Tiers</h2>
 <h3>Keyless catalog — Free</h3>
 <p>No published limit. The static surface documented on the <a href="/tower-of-babel/api">API page</a>: the full catalog JSON, shards, and predictable .txt URLs. No key, no sign-up. Unchanged — this is the discovery layer and it stays open.</p>
@@ -691,7 +716,7 @@ PAGES["/tower-of-babel/library/suggest"] = {
   body: `<h1>Suggest an entry</h1>
 <p>Know something that belongs in the Tower? Send it our way — a title and a type are all it takes. Every suggestion gets reviewed for the catalog.</p>
 <p>The form asks for: the type of media (books, declassified, law, documents, papers, podcasts, or reference), the title of the work, whether it is a single work, part of a series, or has multiple editions, the author or creator if known, the date published if known, where to find it, and anything else that explains why it belongs in the Tower.</p>
-<p>Suggestions are reviewed against the library's rules: the work must be public domain or openly licensed, and a clean full text must be obtainable — a catalog entry is only published once its text is hosted. Accepted works are preserved in clean, searchable text and join the catalog of 2,557,923 works.</p>
+<p>Suggestions are reviewed against the library's rules: the work must be public domain or openly licensed, and a clean full text must be obtainable — a catalog entry is only published once its text is hosted. Accepted works are preserved in clean, searchable text and join the catalog of 2,557,924 works.</p>
 <p><a href="/tower-of-babel/library">Back to the library</a></p>`,
 };
 
@@ -699,11 +724,11 @@ PAGES["/tower-of-babel/donate"] = {
   path: "/tower-of-babel/donate",
   title: "Donate to the Free Online Library | Tower of Babel",
   description:
-    "Support the Tower of Babel free online library: one-time or monthly contributions keep 2,557,923 books and texts free for everyone — no paywalls.",
+    "Support the Tower of Babel free online library: one-time or monthly contributions keep 2,557,924 books and texts free for everyone — no paywalls.",
   body: `<h1>A Message From the Team Behind the Tower of Babel</h1>
 <p>The Tower is free to read, forever. It stays that way because readers who can afford to help, do.</p>
 <p>Dear Tower of Babel Patron,</p>
-<p>The Tower of Babel, a project of Antarctic Labs, preserves the written record of humankind and makes essential texts from every culture, religion, and era free to everyone, everywhere. It already holds 2,557,923 works — books, sacred texts, declassified documents, papers, and transcripts — and grows every day.</p>
+<p>The Tower of Babel, a project of Antarctic Labs, preserves the written record of humankind and makes essential texts from every culture, religion, and era free to everyone, everywhere. It already holds 2,557,924 works — books, sacred texts, declassified documents, papers, and transcripts — and grows every day.</p>
 <p>The goal is simple to say and enormous to do: every work that matters, within everyone's reach. It takes servers, storage, bandwidth, years of steady preservation work — and readers like you.</p>
 <p>The Tower is free to read, and reader support is what keeps it that way.</p>
 <p>If you enjoy wandering our virtual stacks, please consider supporting the Tower today. Most readers never give, so every one-time or monthly contribution carries real weight.</p>
@@ -919,7 +944,7 @@ ${NAV}
 <main>
 <h1>Page not found</h1>
 <p>The page at ${SITE}${esc(path)} does not exist. It may have been moved, or the address may be mistyped.</p>
-<p>From here you can go to the <a href="/">Antarctic Labs home page</a>, browse the <a href="/tower-of-babel/library">Tower of Babel library</a> of 2,557,923 free works, read <a href="/about">about the firm</a>, or email <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> if you were expecting something here.</p>
+<p>From here you can go to the <a href="/">Antarctic Labs home page</a>, browse the <a href="/tower-of-babel/library">Tower of Babel library</a> of 2,557,924 free works, read <a href="/about">about the firm</a>, or email <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a> if you were expecting something here.</p>
 </main>
 ${FOOT404}
 </body>
