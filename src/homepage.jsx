@@ -145,22 +145,56 @@ function mapFeedPulse(feed) {
     const rawAlerts = Array.isArray(pulse.alerts) ? pulse.alerts : feed.alerts;
     if (!Array.isArray(rawAlerts)) return null;
     const alertItems = rawAlerts.map(feedItem).filter(Boolean).slice(0, 4);
+    const gate = typeof pulse.alertGate === "number" ? pulse.alertGate : 70;
+    const highest = typeof pulse.highestScore === "number" ? pulse.highestScore : null;
+    const watchItems = Array.isArray(pulse.alertWatch)
+      ? pulse.alertWatch.map(feedItem).filter(Boolean).slice(0, 4)
+      : [];
     const alertsCard = alertItems.length
       ? {
           ...baked["Alerts"],
           kind: "signals",
           items: alertItems,
-          note: "Stories that cleared the alert gate — score 70 and above, deduplicated by story — in the latest published feed.",
+          note: `Stories that cleared the alert gate — score ${gate} and above, deduplicated by story — in the latest published feed.`,
         }
-      : {
-          ...baked["Alerts"],
-          kind: "state",
-          state:
-            "No story has cleared the gate in the latest published feed — the gate is 70. The lane publishes in the demo the moment a story clears 70.",
-        };
+      : watchItems.length
+        ? {
+            ...baked["Alerts"],
+            kind: "signals",
+            items: watchItems,
+            note: `No story has cleared the ${gate} gate in this feed yet${highest !== null ? ` — the highest current signal scores ${highest}` : ""}. These are the closest signals to the gate, live from the same feed; the lane promotes a story the moment it clears ${gate}.`,
+          }
+        : {
+            ...baked["Alerts"],
+            kind: "state",
+            state:
+              "No story has cleared the gate in the latest published feed — the gate is 70. The lane publishes in the demo the moment a story clears 70.",
+          };
+    /* Card 2 is the regional pulse when the feed carries it (v2):
+       29 curated regions scored live — dense every cycle, unlike the
+       instability reporting list, which can sit near-empty for days.
+       The instability mapping below remains the fallback for a v1
+       feed. */
+    let secondCard;
+    if (Array.isArray(pulse.regions) && pulse.regions.length) {
+      const regionRows = pulse.regions.map(feedRow).filter(Boolean).slice(0, 6);
+      if (!regionRows.length) return null;
+      const total = typeof pulse.regionsTotal === "number" ? pulse.regionsTotal : regionRows.length;
+      const hot = typeof pulse.regionsHot === "number" ? pulse.regionsHot : regionRows.filter((r) => r.score >= 50).length;
+      secondCard = {
+        icon: "shield",
+        title: "Regional pulse",
+        kind: "bars",
+        summary: `${total} regions scored from the live store — ${hot} at elevated or above right now.`,
+        rows: regionRows,
+        note: "Each region's pulse fuses its stories, events, and posture in the live store, scored 0–100. The full region pages — pulse, top signals, and what changed — are in the demo.",
+      };
+    } else {
+      secondCard = { ...baked["Instability index"], summary: instSummary, rows: repRows, note: instNote };
+    }
     const cards = [
       { ...baked["Top signals"], items: sigItems },
-      { ...baked["Instability index"], summary: instSummary, rows: repRows, note: instNote },
+      secondCard,
       { ...baked["Maritime chokepoints"], summary: chokeSummary, rows: chokeRows, note: chokeNote },
       alertsCard,
     ];
@@ -174,6 +208,70 @@ function mapFeedPulse(feed) {
   }
 }
 
+
+/* Terminal live pulse (feed v2): the same published feed carries a
+   terminal section — stress gauges, world indices, the Treasury curve,
+   and the market-moving wire, all read from the terminal's own live
+   endpoints by the publisher. Returns { cards, asOf } or null; any
+   gap leaves the baked snapshot cards in place. */
+function mapFeedTerminal(feed) {
+  try {
+    const t = feed && feed.terminal;
+    if (!t || typeof t !== "object") return null;
+    const baked = {};
+    VIEWS.terminal.pulse.forEach((c) => {
+      baked[c.title] = c;
+    });
+    const stressRow = (r) => {
+      if (!r || typeof r.label !== "string" || typeof r.value !== "string") return null;
+      return {
+        label: r.label,
+        value: r.value,
+        change: typeof r.change === "string" ? r.change : "",
+        up: r.up !== false,
+      };
+    };
+    if (!Array.isArray(t.stress) || !Array.isArray(t.indices) || !Array.isArray(t.curve)) return null;
+    const stressRows = t.stress.map(stressRow).filter(Boolean);
+    const indexRows = t.indices.map(stressRow).filter(Boolean);
+    const curveRows = t.curve.map(stressRow).filter(Boolean);
+    if (!stressRows.length || !indexRows.length || !curveRows.length) return null;
+    const wireItems = Array.isArray(t.wire) ? t.wire.map(feedItem).filter(Boolean).slice(0, 4) : [];
+    if (!wireItems.length) return null;
+    const delayNote = "Delayed data is labeled with its delay, everywhere it appears.";
+    const cards = [
+      {
+        ...baked["Stress strip"],
+        rows: stressRows,
+        note: "The five gauges that price the world's mood — live from the terminal's quote lane (Yahoo Finance, delayed ~15 min). " + delayNote,
+      },
+      {
+        ...baked["World indices"],
+        rows: indexRows,
+        note:
+          "The biggest movers among 15 world indices right now — live from the terminal's indices lane (Yahoo Finance, delayed ~15 min; daily bars end-of-day). " +
+          delayNote,
+      },
+      {
+        ...baked["Yield curve"],
+        rows: curveRows,
+        note: `The official Treasury par curve${t.curveAsOf ? ", dated " + t.curveAsOf : ""}, straight from the source — published daily by the Treasury, so the curve is dated, not live.`,
+      },
+      {
+        ...baked["Market-moving wire"],
+        items: wireItems,
+        note: "Headlines that cleared the relevance bar in the shared wire's economic lane — scored, deduplicated by story, source-graded, exactly as the store carries them.",
+      },
+    ];
+    const asOf =
+      "Live pulse · feed " +
+      feedTimeET(feed.generatedAt) +
+      (feed.storeStamp ? " · store as of " + feedTimeET(feed.storeStamp) : "");
+    return { cards, asOf };
+  } catch (e) {
+    return null;
+  }
+}
 
 // Pass 3 (Joshua Dec 29): line icons for the S5 indicator cards and the
 // S6b feature tiles — inline SVG, stroke style, decorative only.
@@ -881,9 +979,11 @@ export default function Homepage() {
   const demoHref = view === "terminal" ? "/demo/terminal.html" : "/demo/";
 
   /* Live pulse: baked cards paint first; a complete feed swaps them
-     atomically (see mapFeedPulse). First pull ~1.5 s after mount —
-     after first paint — then on the feed's own ~30 min cadence. */
+     atomically (see mapFeedPulse / mapFeedTerminal). First pull ~1.5 s
+     after mount — after first paint — then every 5 minutes (the
+     publisher runs every 10). */
   const [livePulse, setLivePulse] = useState(null);
+  const [liveTerm, setLiveTerm] = useState(null);
   useEffect(() => {
     let stop = false;
     let lastGen = null;
@@ -895,24 +995,36 @@ export default function Homepage() {
         })
         .then((feed) => {
           if (stop || !feed || String(feed.generatedAt) === lastGen) return;
+          lastGen = String(feed.generatedAt);
           const mapped = mapFeedPulse(feed);
-          if (mapped) {
-            lastGen = String(feed.generatedAt);
-            setLivePulse(mapped);
-          }
+          if (mapped) setLivePulse(mapped);
+          const mappedTerm = mapFeedTerminal(feed);
+          if (mappedTerm) setLiveTerm(mappedTerm);
         })
         .catch(() => {});
     };
     const t = setTimeout(pull, 1500);
-    const iv = setInterval(pull, 30 * 60 * 1000);
+    const iv = setInterval(pull, 5 * 60 * 1000);
     return () => {
       stop = true;
       clearTimeout(t);
       clearInterval(iv);
     };
   }, []);
-  const pulseLive = view === "ci" && !!livePulse;
-  const pulseCards = pulseLive ? livePulse.cards : data.pulse;
+  const pulseLive = view === "ci" ? !!livePulse : !!liveTerm;
+  const pulseCards =
+    view === "ci"
+      ? livePulse
+        ? livePulse.cards
+        : data.pulse
+      : liveTerm
+        ? liveTerm.cards
+        : data.pulse;
+  const pulseAsOf = pulseLive
+    ? view === "ci"
+      ? livePulse.asOf
+      : liveTerm.asOf
+    : PULSE_AS_OF;
 
   useEffect(() => {
     try {
@@ -1069,7 +1181,7 @@ export default function Homepage() {
         <span className="section-index">LIVE RIGHT NOW</span>
         <h2 className="hp-h2">What is this page showing right now?</h2>
         <p className="body-copy hp-lede">{data.pulseIntro}</p>
-        <p className="hp-asof">{pulseLive ? livePulse.asOf : PULSE_AS_OF}</p>
+        <p className="hp-asof">{pulseAsOf}</p>
         <div className="hp-pulse-grid">
           {pulseCards.map((card) => (
             <article className="hp-card hp-ind" key={card.title}>
@@ -1125,7 +1237,7 @@ export default function Homepage() {
                         <span className="hp-ind-bar-label">{row.label}</span>
                         <span className="hp-ind-stress-value">{row.value}</span>
                         <span className={row.up ? "hp-ind-chg is-up" : "hp-ind-chg is-down"}>
-                          {row.up ? "▲" : "▼"} {row.change}
+                          {row.change ? `${row.up ? "▲" : "▼"} ${row.change}` : ""}
                         </span>
                       </li>
                     ))}
