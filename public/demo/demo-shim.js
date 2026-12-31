@@ -29,6 +29,31 @@
     return location.origin + p.slice(0, p.lastIndexOf('/') + 1);
   })();
 
+  /* The REAL sessionStorage, captured before the in-memory replacement
+     below: the shim keeps exactly one key of its own in it — the
+     visitor's current board view ('ci-demo-view') — so the Terminal
+     switch round-trip can restore the board the visitor left. Tab
+     session only: it dies with the tab, holds no personal data (a
+     public board id + map center/zoom), and the app code never sees
+     it (the app gets the in-memory store, per the demo contract). */
+  var realSession = null;
+  try { realSession = window.sessionStorage; } catch (e) { realSession = null; }
+
+  /* Phone-width badge placement (2026-12-31): at desktop width the
+     fixed top-center badge floats over the map; at phone width the
+     rail panels are nearly full-screen and their headers sit at the
+     top — the centered badge covered long panel titles ("LAYERS"
+     rendered as "LAYE"). On narrow screens the badge (and the live
+     stamp) move to the bottom, above the alert strip, where they
+     overlay only scrollable panel content, never a title. */
+  try {
+    var badgeCss = document.createElement('style');
+    badgeCss.textContent = '@media (max-width: 760px){' +
+      '#demo-badge{ top:auto !important; bottom:48px; font-size:9px; white-space:nowrap; }' +
+      '#demo-live-stamp{ top:auto !important; bottom:80px; } }';
+    (document.head || document.documentElement).appendChild(badgeCss);
+  } catch (e) {}
+
   /* ---------------- storage: memory only ---------------- */
   function MemStorage() { this.m = new Map(); }
   MemStorage.prototype.getItem = function (k) { k = String(k); return this.m.has(k) ? this.m.get(k) : null; };
@@ -178,13 +203,38 @@
       return JSON.stringify(j);
     } catch (e) { return text; }
   }
+  /* Public board list (2026-12-31): the captured /api/boards carries
+     the owner's personal boards (sanford-*) and internal QA boards
+     (qa-*) — neither belongs in a public demo's board list, and the
+     app falls back to boards[0] for any unknown id, so an unfiltered
+     list could open a personal board by default. The demo presents
+     only the generic public boards; order otherwise unchanged. */
+  function curateBoards(pathAndQuery, text) {
+    if (pathAndQuery.split('?')[0] !== '/api/boards') return text;
+    try {
+      var j = JSON.parse(text);
+      if (!j || !Array.isArray(j.boards)) return text;
+      j.boards = j.boards.filter(function (b) { return b && !/^(sanford|qa)-/.test(String(b.id || '')); });
+      return JSON.stringify(j);
+    } catch (e) { return text; }
+  }
+  function present(pathAndQuery, text) {
+    return curateBoards(pathAndQuery, curateSourceSet(pathAndQuery, text));
+  }
   function recorded(pathAndQuery) {
     return manifest().then(function (m) {
       var e = m.canon[canonKey(pathAndQuery)];
+      /* Panels are captured without a query string, but the panel
+         loader appends ?win=<range> when a range chip is selected —
+         serve the captured payload (its own win.applied flag tells
+         the UI the truth) instead of 404ing the section. */
+      if (!e && /^\/api\/panels\/[^/?]+$/.test(pathAndQuery.split('?')[0]) && pathAndQuery.indexOf('?') >= 0) {
+        e = m.canon[canonKey(pathAndQuery.split('?')[0])];
+      }
       if (!e) return null;
-      if (e.file) return fetchText(BASE + 'api/' + e.file).then(function (t) { return textResponse(curateSourceSet(pathAndQuery, t)); });
+      if (e.file) return fetchText(BASE + 'api/' + e.file).then(function (t) { return textResponse(present(pathAndQuery, t)); });
       return Promise.all(e.parts.map(function (p) { return fetchText(BASE + 'api/' + p); }))
-        .then(function (chunks) { return textResponse(curateSourceSet(pathAndQuery, chunks.join(''))); });
+        .then(function (chunks) { return textResponse(present(pathAndQuery, chunks.join(''))); });
     });
   }
 
@@ -483,6 +533,58 @@
     return null;
   }
 
+  /* ---------------- PMTiles byte serving (2026-12-31) ----------------
+     The board's basemap archives are PMTiles files, read by the
+     vendored pmtiles.js through HTTP Range requests — and that reader
+     THROWS on any range request answered 200-with-full-body ("Check
+     that your storage backend supports HTTP Byte Serving"). The live
+     host does exactly that at least some of the time (observed on
+     antarctic-labs.com/demo/maps/*.pmtiles: 200 + full Content-Length
+     for a Range request), which kills the whole basemap — dark map,
+     only the app's own overlay lines paint. So the demo serves the
+     ranges itself: the first range request for an archive pulls the
+     whole file once through the normal fetch path, and every range is
+     sliced out of that in-memory copy with a proper 206. One download
+     per archive per page load; the map can no longer be held hostage
+     by the host's range behavior. */
+  var archiveCache = {};
+  function archiveBuffer(target) {
+    if (!archiveCache[target]) {
+      var p = realFetch(target).then(function (r) {
+        if (!r.ok) throw new Error('archive HTTP ' + r.status);
+        var etag = r.headers.get('ETag');
+        return r.arrayBuffer().then(function (buf) { return { buf: buf, etag: etag }; });
+      });
+      p.catch(function () { delete archiveCache[target]; });
+      archiveCache[target] = p;
+    }
+    return archiveCache[target];
+  }
+  function pmtilesServe(input, init, target) {
+    var range = null;
+    try {
+      var h = (init && init.headers) || (typeof input !== 'string' && input && input.headers) || null;
+      if (h) range = new Headers(h).get('Range');
+    } catch (e) { range = null; }
+    if (!range) return null;
+    var m = /^bytes=(\d+)-(\d*)$/.exec(String(range).trim());
+    if (!m) return null;
+    var start = Number(m[1]);
+    return archiveBuffer(target).then(function (a) {
+      var total = a.buf.byteLength;
+      if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + total } });
+      var end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1);
+      var headers = {
+        'Content-Type': 'application/octet-stream',
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + total,
+        'Content-Length': String(end - start + 1),
+        'Accept-Ranges': 'bytes'
+      };
+      if (a.etag) headers['ETag'] = a.etag;
+      return new Response(a.buf.slice(start, end + 1), { status: 206, headers: headers });
+    }).catch(function () { return realFetch(input, init); });
+  }
+
   /* ---------------- fetch interception ---------------- */
   window.fetch = function (input, init) {
     var raw = typeof input === 'string' ? input : (input && input.url) || '';
@@ -498,6 +600,10 @@
     function BASE_PATH() { return new URL(BASE).pathname.replace(/\/$/, ''); }
     var rel = inDemo ? path.slice(BASE_PATH().length) || '/' : path;
 
+    if (/\.pmtiles$/.test(path)) {
+      var pmTarget = inDemo ? u.href : (rel.indexOf('/maps/') === 0 ? BASE + rel.slice(1) : null);
+      if (pmTarget) { var ps = pmtilesServe(input, init, pmTarget); if (ps) return ps; }
+    }
     if (rel.indexOf('/api/') === 0 || rel === '/api') {
       if (method !== 'GET') return Promise.resolve(jsonResponse(DEMO_WRITE_ERROR));
       var pq = rel + (u.search || '');
@@ -543,6 +649,52 @@
     } catch (e) { /* leave url untouched */ }
     return XO.apply(this, arguments);
   };
+
+  /* ---------------- board view memory (2026-12-31) ----------------
+     The Terminal switch navigates away to terminal.html and back via
+     index.html; without memory, the return trip landed on the default
+     board instead of the board the visitor left, at its default
+     framing. The shim now tracks the visitor's board + map view in
+     real sessionStorage (see the capture note at the top): index.html
+     reads the board id on the way back in, and restoreView() below
+     re-applies the exact center/zoom once the board has framed —
+     the same save/restore discipline camview and the Drone Console
+     follow in-page. */
+  var VIEW_KEY = 'ci-demo-view';
+  function onBoardPage() { return /\/board(\.html)?$/.test(location.pathname); }
+  function saveView() {
+    if (!realSession || !onBoardPage()) return;
+    try {
+      var id = new URLSearchParams(location.search).get('id');
+      if (!id) return;
+      var v = { b: id };
+      var m = window.__boardMap;
+      if (m && m.getCenter && m.getZoom) { var c = m.getCenter(); v.c = [c.lng, c.lat]; v.z = m.getZoom(); }
+      realSession.setItem(VIEW_KEY, JSON.stringify(v));
+    } catch (e) { /* private mode etc.: the round trip just uses the default board */ }
+  }
+  setInterval(saveView, 1500);
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#sys-switch')) saveView();
+  }, true);
+  window.addEventListener('pagehide', saveView);
+  (function restoreView() {
+    if (!realSession || !onBoardPage()) return;
+    var v = null;
+    try { v = JSON.parse(realSession.getItem(VIEW_KEY) || 'null'); } catch (e) { return; }
+    if (!v || !v.b || !Array.isArray(v.c) || typeof v.z !== 'number') return;
+    if (new URLSearchParams(location.search).get('id') !== v.b) return;
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries++;
+      var m = window.__boardMap;
+      var loading = document.getElementById('loading');
+      if (m && m.jumpTo && loading && loading.hidden) {
+        try { m.jumpTo({ center: v.c, zoom: v.z }); } catch (e) {}
+        clearInterval(iv);
+      } else if (tries > 40) clearInterval(iv);
+    }, 500);
+  })();
 
   /* ---------------- live feed overlay (Note 14: snapshot-first, live-on-top) ----------------
      The demo paints instantly from the baked snapshot, then a read-only
