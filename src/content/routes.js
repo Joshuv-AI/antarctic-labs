@@ -36,7 +36,7 @@ export const routeMeta = {
   "/tower-of-babel": {
     title: `Free Online Library | Tower of Babel`,
     description:
-      "A free, searchable online library: 2,557,923 books, sacred texts, declassified documents, papers, and transcripts preserved in clean, readable text.",
+      "A free, searchable online library: 2,557,924 books, sacred texts, declassified documents, papers, and transcripts preserved in clean, readable text.",
   },
   "/tower-of-babel/library": {
     title: `Free Classic Books Online | Tower of Babel Library`,

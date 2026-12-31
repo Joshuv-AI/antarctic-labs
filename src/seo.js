@@ -228,13 +228,46 @@ function homeJsonLd(url) {
       {
         ...organizationJsonLd(url),
         description:
-          "The Tower of Babel is a free online library of 2,557,924 works — books, papers, law, reference works, and declassified documents, kept in full text. Everything is free to read, with no account and no sign-up.",
+          "Antarctic Labs builds Central Intelligence, a free live world-intelligence board (626 OSINT feeds, 26,869 public cameras, and 66,101 infrastructure points fused on one live map); a Finance Terminal with backtesting and paper trading; and the Tower of Babel, a free online library of 2,557,924 full texts — books, papers, law, reference works, and declassified documents. Free tiers throughout, with no account and no sign-up; Pro is $20/month.",
       },
       {
         "@type": "WebSite",
         "@id": SITE_URL + "/#website",
         url: SITE_URL + "/",
         name: ORG_NAME,
+        publisher: { "@id": SITE_URL + "/#organization" },
+        potentialAction: {
+          "@type": "SearchAction",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate:
+              "https://antarctic-labs.com/tower-of-babel/library?q={search_term_string}",
+          },
+          "query-input": "required name=search_term_string",
+        },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "Central Intelligence",
+        url: SITE_URL + "/",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Windows, Web",
+        offers: [
+          { "@type": "Offer", price: "0", priceCurrency: "USD" },
+          { "@type": "Offer", price: "20.00", priceCurrency: "USD" },
+        ],
+        publisher: { "@id": SITE_URL + "/#organization" },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "Finance Terminal",
+        url: SITE_URL + "/?view=terminal",
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Windows, Web",
+        offers: [
+          { "@type": "Offer", price: "0", priceCurrency: "USD" },
+          { "@type": "Offer", price: "20.00", priceCurrency: "USD" },
+        ],
         publisher: { "@id": SITE_URL + "/#organization" },
       },
     ],
