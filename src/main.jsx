@@ -261,6 +261,7 @@ const lazyPage = (name) =>
     sharedPagesChunk().then((m) => ({ default: m[name] }))
   );
 const TowerOfBabel = lazyPage("TowerOfBabel");
+const TowerGate = lazyPage("TowerGate");
 const LibraryArtifact = lazyPage("LibraryArtifact");
 const SuggestEntry = lazyPage("SuggestEntry");
 const TowerApiAccessPage = lazyPage("TowerApiAccessPage");
@@ -743,7 +744,7 @@ function App() {
           </>
         )}
         {path === "/tower-of-babel" && (
-          <TowerOfBabel go={go} onReady={handleTowerReady} />
+          <TowerGate go={go} onReady={handleTowerReady} />
         )}
         {/* The library lives on the main Tower page now — the /library path
             renders the same combined page. */}

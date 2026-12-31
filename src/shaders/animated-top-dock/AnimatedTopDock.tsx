@@ -101,6 +101,17 @@ const BRAND_MARK = (
 
 const MODERN_ITEMS: readonly DockItem[] = [
   {
+    id: "tower",
+    label: "Library",
+    path: "/tower-of-babel",
+    icon: (
+      <>
+        <path d="M8 3.4C6.8 2.2 5 1.7 2.6 1.9v11.2c2.4-.2 4.2.3 5.4 1.5 1.2-1.2 3-1.7 5.4-1.5V1.9C11 1.7 9.2 2.2 8 3.4z" />
+        <path d="M8 3.4v11.2" />
+      </>
+    ),
+  },
+  {
     id: "contact",
     label: "Contact",
     path: "/contact",

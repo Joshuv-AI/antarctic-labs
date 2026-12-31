@@ -352,6 +352,71 @@ export function TowerOfBabel({ go, onReady }) {
     </main>
   );
 }
+// ============================================================================
+// TowerGate — the library's front door (Alexander, 2026-12-30)
+// ============================================================================
+//
+// Placement: src/pages.jsx, immediately after TowerOfBabel. Exported the
+// same way; main.jsx renders it for path === "/tower-of-babel" (the
+// library itself moves to /tower-of-babel/library, which already renders
+// TowerOfBabel today — see LANDING-SPEC.md).
+//
+// Design law behind it:
+// - ONE screen, no scroll. The helix at rest in its top-down poster
+//   composition, the library's name and true size in the bore, one short
+//   statement of what this place is, the seven collections named, and
+//   exactly one way in.
+// - Selection-driven loading (Joshua, 2026-11-19) taken to the door:
+//   the gate mounts the scene ONLY. No catalog fetch, no browse stream,
+//   no hub index beyond what HelixCanvas itself reads for its labels —
+//   the library's weight loads when a visitor enters and selects.
+// - Copy is institutional and short: what it is, that it is free, who
+//   it is for. No hype, no competitor references, no walls of text.
+//   The count is the site's verified live total, matching the hero.
+// - The ENTER control follows the app's navigation pattern (button +
+//   go()) exactly like every other Tower control.
+
+export function TowerGate({ go, onReady }) {
+  const helixApiRef = useRef(null);
+  useEffect(() => {
+    // The gate is painted when its own frame is — there is no catalog
+    // to wait for. Report ready on mount so the Tower boot loader runs
+    // its standard beat and lifts onto the gate.
+    if (onReady) onReady();
+  }, [onReady]);
+  return (
+    <main className="page-shell tower-gate" id="main-content" tabIndex={-1}>
+      <section className="inner-hero section tower-gate-band">
+        {/* The library's own backdrop: the same HelixCanvas that backs
+            the whole Tower page, here at rest — no browse state drives
+            it, so the scene holds its resting rotation with the seven
+            collection bands labeled at their true counts. */}
+        <HelixCanvas apiRef={helixApiRef} />
+        <h1>{towerOfBabel.heading}</h1>
+        <p className="tower-gate-total">2,557,924 texts</p>
+        <p className="tower-gate-statement">
+          A preservation library of the world&rsquo;s essential texts —
+          books, papers, law, declassified documents, and the sacred
+          writings of every tradition — preserved in clean, readable text.
+        </p>
+        <p className="tower-gate-free">
+          Free to read, for anyone, anywhere. No account. No paywall.
+        </p>
+        <button
+          type="button"
+          className="tower-gate-enter"
+          onClick={() => go("/tower-of-babel/library")}
+        >
+          Enter the Library
+        </button>
+        <p className="tower-gate-collections">
+          Books &middot; Papers &middot; Law &middot; Declassified &middot;
+          Reference &middot; Documents &middot; Podcasts
+        </p>
+      </section>
+    </main>
+  );
+}
 // ----- Tower of Babel / Library -------------------------------------------------
 const TOWER_SORTS = [
   { id: "title-asc", label: "Title A–Z" },
