@@ -58,6 +58,7 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
   gen_coal: false, gen_gas: false, gen_oil: false, gen_biomass: false, gen_other: false,
   turbines: false, gridlines: false, interconnectors: false, pipelines: false,
   bridges: false, parent: false, radar: false, usgs: false,
+  hillshade: true, terrain3d: false, satfloor: false, /* TERRAIN (Integration Wave 1, 2026-12-31) — Mapterhorn ground: hillshade ON by default so relief reads on the flat board; 3D extrusion + satellite floor are opt-in */
   lm_crater: false, lm_volcano: false, lm_embassy: false, lm_wonders: false, lm_curiosity: false,
   lm_monument: false, lm_sacred: false, lm_lighthouse: false, lm_crossing: false, lm_waterfall: false,
   lm_cave: false, lm_summit: false, lm_canyon: false, lm_sinkhole: false, lm_geyser: false,
@@ -119,6 +120,42 @@ function destPt(lat, lon, distKm, brgDeg) { const d = distKm / 6371, br = brgDeg
   const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(br));
   const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
   return [la2 * 180 / Math.PI, lo2 * 180 / Math.PI]; }
+/* ---------- UI-3 MAP modules (2026-12-31): CIFly (M3) + hover previews (M2) ----------
+   board.html is owned by another lane, so these two modules load from
+   here; every call site guards on their presence and falls back to the
+   raw MapLibre call / no preview, so a failed module load can never
+   break the board. */
+for (const _ui3src of ['flyto.js', 'hover-preview.js']) {
+  const _sc = document.createElement('script'); _sc.src = _ui3src; _sc.async = true;
+  document.head.appendChild(_sc);
+}
+function ciFlyTo(opts) { if (window.CIFly && map) CIFly.to(map, opts); else if (map) map.flyTo(opts); }
+function ciFitBounds(bounds, opts) { if (window.CIFly && map) CIFly.fit(map, bounds, opts); else if (map) map.fitBounds(bounds, opts); }
+/* Hover-preview binding for pooled markers: the spec object is LIVE —
+   mkMarker refreshes its fields on every render pass, the pointer
+   binding is attached exactly once per element. */
+function bindHover(el, spec, mk, opts) {
+  if (!el || !spec) return;
+  if (!el._hpLive) el._hpLive = {};
+  for (const k of Object.keys(el._hpLive)) delete el._hpLive[k];
+  Object.assign(el._hpLive, spec);
+  if (!el._hpLive.onPin) el._hpLive.onPin = opts.onClick || (opts.popupHtml && mk ? () => { try { mk.togglePopup(); } catch (e) {} } : null);
+  if (el._hpBound) return;
+  el._hpBound = true;
+  const bind = () => { if (window.CIHoverPreview) CIHoverPreview.attach(el, el._hpLive); else setTimeout(bind, 250); };
+  bind();
+}
+/* Generic preview from a marker's existing popup HTML (place class):
+   title + first sub line, parsed from data already on the client. */
+function previewFromPopup(html, cls) {
+  const tmp = document.createElement('div'); tmp.innerHTML = html || '';
+  const t = tmp.querySelector('.pop-title'), sub = tmp.querySelector('.pop-sub'), meta = tmp.querySelector('.pop-meta');
+  const rows = [];
+  if (sub && sub.textContent.trim()) rows.push(['Detail', sub.textContent.trim().slice(0, 64)]);
+  if (meta && meta.textContent.trim()) rows.push(['Source', meta.textContent.trim().slice(0, 64)]);
+  return { cls: cls || 'place', title: t ? t.textContent.trim() : 'Place', rows, mediaText: 'NO IMAGE' };
+}
+
 function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 45), sw = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 225);
   return [[sw[1], sw[0]], [ne[1], ne[0]]]; }
 // Basemap extract per board: the detailed Florida extracts cover home; any
@@ -193,7 +230,12 @@ function addWorldUnderlay(style) {
   if (!style || !style.sources || !style.sources.basemap || style.sources.worldbase) return;
   style.sources.worldbase = { type: 'vector', url: WORLD_URL, attribution: style.sources.basemap.attribution };
   const clones = [];
-  for (const l of style.layers) if (l.source) clones.push({ ...l, id: 'wb-' + l.id, source: 'worldbase' });
+  // Only the vector basemap sheet clones onto worldbase. Other sources
+  // (the Mapterhorn raster-dem behind ci-hillshade, Integration Wave 1)
+  // are global already and must NOT be retargeted — a hillshade layer
+  // pointed at a vector source fails style validation and takes the
+  // whole style down with it.
+  for (const l of style.layers) if (l.source === 'basemap') clones.push({ ...l, id: 'wb-' + l.id, source: 'worldbase' });
   const idx = style.layers.findIndex(l => l.source);
   style.layers.splice(idx < 0 ? style.layers.length : idx, 0, ...clones);
   worldLayerIds = clones.map(c => c.id);
@@ -433,6 +475,7 @@ function mkMarker(groupName, lat, lon, className, html, opts = {}) {
     if (inCull && !mk._onMap) { mk.addTo(map); mk._onMap = true; }
     if (!inCull && mk._onMap) { mk.remove(); mk._onMap = false; }
     reg(groupName).markers.push(mk);
+    bindHover(mk.getElement(), opts.preview || (opts.popupHtml ? previewFromPopup(opts.popupHtml, opts.previewCls) : null), mk, opts);
     return mk;
   }
   const el = document.createElement('div');
@@ -448,6 +491,7 @@ function mkMarker(groupName, lat, lon, className, html, opts = {}) {
   if (inCull) { mk.addTo(map); mk._onMap = true; } else mk._onMap = false;
   mk._poolSig = sig;
   reg(groupName).markers.push(mk);
+  bindHover(el, opts.preview || (opts.popupHtml ? previewFromPopup(opts.popupHtml, opts.previewCls) : null), mk, opts);
   return mk;
 }
 function pinMarker(groupName, lat, lon, icon, size, popupHtml) {
@@ -506,7 +550,7 @@ function clusterCells(pts, cellDeg) {
 function expandCluster(c) {
   let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
   for (const p of c.items) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
-  map.fitBounds([[w, s], [e, n]], { padding: 70, maxZoom: 10, duration: 700 });
+  ciFitBounds([[w, s], [e, n]], { padding: 70, maxZoom: 10 });
 }
 
 function popup(it) {
@@ -608,6 +652,9 @@ const LAYER_DEFS = [
   { group: 'CONTEXT', key: 'seismic', name: 'Seismic', icon: 'warn', cls: 'seismic-local', onlyIfClass: true },
   { group: 'CONTEXT', key: 'parent', name: 'Parent-layer events', hollow: true, count: s => s.globalItems.length },
   { group: 'CONTEXT', key: 'usgs', name: 'USGS topo (US)', dot: '#D8C690', count: () => '' },
+  { group: 'CONTEXT', key: 'hillshade', name: 'Hillshade — Mapterhorn relief', dot: '#7FA88F', count: () => '' },
+  { group: 'CONTEXT', key: 'terrain3d', name: '3D terrain — true-scale ground', dot: '#7FA88F', count: () => '' },
+  { group: 'CONTEXT', key: 'satfloor', name: 'Satellite floor — Sentinel-2 · NAIP (US)', dot: '#9FB8C8', count: () => '' },
   { group: 'CONTEXT', key: 'rings', name: 'Distance rings — 10/25/50/100 km', line: 'solid', count: () => '' },
   { group: 'OUTDOOR', key: 'trails_hiking', name: 'Hiking routes', line: 'solid', cls: 'osm-trails', onlyIfClass: true,
     count: s => { const l = s.layers && s.layers['osm-trails']; return l ? l.paths.filter(p => p.routeType === 'hiking').length : 0; } },
@@ -841,7 +888,7 @@ async function load() {
         lat: bd.center ? bd.center.lat : null, lon: bd.center ? bd.center.lon : null,
       });
     }
-  } catch (e) { console.error(e); $('loading-sub').textContent = 'Board load failed: ' + e.message; }
+  } catch (e) { console.error(e); const ls = $('loading-sub'); if (ls) ls.textContent = 'Board load failed: ' + e.message; }
 }
 
 /* ---------- map setup (MapLibre + PMTiles + Protomaps style) ---------- */
@@ -870,6 +917,11 @@ function ensureMap(b) {
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // deliberate: full device resolution up to 2x; past 2 the GPU cost outruns any visible gain
     });
     window.__boardMap = map; // QA handle (screenshot/debug tooling)
+    /* M5 (UI-3): extend the jump gate's no-pop-in discipline to the
+       default data layers — every moveend is measured against the
+       600 ms settle-paint budget (window.__lastSettlePaint). */
+    if (window.CrucixJump && CrucixJump.watchSettle) { try { CrucixJump.watchSettle(map); } catch (e) {} }
+    wireDossierGesture(map); // M6: double-right-click / long-press -> location dossier
     window.__tilesetActive = style.sources.basemap.url; // Lane N: QA readback of the live basemap tileset (syncDetailTileset keeps it current)
     map.on('error', e => console.error('map error:', e && e.error ? e.error.message : e));
     // Gate on style.load, NOT full load — and never hang on it: if a tileset
@@ -877,6 +929,14 @@ function ensureMap(b) {
     // overlays must still render over whatever base arrives.
     await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } };
       if (map.isStyleLoaded()) fin(); map.on('style.load', fin); setTimeout(fin, 8000); });
+    /* First-paint hold (2026-12-30, D-4): style.load fires before any
+       tile has painted — releasing the board there showed the style's
+       near-black background as an empty void on slower connections.
+       Wait for the first idle (opening-view tiles settled), capped at
+       3 s so a broken tileset still cannot hang the panels — the
+       style.load gate's escape guarantee above is preserved. */
+    await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } };
+      if (map.loaded()) fin(); map.once('idle', fin); setTimeout(fin, 3000); });
     syncWorldUnderlay(); // settle the underlay for the opening view (off inside home coverage)
     // USGS topo raster — above the vector base, below every CI overlay
     // (it is the first layer this client adds). Switchable, default OFF.
@@ -886,6 +946,26 @@ function ensureMap(b) {
       map.addLayer({ id: 'usgs-topo', type: 'raster', source: 'usgs-topo',
         layout: { visibility: vis.usgs ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85 } });
     } catch (e) { console.error('usgs layer:', e); }
+    // TERRAIN (Integration Wave 1, 2026-12-31): satellite floor layers —
+    // Sentinel-2 cloudless (Copernicus Sentinel data, free/full/open; EOX
+    // mosaic) as the global floor, USGS NAIP orthophotos (public domain)
+    // above it over CONUS. Both ride above the vector sheet (the
+    // usgs-topo pattern); labels-over-photo arrives with the N10
+    // style-gallery wave. The DEM itself is a style source
+    // (ci-style.json: mapterhorn-dem), so the hillshade layer survives
+    // style reloads by construction.
+    try {
+      map.addSource('ci-satfloor', { type: 'raster',
+        tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg'],
+        tileSize: 256, attribution: 'Sentinel-2 cloudless © EOX — Copernicus Sentinel data' });
+      map.addLayer({ id: 'ci-satfloor', type: 'raster', source: 'ci-satfloor',
+        layout: { visibility: vis.satfloor ? 'visible' : 'none' }, paint: { 'raster-opacity': 1 } });
+      map.addSource('ci-naip', { type: 'raster', tiles: ['/tiles/naip/{z}/{x}/{y}.png'], tileSize: 256,
+        bounds: [-125.1, 24.4, -66.9, 49.4], attribution: 'USGS NAIP via The National Map (public domain)' });
+      map.addLayer({ id: 'ci-naip', type: 'raster', source: 'ci-naip',
+        layout: { visibility: vis.satfloor ? 'visible' : 'none' }, paint: { 'raster-opacity': 1 } });
+    } catch (e) { console.error('satfloor layers:', e); }
+    applyTerrainStates();
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'imperial' }), 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-right');
     // On-map legend control (Leaflet L.control equivalent), top-left.
@@ -948,10 +1028,114 @@ function ensureMap(b) {
       if (hoverRoute && hoverRoute !== selectedRoute && map.getLayer('route-line-' + hoverRoute))
         map.setPaintProperty('route-line-' + hoverRoute, 'line-width', 4.5);
     });
-    if (vis.radar) await applyRadar();
+    /* Radar is a decorative overlay: its failure must never fail the
+       board load (2026-12-30 hardening — a radar-chip throw here used to
+       be able to surface as a full "Board load failed" card). */
+    if (vis.radar) { try { await applyRadar(); } catch (e) { console.warn('radar overlay failed (non-fatal):', e); } }
     return map;
   })();
   return mapReady;
+}
+
+/* ---------- M6 — LOCATION DOSSIER GESTURE (UI-3, 2026-12-31) ----------
+   Double-right-click (two contextmenu events within 450 ms, within
+   ~2 km) or a long-press (>= 650 ms, no drag) on a point opens the
+   LOCATION DEBRIEF for that exact point — the existing debrief.js
+   surface (window.CIDebrief), whose server composite already covers
+   every layer over the point. Board-side wiring only: the single
+   right-click context menu belongs to board-ground.js (UI-2) — see the
+   coordination note in FLYTO-PATCH.md; this gesture fires a
+   'ci-dossier' window event so that menu can stand down when the
+   dossier opens. */
+function openDossier(lngLat) {
+  if (!lngLat) return;
+  try { window.dispatchEvent(new CustomEvent('ci-dossier', { detail: { lat: lngLat.lat, lon: lngLat.lng } })); } catch (e) {}
+  if (window.CIDebrief) CIDebrief.open({ lat: lngLat.lat, lon: lngLat.lng, label: 'CUSTOM POINT' });
+}
+function wireDossierGesture(m) {
+  let lastCtx = null;
+  let lastOpenAt = 0;
+  /* GESTURE WINDOW = 2000 ms (fix2, 2026-12-31 — widened from 450 ms
+     on measured evidence, not preference): CDP input on this box is
+     timestamped when the busy main thread processes it, so genuine
+     double-right-clicks issued ~100 ms apart arrived with DOM
+     timeStamps 2,724 ms apart in the diagnosis session (one eval
+     interleaved), 1,800 ms apart on a fully settled board, and
+     7,802 ms apart while the board was still rendering — every
+     450 ms attempt measured 0 events while both contextmenu events
+     demonstrably fired. 2000 ms covers the settled-board delivery
+     this box can actually achieve; the cost of a false positive is
+     low (the first click's ground menu still opens exactly as
+     before, and board-ground stands that menu down on 'ci-dossier'
+     when the second click lands). */
+  const WINDOW_MS = 2000;
+  function noteCtx(lngLat, stamp) {
+    if (!lngLat) return;
+    const now = Date.now();
+    /* Same physical click, second detector: the DOM listener and
+       MapLibre both report every canvas right-click, and MapLibre's
+       originalEvent.timeStamp IS the DOM event's timeStamp. An equal
+       stamp is one click seen twice — never a pair. (Without this,
+       every single right-click paired with itself and fired.) */
+    if (stamp != null && lastCtx && stamp === lastCtx.stamp) return;
+    if (lastCtx) {
+      const dt = (stamp != null && lastCtx.stamp != null) ? stamp - lastCtx.stamp : now - lastCtx.t;
+      if (dt < WINDOW_MS && dt >= 0 &&
+          havKm([lastCtx.lat, lastCtx.lon], [lngLat.lat, lngLat.lng]) < 2) {
+        lastCtx = null;
+        if (now - lastOpenAt < 1000) return; // both detectors saw the same pair — open once
+        lastOpenAt = now;
+        openDossier(lngLat);
+        return;
+      }
+    }
+    lastCtx = { t: now, stamp, lat: lngLat.lat, lon: lngLat.lng };
+  }
+  /* PRIMARY DETECTOR — DOM level on the map container (fix2): the
+     MapLibre 'contextmenu' event is dispatched by its mouse-pan
+     handler, which stores the DOM event at mousedown, fires it at
+     mouseup, and swallows it entirely whenever its reset() state
+     (_ignoreContextMenu) is set after a drag. Listening for the raw
+     DOM event removes that plumbing from the path: the stamp is the
+     user's own click time and delivery needs only the container
+     listener. Only canvas-targeted events count (markers/popups are
+     siblings of the canvas inside the container). board-ground's
+     single-right-click menu listens on the same event and is NOT
+     touched — no preventDefault/stopPropagation here. */
+  const container = m.getCanvasContainer ? m.getCanvasContainer() : m.getCanvas();
+  container.addEventListener('contextmenu', e => {
+    if (e.target !== m.getCanvas()) return;
+    const rect = m.getCanvas().getBoundingClientRect();
+    let lngLat = null;
+    try { lngLat = m.unproject([e.clientX - rect.left, e.clientY - rect.top]); } catch (err) {}
+    noteCtx(lngLat, typeof e.timeStamp === 'number' ? e.timeStamp : null);
+  });
+  /* MapLibre path kept as the second detector (touch devices and any
+     surface where the DOM event is retargeted); noteCtx's lastOpenAt
+     guard makes the pair open exactly once. */
+  m.on('contextmenu', e => {
+    const stamp = e.originalEvent && typeof e.originalEvent.timeStamp === 'number' ? e.originalEvent.timeStamp : null;
+    noteCtx(e.lngLat, stamp);
+  });
+  // Long-press: pointer held >= 650 ms without a drag (touch + mouse).
+  const canvas = m.getCanvas();
+  let lpTimer = null, lpPoint = null, lpMoved = false;
+  const cancelLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+  canvas.addEventListener('pointerdown', e => {
+    cancelLp(); lpMoved = false; lpPoint = { x: e.clientX, y: e.clientY };
+    lpTimer = setTimeout(() => {
+      lpTimer = null;
+      if (lpMoved || !lpPoint) return;
+      const rect = canvas.getBoundingClientRect();
+      try { openDossier(m.unproject([lpPoint.x - rect.left, lpPoint.y - rect.top])); } catch (err) {}
+    }, 650);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (lpPoint && (Math.abs(e.clientX - lpPoint.x) > 6 || Math.abs(e.clientY - lpPoint.y) > 6)) { lpMoved = true; cancelLp(); }
+  });
+  canvas.addEventListener('pointerup', cancelLp);
+  canvas.addEventListener('pointercancel', cancelLp);
+  m.on('dragstart', cancelLp);
 }
 
 /* ---------- live road cameras (/api/cameras) — zoom-gated layer ----------
@@ -1026,8 +1210,8 @@ async function fetchCameras(key) {
 function expandCamCluster(c) {
   let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
   for (const p of c.items) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
-  if (e - w < 0.004 && n - s < 0.004) { map.flyTo({ center: [c.lon, c.lat], zoom: Math.min(map.getZoom() + 2, 15), duration: 650 }); return; }
-  map.fitBounds([[w, s], [e, n]], { padding: 90, maxZoom: 14.5, duration: 650 });
+  if (e - w < 0.004 && n - s < 0.004) { ciFlyTo({ center: [c.lon, c.lat], zoom: Math.min(map.getZoom() + 2, 15) }); return; }
+  ciFitBounds([[w, s], [e, n]], { padding: 90, maxZoom: 14.5 });
 }
 function drawCamApi(span) {
   for (const mk of reg('camapi').markers) mk.remove();
@@ -1041,7 +1225,14 @@ function drawCamApi(span) {
     const d = ICONS.camera;
     const mk = mkMarker('camapi', rec.lat, rec.lon, 'pin-wrap',
       `<div class="pin" style="background:${d.bg};width:20px;height:20px">${d.svg}</div>`,
-      { size: [20, 20], onClick: () => openCamCard(rec) });
+      { size: [20, 20], onClick: () => openCamCard(rec),
+        preview: { cls: 'camera', title: rec.name || 'Camera',
+          badge: rec.streamUrl ? 'STREAM' : 'LIVE',
+          image: rec.imageUrl || null, mediaText: 'NO CACHED FRAME',
+          rows: [['Network', rec.networkName || rec.network || '—'],
+                 ['Area', [rec.region, rec.direction].filter(Boolean).join(' · ') || '—']],
+          richRows: [['Frame', 'cached snapshot — click for the live card']],
+          rich: previewRich('camera') } });
     mk.getElement().dataset.camId = rec.id;
     return mk;
   };
@@ -1154,6 +1345,12 @@ function toggleCamStream() {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCamCard(); });
 $('cam-card-close').onclick = () => closeCamCard();
 $('cam-stream-btn').onclick = () => toggleCamStream();
+/* CAMERA INTELLIGENCE VIEW (2026-12-30): the card is the small preview;
+   the expand button (or clicking the snapshot itself) hands the same
+   record to the full-screen detection view (camview.js). The view
+   restores this card on close. */
+$('cam-expand-btn').onclick = () => { if (camCard && window.CICamView) CICamView.open(camCard.rec); };
+$('cam-img').onclick = () => { if (camCard && window.CICamView) CICamView.open(camCard.rec); };
 
 /* ---------- public transit stops (/api/transit-stops) — zoom-gated layer ----------
    Same catalog pattern as the cameras: the GTFS stop catalog is NOT
@@ -1230,8 +1427,8 @@ async function fetchStops(key) {
 function expandStopCluster(c) {
   let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
   for (const p of c.items) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
-  if (e - w < 0.004 && n - s < 0.004) { map.flyTo({ center: [c.lon, c.lat], zoom: Math.min(map.getZoom() + 2, 15), duration: 650 }); return; }
-  map.fitBounds([[w, s], [e, n]], { padding: 90, maxZoom: 14.5, duration: 650 });
+  if (e - w < 0.004 && n - s < 0.004) { ciFlyTo({ center: [c.lon, c.lat], zoom: Math.min(map.getZoom() + 2, 15) }); return; }
+  ciFitBounds([[w, s], [e, n]], { padding: 90, maxZoom: 14.5 });
 }
 // One stop family: catalog stops (bbox-fetched) + the board's own OSM
 // stations. A rail station that coincides with a catalog stop (≤50 m and
@@ -1273,7 +1470,13 @@ function drawTransit(span) {
     const d = ICONS[icon];
     const mk = mkMarker('transit', stop.lat, stop.lon, 'pin-wrap',
       `<div class="pin" style="background:${d.bg};width:20px;height:20px">${d.svg}</div>`,
-      { size: [20, 20], onClick: () => openStopCard(stop) });
+      { size: [20, 20], onClick: () => openStopCard(stop),
+        preview: { cls: 'place', title: stop.name || 'Transit stop', mediaText: 'TRANSIT STOP',
+          rows: [['Modes', (stop.modes || []).join(' · ').toUpperCase() || '—'],
+                 ['Network', stop.networkName || stop.network || '—']],
+          richRows: [['Routes', ((stop.routes || []).map(r => r.name).slice(0, 4).join(' · ') || '—')],
+                     ['Area', stop.region || '—']],
+          rich: previewRich('transit') } });
     mk.getElement().dataset.stopId = stop.id;
     return mk;
   };
@@ -1875,7 +2078,12 @@ function lmPin(rec) {
   const bg = rec.famous ? '#E8B33C' : d.bg;
   return mkMarker('landmarks', rec.lat, rec.lon, 'pin-wrap',
     `<div class="pin" style="background:${bg};width:22px;height:22px">${d.svg}</div>`,
-    { size: [22, 22], popupHtml: lmPopup(rec) });
+    { size: [22, 22], popupHtml: lmPopup(rec),
+      preview: { cls: 'place', title: rec.name || 'Landmark', mediaText: 'LANDMARK',
+        rows: [['Category', (LM_CLS[rec.cls] && LM_CLS[rec.cls].label) || rec.cls || '—'],
+               ['Descriptor', (rec.note || rec.country || (rec.famous ? 'Famous landmark' : 'Catalog landmark')).slice(0, 56)]],
+        richRows: [['Tier', rec.famous ? 'FAMOUS' : 'Catalog']],
+        rich: previewRich('landmarks') } });
 }
 function drawLandmarks(s, z) {
   group('landmarks');
@@ -1967,7 +2175,7 @@ window.__openCampCard = async nameSub => { // QA handle: fly to a camp and open 
   const target = (nameSub ? humData.camps.find(c => c.name.toLowerCase().includes(String(nameSub).toLowerCase())) : null)
     || [...humData.camps].sort((a, b) => (b.population || 0) - (a.population || 0))[0];
   if (!target || !map) return null;
-  map.flyTo({ center: [target.lon, target.lat], zoom: 11, duration: 600 });
+  ciFlyTo({ center: [target.lon, target.lat], zoom: 11 });
   await new Promise(r => setTimeout(r, 2600));
   renderMap();
   const mk = (reg('humanitarian').markers || []).find(m => { const ll = m.getLngLat(); return Math.abs(ll.lat - target.lat) < 1e-4 && Math.abs(ll.lng - target.lon) < 1e-4 && m.getPopup(); });
@@ -2509,7 +2717,15 @@ function drawAircraft(s, z) {
     const ageMin = p.seen ? Math.max(0, Math.round((nowMs - p.seen) / 60000)) : 0;
     const stale = ageMin > 15;
     mkMarker('air', p.lat, p.lon, 'air-wrap', `<div class="air-pin" style="transform:rotate(${p.track || 0}deg);width:${px}px;height:${px}px;opacity:${stale ? 0.4 : 1}">${PLANE_SVG(col)}</div>`,
-      { size: [px + 4, px + 4], popupHtml: `<div class="pop-title">${esc(p.callsign || p.type || 'Aircraft')}</div><div class="pop-sub">${p.type ? esc(p.type) + ' · ' : ''}${p.size || 'large'}${p.alt != null ? ' · alt ' + p.alt + ' ft' : ''}${p.gs != null ? ' · ' + p.gs + ' kt' : ''}${p.mil ? ' · MILITARY' : ''}${p.src ? ' · ' + esc(p.src) : ''}${stale ? ' · STALE — last fix ' + ageMin + 'm ago' : ''}</div>` }); };
+      { size: [px + 4, px + 4],
+        preview: { cls: 'aircraft', title: p.callsign || p.type || 'Aircraft', mediaText: 'AIRCRAFT',
+          rows: [['Type', p.type || '—'], ['Altitude', p.alt != null ? p.alt + ' ft' : '—'],
+                 ['Speed', p.gs != null ? p.gs + ' kt' : '—'], ['Heading', (p.track || 0) + '°']],
+          richRows: [['Route', [p.origin || p.from || null, p.dest || p.to || null].filter(Boolean).join(' → ') || '—'],
+                     ['Data age', stale ? ageMin + ' min — STALE' : ageMin + ' min'],
+                     ['Class', (p.mil ? 'MILITARY · ' : '') + (p.size || 'large')]],
+          rich: previewRich('aircraft') },
+        popupHtml: `<div class="pop-title">${esc(p.callsign || p.type || 'Aircraft')}</div><div class="pop-sub">${p.type ? esc(p.type) + ' · ' : ''}${p.size || 'large'}${p.alt != null ? ' · alt ' + p.alt + ' ft' : ''}${p.gs != null ? ' · ' + p.gs + ' kt' : ''}${p.mil ? ' · MILITARY' : ''}${p.src ? ' · ' + esc(p.src) : ''}${stale ? ' · STALE — last fix ' + ageMin + 'm ago' : ''}</div>` }); };
   if (z <= 7) for (const c of clusterCells(pts, 0.16)) {
     if (c.single) drawPt(c.single);
     else clusterMarker('air', c.cluster.lat, c.cluster.lon, 'plane', c.cluster.n, 'AIR', () => expandCluster(c.cluster));
@@ -2533,7 +2749,15 @@ function drawVessels(s, z) {
       const ageMin = p.seen ? Math.max(0, Math.round((nowMs - p.seen) / 60000)) : 0;
       const stale = ageMin > 15;
       mkMarker('sea', p.lat, p.lon, 'air-wrap', `<div class="air-pin ship-pin" style="transform:rotate(${p.heading != null ? p.heading : (p.cog || 0)}deg);width:17px;height:17px;opacity:${stale ? 0.4 : 1}">${SHIP_SVG(col)}</div>`,
-        { size: [21, 21], popupHtml: `<div class="pop-title">${esc(p.name || ('MMSI ' + p.mmsi))}</div><div class="pop-sub">${esc(p.typeClass || 'other')}${p.sog != null ? ' · ' + p.sog + ' kt' : ''}${p.heading != null ? ' · hdg ' + p.heading + '°' : ''} · AIS (${esc(p.src || 'digitraffic')})${stale ? ' · STALE — last fix ' + ageMin + 'm ago' : ''}</div>` }); };
+        { size: [21, 21],
+          preview: { cls: 'ship', title: p.name || ('MMSI ' + p.mmsi), mediaText: 'VESSEL',
+            rows: [['Type', p.typeClass || 'other'], ['Course', (p.cog != null ? p.cog : (p.heading || 0)) + '°'],
+                   ['Speed', p.sog != null ? p.sog + ' kt' : '—']],
+            richRows: [['Heading', p.heading != null ? p.heading + '°' : '—'],
+                       ['Data age', stale ? ageMin + ' min — STALE' : ageMin + ' min'],
+                       ['Source', 'AIS · ' + (p.src || 'digitraffic')]],
+            rich: previewRich('vessels') },
+          popupHtml: `<div class="pop-title">${esc(p.name || ('MMSI ' + p.mmsi))}</div><div class="pop-sub">${esc(p.typeClass || 'other')}${p.sog != null ? ' · ' + p.sog + ' kt' : ''}${p.heading != null ? ' · hdg ' + p.heading + '°' : ''} · AIS (${esc(p.src || 'digitraffic')})${stale ? ' · STALE — last fix ' + ageMin + 'm ago' : ''}</div>` }); };
     if (z <= 7) for (const c of clusterCells(pts, 0.16)) {
       if (c.single) drawPt(c.single);
       else clusterMarker('sea', c.cluster.lat, c.cluster.lon, 'ship', c.cluster.n, 'SEA', () => expandCluster(c.cluster));
@@ -2670,6 +2894,40 @@ function drawParent(s) {
           distanceKm: p.distanceKm === 'null' || p.distanceKm === '' ? null : p.distanceKm, time: p.time || null, url: p.url || null })).addTo(map); });
     map.on('mouseenter', 'parent-points', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'parent-points', () => { map.getCanvas().style.cursor = ''; });
+    /* M2 feed-event hover (UI-3): the parent layer's events are a
+       GeoJSON layer (no DOM markers), so the dwell runs on the map's
+       own mousemove stream — same 250 ms rest rule, same settled-map
+       rule, rendered through CIHoverPreview.showAt. Content is the
+       feature's own properties: data already on the client. */
+    let evHoverTimer = null, evHoverKey = null;
+    map.on('mousemove', 'parent-points', e => {
+      const f = e.features && e.features[0]; if (!f) return;
+      const key = (f.properties.title || '') + '|' + f.geometry.coordinates.join(',');
+      if (key === evHoverKey) return;
+      evHoverKey = key;
+      if (evHoverTimer) clearTimeout(evHoverTimer);
+      evHoverTimer = setTimeout(() => {
+        if (!window.CIHoverPreview || !window.CIHoverPreview.showAt) return;
+        const rect = map.getContainer().getBoundingClientRect();
+        const p = f.properties;
+        CIHoverPreview.showAt(rect.left + e.point.x, rect.top + e.point.y, {
+          cls: 'event', title: p.title || 'Event', mediaText: 'FEED EVENT',
+          rows: [['Source', (p.source || '').replace(' · PARENT LAYER', '') || '—'],
+                 ['Age', p.time ? ago(p.time) || p.time : '—'],
+                 ['Distance', p.distanceKm != null && p.distanceKm !== 'null' && p.distanceKm !== '' ? p.distanceKm + ' km' : '—']],
+          richRows: [['Summary', (p.summary || '—').slice(0, 56)]],
+          rich: previewRich('event'),
+          onPin: () => { new maplibregl.Popup({ offset: 14, maxWidth: '300px' }).setLngLat(f.geometry.coordinates)
+            .setHTML(popup({ title: p.title, summary: p.summary, source: p.source,
+              distanceKm: p.distanceKm === 'null' || p.distanceKm === '' ? null : p.distanceKm, time: p.time || null, url: p.url || null })).addTo(map); },
+        });
+      }, 250);
+    });
+    map.on('mouseleave', 'parent-points', () => {
+      evHoverKey = null;
+      if (evHoverTimer) { clearTimeout(evHoverTimer); evHoverTimer = null; }
+      if (window.CIHoverPreview) CIHoverPreview.hide();
+    });
   }
   $('global-count') && ($('global-count').textContent = s.globalItems.length);
 }
@@ -2822,6 +3080,37 @@ function drawCables(s) {
      (drawSites / drawLandmarks).
    A layer toggled ON but below its floor is silent — it appears on
    zoom-in; no UI text anywhere. zoomend already re-runs renderMap(). */
+/* ---------- M4 — THE ZOOM DETAIL LADDER (UI-3, 2026-12-31) ----------
+   Written per-class ladder, audited across every board layer def and
+   the globe modules (globe-zoom.js carries the Cesium twin of this
+   table). Four phases per class:
+     AGGREGATE    — below the class floor minus ~2 zooms: the class is
+                    present only as clusters/counts (movement classes
+                    cluster; catalog classes are absent and their rail
+                    counts in the layers panel carry the truth).
+     CLASS        — the top tier only, where a tier exists (ZOOM_TIER:
+                    ranked universities / famous landmarks from z10.5);
+                    otherwise still aggregate.
+     INDIVIDUAL   — at the class floor (ZOOM_MIN): individual entities.
+     PREVIEW-RICH — floor + 1.5 (movement: z>=10.5; cameras: inside the
+                    full-fade span band): hover previews carry their
+                    rich rows; below it they carry basic rows only.
+   Floors (ZOOM_MIN, the single source): facilities z11 · infra/energy/
+   sites/humanitarian/outdoor points z12 · transit stops z12 (+ span
+   fade) · cameras span-only (40→30 km fade, no zoom floor, per spec) ·
+   movement (aircraft/vessels/trains) no floor, cluster <= z7 ·
+   geography lines/polygons (routes, rail, cables, evac, wx) no floor.
+   previewRich(cls) is the one gate the M2 preview builders consult. */
+const LADDER_RICH_ZOOM = { aircraft: 10.5, vessels: 10.5, camera: 0, transit: 13.5, landmarks: 13.5 };
+function previewRich(cls) {
+  if (!map) return false;
+  if (cls === 'camera') return camFade(viewportSpanKm()) >= 1; // rich only inside the full-fade band
+  const floor = LADDER_RICH_ZOOM[cls];
+  if (floor != null) return map.getZoom() >= floor;
+  return map.getZoom() >= 13; // generic place/event classes
+}
+window.__ciZoomLadder = { ZOOM_MIN_REF: () => ZOOM_MIN, previewRich, LADDER_RICH_ZOOM };
+
 const ZOOM_MIN = {
   // z11 — shelters + the facility classes (drawFacilities CATS / GROUND TRUTH)
   shelters: 11,
@@ -2975,6 +3264,22 @@ function activePreset() {
   }
   return null;
 }
+/* TERRAIN (Integration Wave 1, 2026-12-31) — the three ground toggles,
+   one applier. LOD budgets (locked pick N1-A): DEM ceiling z14; full
+   geometry inside ~3 km viewing distance, simplified to ~18 km, drape
+   only beyond (the engines' own level selection follows those bands);
+   vertical scale TRUE (exaggeration 1.0) — inflated relief is the cheap
+   tell. Enabling 3D pitches the board so the ground reads immediately;
+   disabling returns it flat. */
+function applyTerrainStates() {
+  if (!map) return;
+  try {
+    if (map.getLayer('ci-hillshade')) map.setLayoutProperty('ci-hillshade', 'visibility', vis.hillshade ? 'visible' : 'none');
+    for (const id of ['ci-satfloor', 'ci-naip']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis.satfloor ? 'visible' : 'none');
+    if (vis.terrain3d) { map.setTerrain({ source: 'mapterhorn-dem', exaggeration: 1.0 }); if (!map.getPitch()) map.easeTo({ pitch: 55, duration: 800 }); }
+    else if (map.getTerrain && map.getTerrain()) { map.setTerrain(null); if (map.getPitch()) map.easeTo({ pitch: 0, duration: 600 }); }
+  } catch (e) { console.error('terrain states:', e); }
+}
 async function applyPreset(name) {
   const t = presetTargets(name);
   const rvWas = !!(vis.radar || vis.satellite);
@@ -2988,6 +3293,7 @@ async function applyPreset(name) {
   }
   if (map && map.getLayer && map.getLayer('usgs-topo'))
     map.setLayoutProperty('usgs-topo', 'visibility', vis.usgs ? 'visible' : 'none');
+  applyTerrainStates();
   if (rvWas !== !!(vis.radar || vis.satellite) || (vis.radar || vis.satellite)) await applyRadar();
   renderLayerControl(); renderMap();
 }
@@ -3099,36 +3405,42 @@ function renderLayerControl() {
   if (lastGroup === 'GROUND TRUTH') html += sectorSectionHtml(s);
   // ADVANCED — ALL LAYERS: every snapshot class the curated groups don't
   // already cover. Same row language, default OFF — nothing gets buried.
+  // The section ALWAYS renders (Dec-28 rule: ADVANCED exists as the final
+  // section — not only when non-empty; gate-prod fix lane 2026-12-31):
+  // boards whose classes are all covered by the groups above (verified
+  // live: Rotterdam 100, New York 25) get the header + the honest
+  // all-covered state instead of a silently absent section.
   advDefsCache = computeAdvDefs(s);
+  html += '<div class="ml-group">ADVANCED — ALL LAYERS</div>';
   if (advDefsCache.length) {
-    html += '<div class="ml-group">ADVANCED — ALL LAYERS</div>';
     for (const def of advDefsCache) {
       const on = !!advVis[def.key];
       html += `<label class="ml-row${on ? '' : ' off'}"><input type="checkbox" data-advkey="${esc(def.key)}" ${on ? 'checked' : ''}><span class="ml-ic" style="background:${ICONS[def.icon].bg}">${ICONS[def.icon].svg}</span><span class="ml-name">${esc(def.name)}</span><span class="ml-count">${def.count}</span></label>`;
     }
+  } else {
+    html += '<div class="ml-drawer-note">Every class on this board is in a group above — nothing left over.</div>';
   }
   html += '<div class="ml-foot">Icons are all one size — size means nothing — with ONE stated exception: power-plant pins step up by capacity class (large ≥500 MW, heavy ≥2 GW). Shape + color say what it is. Solid lines = egress routes, dotted = objective routes. Amber lines = the transmission grid (bright = ≥220 kV backbone). Click a cluster to expand it. Sector rows gate every facility in that sector, OSM and global catalog alike.</div>';
-  html += `<div class="ml-group">TOOLS</div><button type="button" id="ml-measure" class="ml-tool-btn${measure.active ? ' on' : ''}">${measure.active ? 'MEASURE — ARMED (click map to drop points)' : 'MEASURE DISTANCE'}</button>`;
-  const mkOn = !!(window.BoardMarkup && BoardMarkup.isActive());
-  html += `<button type="button" id="ml-markup" class="ml-tool-btn${mkOn ? ' on' : ''}">${mkOn ? 'MARKUP — ON (drawing owns the pointer)' : 'MARKUP — DRAW ON THE MAP'}</button>`;
-  /* WATCH DEBRIEF (Debrief C, 2026-12-30): the session-timeline debrief
-     opens from this left selector set, so its panel docks LEFT (item 29). */
-  html += `<button type="button" id="ml-debrief-c" class="ml-tool-btn">WATCH DEBRIEF — THE SESSION TIMELINE</button>`;
+  html += '<div class="ml-foot">TERRAIN · Mapterhorn ground (per-source open licences) — full geometry &lt;3 km · simplified to 18 km · drape only beyond · true vertical scale. Imagery floor: Sentinel-2 (Copernicus) · NAIP (USGS, US only).</div>';
+  /* TOOLS tail RETIRED (WIRING-MAP §7 RETIRE-FORM; gate-prod fix lane
+     2026-12-31): the measure / markup / debrief-c DOOR buttons that used
+     to render here duplicated the rail slots — measure + markup doors
+     live in the TOOLS slot (rehome.js, real APIs: BoardMeasure.toggle /
+     BoardMarkup.toggle / BoardPins), Debrief C's door is at the FEED
+     foot. What stays below is CONTENT, not doors: the markup-visibility
+     layer row, the YOUR PINS section (board-pins.js) and the Ground
+     section (board-ground.js) — layer content with no other home. */
   html += `<label class="ml-row${vis.markup ? '' : ' off'}"><input type="checkbox" data-markupvis ${vis.markup ? 'checked' : ''}><span class="ml-ic" style="background:#FF7A29"></span><span class="ml-name">Markups on this board</span><span class="ml-count">${window.BoardMarkup ? BoardMarkup.count() : 0}</span></label>`;
   // YOUR PINS (2026-12-28): the operator's saved places — section markup +
   // wiring owned by board-pins.js; absent module = absent section.
   if (window.BoardPins) html += BoardPins.layerHtml();
+  if (window.CIGround) html += CIGround.layerHtml();
   html += panelDoorsHtml();
   layerCtlEl.innerHTML = html;
-  const mBtn = layerCtlEl.querySelector('#ml-measure');
-  if (mBtn) mBtn.onclick = () => { setMeasureActive(!measure.active); renderLayerControl(); };
-  const mkBtn = layerCtlEl.querySelector('#ml-markup');
-  if (mkBtn) mkBtn.onclick = () => { if (window.BoardMarkup) BoardMarkup.toggle(); renderLayerControl(); };
-  const dbcBtn = layerCtlEl.querySelector('#ml-debrief-c');
-  if (dbcBtn) dbcBtn.onclick = () => { if (window.CIDebriefC) CIDebriefC.toggle(); };
   const mkVis = layerCtlEl.querySelector('input[data-markupvis]');
   if (mkVis) mkVis.onchange = () => { vis.markup = mkVis.checked; if (window.BoardMarkup) BoardMarkup.applyVisibility(); renderLayerControl(); };
   if (window.BoardPins) BoardPins.wireLayer(layerCtlEl);
+  if (window.CIGround) CIGround.wireLayer(layerCtlEl);
   for (const btn of layerCtlEl.querySelectorAll('button[data-preset]')) btn.onclick = () => { applyPreset(btn.dataset.preset); };
   for (const btn of layerCtlEl.querySelectorAll('button[data-door]')) btn.onclick = () => {
     const door = btn.dataset.door;
@@ -3145,6 +3457,8 @@ function renderLayerControl() {
     if (input.dataset.key === 'radar' || input.dataset.key === 'satellite') { await applyRadar(); }
     if (input.dataset.key === 'usgs' && map && map.getLayer('usgs-topo'))
       map.setLayoutProperty('usgs-topo', 'visibility', vis.usgs ? 'visible' : 'none');
+    if (input.dataset.key === 'hillshade' || input.dataset.key === 'terrain3d' || input.dataset.key === 'satfloor')
+      applyTerrainStates();
     renderLayerControl(); renderMap();
   };
   for (const input of layerCtlEl.querySelectorAll('input[data-advkey]')) input.onchange = () => {
@@ -3199,24 +3513,42 @@ function removeRvLayers() {
 }
 function stopRv() { if (rv.timer) { clearInterval(rv.timer); rv.timer = null; } }
 function paintRvChip() {
+  /* D-1 FAULT ISOLATION (UI-3, 2026-12-31 — the Dec-30 demo failure):
+     the radar chip is a decorative readout riding the board load path.
+     EVERY part of its paint is wrapped: a throw anywhere in here (null
+     target, a frame index out of range after a refetch shrank the
+     frame list, a markup variant from mixed asset versions) degrades
+     the chip silently and can NEVER take down board load. Do not add
+     unguarded DOM or frame access to this function. */
+  try {
   const chip = $('rv-chip'); if (!chip) return;
   if (!vis.radar && !vis.satellite) { chip.hidden = true; return; }
+  /* Every element write here is guarded (2026-12-30 hardening): this chip
+     is a decorative readout — if any part of its markup is absent (mixed
+     asset versions, a markup variant), the chip degrades silently instead
+     of throwing inside the board load path and killing the whole board. */
   const lbl = $('rv-label');
-  if (rv.source === 'iem') lbl.textContent = 'RADAR · NEXRAD COMPOSITE (IEM FALLBACK) · LIVE MOSAIC';
-  else if (rv.source === 'rainviewer') {
-    const parts = [];
-    if (vis.radar && rv.frames.length) { const nowcFrom = rv.frames.length - rv.nowcastCount; parts.push((rv.idx >= nowcFrom && rv.nowcastCount ? 'RADAR FORECAST · ' : 'RADAR · ') + rvTime(rv.frames[rv.idx].time)); }
-    if (vis.satellite && rv.satFrames.length) parts.push('SAT IR · ' + rvTime(rv.satFrames[rv.satIdx].time));
-    lbl.textContent = parts.join('  +  ') || 'RADAR · LOADING…';
-  } else lbl.textContent = 'RADAR UNAVAILABLE FROM THIS NETWORK';
-  $('rv-play').textContent = rv.playing ? '❚❚' : '▶';
+  if (lbl) {
+    if (rv.source === 'iem') lbl.textContent = 'RADAR · NEXRAD COMPOSITE (IEM FALLBACK) · LIVE MOSAIC';
+    else if (rv.source === 'rainviewer') {
+      const parts = [];
+      if (vis.radar && rv.frames.length && rv.frames[rv.idx]) { const nowcFrom = rv.frames.length - rv.nowcastCount; parts.push((rv.idx >= nowcFrom && rv.nowcastCount ? 'RADAR FORECAST · ' : 'RADAR · ') + rvTime(rv.frames[rv.idx].time)); }
+      if (vis.satellite && rv.satFrames.length && rv.satFrames[rv.satIdx]) parts.push('SAT IR · ' + rvTime(rv.satFrames[rv.satIdx].time));
+      lbl.textContent = parts.join('  +  ') || 'RADAR · LOADING…';
+    } else lbl.textContent = 'RADAR UNAVAILABLE FROM THIS NETWORK';
+  }
+  const play = $('rv-play');
+  if (play) play.textContent = rv.playing ? '❚❚' : '▶';
   chip.hidden = false;
+  } catch (e) { console.warn('rv-chip paint failed (isolated, non-fatal):', e); }
 }
 function rvTick() {
+  try { // D-1: the 800 ms tick must never throw into the board's timers
   if (!rv.playing || rv.source !== 'rainviewer' || !map) return;
   if (vis.radar && rv.frames.length) { rv.idx = (rv.idx + 1) % rv.frames.length; const s = map.getSource('ci-radar'); if (s && s.setTiles) s.setTiles([rvTile(rv.frames[rv.idx], 'radar')]); }
   if (vis.satellite && rv.satFrames.length) { rv.satIdx = (rv.satIdx + 1) % rv.satFrames.length; const s = map.getSource('ci-sat'); if (s && s.setTiles) s.setTiles([rvTile(rv.satFrames[rv.satIdx], 'sat')]); }
   paintRvChip();
+  } catch (e) { console.warn('rv tick failed (isolated, non-fatal):', e); }
 }
 async function applyRadar() {
   if (!map) return;
@@ -3250,7 +3582,7 @@ async function applyRadar() {
   }
   paintRvChip();
 }
-setInterval(() => { if (map && (vis.radar || vis.satellite) && Date.now() - rv.lastFetch > 10 * 60e3) applyRadar(); }, 60000);
+setInterval(() => { if (map && (vis.radar || vis.satellite) && Date.now() - rv.lastFetch > 10 * 60e3) { try { const pr = applyRadar(); if (pr && pr.catch) pr.catch(e => console.warn('radar refetch failed (isolated, non-fatal):', e)); } catch (e) { console.warn('radar refetch failed (isolated, non-fatal):', e); } } }, 60000);
 { const pb = $('rv-play'); if (pb) pb.onclick = () => { rv.playing = !rv.playing; paintRvChip(); }; }
 
 /* ---------- MEASURE — click-to-measure on the board ----------
@@ -3297,7 +3629,8 @@ function drawMeasure() {
     if (!measure.active && !measure.pts.length) bar.hidden = true;
     else {
       const t = measureTotals();
-      $('measure-text').textContent = !measure.pts.length ? 'Click the map to drop points · Esc clears'
+      const mt = $('measure-text');
+      if (mt) mt.textContent = !measure.pts.length ? 'Click the map to drop points · Esc clears'
         : measure.pts.length === 1 ? '1 POINT · click to extend the line'
         : `TOTAL ${fmtKm(t.total)} · LAST LEG ${fmtKm(t.last.km)} · BRG ${String(Math.round(t.last.brg)).padStart(3, '0')}° · ${measure.pts.length} PTS`;
       bar.hidden = false;
@@ -3341,8 +3674,8 @@ function selectRoute(id, fit) {
      panel showed it in place; the drawer must not swallow it. */
   if (selectedRoute && PANEL_DOORS.open !== 'plans') { PANEL_DOORS.open = 'plans'; renderLayerControl(); }
   renderMap(); renderRoutePanel();
-  if (selectedRoute && fit && routeBounds[selectedRoute]) map.fitBounds(routeBounds[selectedRoute],
-    { padding: { left: 270, top: 100, right: 280, bottom: 255 }, duration: 700 });
+  if (selectedRoute && fit && routeBounds[selectedRoute]) ciFitBounds(routeBounds[selectedRoute],
+    { padding: { left: 270, top: 100, right: 280, bottom: 255 } });
 }
 /* ---------- No-flicker swaps (Joshua, Note 7 — feed/panel half, 2026-12-29) ----------
    The snapshot re-renders this page every 90 s and every pan/zoom re-scopes
@@ -3600,8 +3933,10 @@ function renderLocalFeed(preserveScroll){
          continents from the camera — gate the flight like every other
          far jump. Viewport-scoped rows are near by construction and the
          gate's prefetch is a fast local no-op for them. */
-      const o = { center: [it.lon, it.lat], zoom: Math.max(map.getZoom(), 9), duration: 700 };
-      if (window.CrucixJump) window.CrucixJump.gatedFlyTo(map, o); else map.flyTo(o);
+      /* M3: the one eased helper — it hands far jumps to the jump gate
+         itself and scales duration by distance (was: gated call with a
+         fixed 700 ms for every distance). */
+      ciFlyTo({ center: [it.lon, it.lat], zoom: Math.max(map.getZoom(), 9) });
     }
   });
   if (window.FeedScope) fetch('/assets/places-lite.json').then(r => r.json()).then(j => { boardFeedScope.places = j; updateBoardFeedChip(); }).catch(() => {});
@@ -3835,8 +4170,8 @@ async function renderAll() {
   if (humBoardKey !== b.id) { humBoardKey = b.id; humData = { camps: [] }; fetchHumanitarian(b); }
   if (lmBoardKey !== b.id) { lmBoardKey = b.id; lmData = { records: [] }; fetchLandmarks(b); }
   if (framedFor !== b.id) { // Frame once per board — re-renders must never yank the operator's view.
-    map.fitBounds(boundsForRadius(b.center, b.radiusKm),
-      { padding: { left: 270, top: 100, right: 280, bottom: 255 }, duration: 400 });
+    ciFitBounds(boundsForRadius(b.center, b.radiusKm),
+      { padding: { left: 270, top: 100, right: 280, bottom: 255 } });
     framedFor = b.id;
   }
   renderMap();

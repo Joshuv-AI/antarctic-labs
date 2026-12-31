@@ -27,6 +27,20 @@
 (function () {
   'use strict';
   window.GlobeKit = {
-    esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); },
+    /* Shared chrome tokens (UI-3 globe chrome convergence, 2026-12-31):
+       the values the board chrome already uses — Osiris-family navy
+       panel, aurora accent, quiet label text. Globe modules that draw
+       CHROME (chips, badges, status text) read colours from here
+       instead of inventing per-module hexes; data colours on the globe
+       itself are untouched. New chrome in globe modules must use these. */
+    chrome: {
+      panelBg: 'rgba(10,17,26,0.96)',
+      panelBorder: 'rgba(87,230,201,0.35)',
+      accent: '#57e6c9',
+      text: '#dbe7f3',
+      muted: '#7d93a8',
+      font: 'system-ui,-apple-system,"Segoe UI",sans-serif',
+    },
   };
 })();

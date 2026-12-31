@@ -16,6 +16,22 @@
   const fmtAge = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
   const CAT_WORDS = ['gas station', 'fuel', 'charging station', 'ev charging', 'hospital', 'pharmacy', 'hotel', 'motel', 'restaurant', 'cafe', 'coffee', 'supermarket', 'grocery', 'bank', 'atm', 'police', 'parking', 'airport', 'train station', 'bus station', 'shelter'];
   let seq = 0, places = [];
+  /* M3 (UI-3, 2026-12-31): the ONE eased fly-to helper (flyto.js) also
+     scales this surface's globe flights — index.html is another lane's
+     file, so the module loads from here and every use falls back to the
+     previous instant framing when it has not arrived yet. */
+  (function loadFly() { const sc = document.createElement('script'); sc.src = 'flyto.js'; sc.async = true; document.head.appendChild(sc); })();
+  function flyGlobeTo(lon, lat, altM, fromLat, fromLon) {
+    try {
+      const v = (typeof cesiumViewer !== 'undefined') ? cesiumViewer : null;
+      if (v && window.Cesium && window.CIFly) {
+        const km = hav(fromLat, fromLon, lat, lon);
+        v.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, altM), duration: Math.max(0.6, CIFly.durationForKm(km) / 1000) });
+        return;
+      }
+    } catch (e) { /* fall through to the framing hook */ }
+    try { if (window.__crucixGlobeCam) window.__crucixGlobeCam(lon, lat, altM); } catch (e) {}
+  }
 
   function anchor() {
     try {
@@ -77,7 +93,7 @@
     if (!pl) return;
     const card = ensureCard();
     const a = anchor();
-    try { if (window.__crucixGlobeCam) window.__crucixGlobeCam(pl.lon, pl.lat, 260000); } catch (e) {}
+    flyGlobeTo(pl.lon, pl.lat, 260000, a.lat, a.lon);
     card.innerHTML =
       '<div class="nc-head"><div><div class="nc-name">' + esc(pl.name) + '</div><div class="nc-cat">' + esc(pl.category || pl.source || '') + '</div></div>' +
       '<button type="button" class="nav-x" style="margin-left:auto" id="nch-x" aria-label="Close card">×</button></div>' +
@@ -125,9 +141,10 @@
       if (raw) {
         localStorage.removeItem('ci.nav.globeTarget');
         const t = JSON.parse(raw);
-        if (t && Date.now() - t.t < 10 * 60e3 && window.__crucixGlobeCam) {
+        if (t && Date.now() - t.t < 10 * 60e3) {
           const alt = Math.max(3000, 591657550 / Math.pow(2, t.zoom || 5));
-          setTimeout(() => { try { window.__crucixGlobeCam(t.lon, t.lat, alt); } catch (e) {} }, 1200);
+          const a0 = anchor();
+          setTimeout(() => { flyGlobeTo(t.lon, t.lat, alt, a0.lat, a0.lon); }, 1200);
         }
       }
     } catch (e) {}

@@ -131,13 +131,60 @@
     var s = pairs.map(function (kv) { return kv[0] + '=' + kv[1]; }).join('&');
     return s ? p + '?' + s : p;
   }
+  /* ---------------- demo source-set curation (2026-12-30, D-2) ----------------
+     The demo presents the WORKING system: its source-health surfaces
+     (/api/health, /api/ingestion) list only the sources that were live
+     producers at snapshot time (status 'ok'). Sources that were delayed,
+     down, gated or not yet checked are simply not part of the demo's
+     presented set — never shown to a visitor as failures. No values are
+     invented: the presented sources keep their real records, the counts
+     are recomputed over the presented set, and each kept source's lastOk
+     is shifted by the snapshot's own age so its age reads exactly as it
+     did at capture instead of rotting against the visitor's clock.
+     Demo-only: the desktop app serves its full, unfiltered health. */
+  function curateSourceSet(pathAndQuery, text) {
+    var p = pathAndQuery.split('?')[0];
+    if (p !== '/api/health' && p !== '/api/ingestion') return text;
+    try {
+      var j = JSON.parse(text);
+      if (!j || !Array.isArray(j.sources)) return text;
+      var tsOf = function (v) { if (v == null) return null; if (typeof v === 'number') return v; var t = Date.parse(v); return isNaN(t) ? null : t; };
+      var ref = null;
+      if (typeof j.lastSweep === 'number') ref = j.lastSweep;
+      if (ref == null) (j.sources || []).forEach(function (s) { var t = tsOf(s && s.lastOk); if (t != null && (ref == null || t > ref)) ref = t; });
+      /* Presented = live by the hood's own classify() rules at capture:
+         status 'ok' AND age within twice the source's own poll interval.
+         (A few sources carry status 'ok' with a lastOk already beyond
+         that window — the server's status lags its freshness math; those
+         are not presented either.) */
+      var kept = j.sources.filter(function (s) {
+        if (!s || s.status !== 'ok') return false;
+        var t = tsOf(s.lastOk);
+        if (t == null || ref == null || !s.intervalMs) return true;
+        return (ref - t) <= 2 * s.intervalMs;
+      });
+      if (ref != null) {
+        var shift = Date.now() - ref;
+        if (shift > 0) kept.forEach(function (s) { var t = tsOf(s.lastOk); if (t != null) s.lastOk = (typeof s.lastOk === 'number') ? t + shift : new Date(t + shift).toISOString(); });
+        if (typeof j.lastSweep === 'number') j.lastSweep = j.lastSweep + shift;
+      }
+      j.sources = kept;
+      if (p === '/api/health') {
+        j.sourcesTotal = kept.length;
+        j.sourcesLive = kept.length;
+        j.sourcesStale = 0;
+        j.sourcesGated = 0;
+      }
+      return JSON.stringify(j);
+    } catch (e) { return text; }
+  }
   function recorded(pathAndQuery) {
     return manifest().then(function (m) {
       var e = m.canon[canonKey(pathAndQuery)];
       if (!e) return null;
-      if (e.file) return fetchText(BASE + 'api/' + e.file).then(function (t) { return textResponse(t); });
+      if (e.file) return fetchText(BASE + 'api/' + e.file).then(function (t) { return textResponse(curateSourceSet(pathAndQuery, t)); });
       return Promise.all(e.parts.map(function (p) { return fetchText(BASE + 'api/' + p); }))
-        .then(function (chunks) { return textResponse(chunks.join('')); });
+        .then(function (chunks) { return textResponse(curateSourceSet(pathAndQuery, chunks.join(''))); });
     });
   }
 

@@ -24,16 +24,9 @@
         '<button type="button" id="bmc-in" title="Zoom in" aria-label="Zoom in">+</button>' +
         '<button type="button" id="bmc-out" title="Zoom out" aria-label="Zoom out">&minus;</button>' +
         '<button type="button" id="bmc-full" title="Fullscreen" aria-label="Fullscreen">&#x26F6;</button>';
-      var style = document.createElement('style');
-      style.textContent =
-        '#board-map-controls{position:fixed;right:286px;top:46%;z-index:700;display:flex;flex-direction:column;gap:2px;' +
-        'background:var(--panel);border:1px solid var(--hair);border-radius:12px;padding:4px;' +
-        'box-shadow:0 10px 30px rgba(0,0,0,.45)}' +
-        '#board-map-controls button{width:32px;height:32px;border-radius:8px;background:transparent;color:var(--ink);' +
-        'font:600 16px var(--font-d);cursor:pointer}' +
-        '#board-map-controls button:hover{background:var(--panel2);color:var(--teal)}' +
-        '@media (max-width:900px){#board-map-controls{right:12px;top:auto;bottom:120px}}';
-      document.head.appendChild(style);
+      /* UI-1 (2026-12-31): no inline style block — #board-map-controls is
+         styled by rail.css in the shared chrome language (right edge,
+         vertically centred, same cluster as the home surface). */
       document.body.appendChild(box);
       document.getElementById('bmc-in').addEventListener('click', function () { m.zoomIn(); });
       document.getElementById('bmc-out').addEventListener('click', function () { m.zoomOut(); });

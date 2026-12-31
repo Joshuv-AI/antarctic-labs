@@ -60,10 +60,14 @@ function clearMarkerSet(set){ set.forEach(m => { try{ m.remove(); }catch(_){} })
 function elFromHTML(html){ const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 function flyToLL(lat, lon, zoom){
   if (cesiumViewer && window.Cesium){
-    cesiumViewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, 2800000), duration: 1.6 });
+    /* UI-3 FLYTO-PATCH (UI-2 adoption, 2026-12-31): the fixed 1.6s becomes
+       CIFly's distance-scaled duration law, origin = current camera. */
+    let dur = 1.6;
+    if (window.CIFly){ try{ const pc = cesiumViewer.camera.positionCartographic; if (pc) dur = Math.max(0.6, CIFly.durationForKm(CIFly.havKm(Cesium.Math.toDegrees(pc.latitude), Cesium.Math.toDegrees(pc.longitude), lat, lon)) / 1000); }catch(_){} }
+    cesiumViewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, 2800000), duration: dur });
     return;
   }
-  if (mapReady && map) map.flyTo({ center: [lon, lat], zoom });
+  if (mapReady && map){ if (window.CIFly) CIFly.to(map, { center: [lon, lat], zoom }); else map.flyTo({ center: [lon, lat], zoom }); }
 }
 /* View center for the chrome (locator, readout, compass): the globe camera
    when it exists, else the home setting, else a neutral world center.
@@ -451,7 +455,8 @@ function renderMapLayers(){
   state.pendingDossiers.forEach(id=>{ const ev=byId.get(id); if(ev) openEventDetail(ev); }); state.pendingDossiers.clear();
 }
 function drawWedges(){
-  const g = $('#wedge-group'); if(!state.snap){ g.innerHTML=''; return; }
+  const g = $('#wedge-group'); if(!g) return; /* wedges retired (R4, redesign 2026-12-31): node removed from index.html; guard keeps legacy callers safe */
+  if(!state.snap){ g.innerHTML=''; return; }
   const alerts = [...(state.snap.alerts||[])].sort((a,b)=>(num(b.score)??0)-(num(a.score)??0)).slice(0,2);
   const W = innerWidth;
   if (!mapReady || !map){ g.innerHTML=''; return; }
@@ -713,7 +718,7 @@ function renderPanels(){
     const pts = events.filter(e=>num(e.lat)!=null).map(e=>[e.lon,e.lat]);
     if(pts.length>1 && mapReady && map){
       const b = pts.reduce((acc,p)=>acc.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
-      map.fitBounds(b, { padding: 80 });
+      if (window.CIFly) CIFly.fit(map, b, { padding: 80 }); else map.fitBounds(b, { padding: 80 });
     }
   }
   updateLiveInd();
@@ -746,7 +751,9 @@ setInterval(()=>{ const clockEl = $('#clock'); if (clockEl) clockEl.textContent 
 function doFocusFlight(focus){
   if (!focus || num(focus.lat) == null || num(focus.lon) == null) return;
   if (cesiumViewer && window.Cesium){
-    cesiumViewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, focus.lat, num(focus.zoom) != null && num(focus.zoom) >= 7 ? 900000 : 3500000), duration: 1.8 });
+    let focusDur = 1.8;
+    if (window.CIFly){ try{ const pc = cesiumViewer.camera.positionCartographic; if (pc) focusDur = Math.max(0.6, CIFly.durationForKm(CIFly.havKm(Cesium.Math.toDegrees(pc.latitude), Cesium.Math.toDegrees(pc.longitude), focus.lat, focus.lon)) / 1000); }catch(_){} }
+    cesiumViewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, focus.lat, num(focus.zoom) != null && num(focus.zoom) >= 7 ? 900000 : 3500000), duration: focusDur });
     return;
   }
   if (!mapReady || !map) return;
@@ -763,6 +770,7 @@ function youtubeId(url){ if(!url) return null; const m=String(url).match(/(?:you
 function tileSig(t){ return JSON.stringify(t); }
 function renderRailDiff(tiles){
   const rail=$('#presentation-rail'), inner=$('#rail-tiles');
+  if(!rail || !inner) return; /* guarded (redesign 2026-12-31): node is deletion-ready; see coordinator note */
   const wanted=new Map(tiles.map(t=>[t.tileId,t]));
   for(const [id,rec] of [...state.tileEls]){ if(!wanted.has(id)){ rec.el.remove(); state.tileEls.delete(id); } }
   tiles.forEach(t=>{
@@ -777,7 +785,7 @@ function renderRailDiff(tiles){
       if(t.kind==='dossier'){ const ev=findEvent(t.eventId); if(ev) openEventDetail(ev); else if(t.eventId) state.pendingDossiers.add(t.eventId); }
     }
   });
-  $('#rail-count').textContent = tiles.length?`(${tiles.length})`:'';
+  const rc=$('#rail-count'); if(rc) rc.textContent = tiles.length?`(${tiles.length})`:'';
   rail.hidden = tiles.length===0;
   /* P-10: first tile is the focal tile (corner brackets) */
   inner.querySelectorAll('.ptile').forEach((el,i)=>el.classList.toggle('focal', i===0));
@@ -1089,7 +1097,7 @@ function loadCesium(){
 }
 async function showGlobe(){
   globeActive = true;
-  $('#wedge-layer').style.display = 'none'; /* wedges were flat-map geometry; the flat parent is gone */
+  const wl = $('#wedge-layer'); if (wl) wl.style.display = 'none'; /* wedges retired (R4): node removed from index.html; guarded */
   const gv = $('#globe-view'); gv.hidden = false;
   const ok = await loadCesium();
   if (!globeActive) return; /* user flipped back while Cesium was loading */

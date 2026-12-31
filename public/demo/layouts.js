@@ -228,8 +228,14 @@
   }
 
   /* ---------------- menu ---------------- */
+  /* Gate-prod fix (2026-12-31): the module used to bail entirely when
+   * #layouts-btn was absent — true on board.html, where the sysmenu
+   * Layouts action then had no target at all. Now: the button is used
+   * when present (home / terminal, unchanged); when absent, rehome.js
+   * creates one in the board's writer vault and this module still
+   * builds the menu and exposes window.CILayouts {open, close, toggle}
+   * as the direct door rail.js calls. */
   var btn = document.getElementById('layouts-btn');
-  if (!btn) return;
   var menu = document.createElement('div');
   menu.id = 'lx-menu';
   menu.hidden = true;
@@ -335,27 +341,42 @@
     }).catch(function (e) { setNote('Layouts store unreachable: ' + e.message, true); render(); });
   }
 
+  var justOpened = false;   // see the document click closer below
   function open() {
     menuOpen = true; menu.hidden = false;
-    var r = btn.getBoundingClientRect();
-    menu.style.top = (r.bottom + 6) + 'px';
-    if (system === 'terminal') menu.style.left = Math.max(8, r.left - 120) + 'px';
-    else menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
-    btn.setAttribute('aria-pressed', 'true'); btn.classList.add('active');
+    /* Gate-prod fix (2026-12-31): when the open comes from the rail
+     * sysmenu item (the board's only door), that same click keeps
+     * bubbling to the document closer below and would instantly close
+     * the menu it just opened — the target is neither the menu nor the
+     * button. Swallow document clicks until this dispatch unwinds. */
+    justOpened = true;
+    setTimeout(function () { justOpened = false; }, 0);
+    var r = btn ? btn.getBoundingClientRect() : null;
+    if (r && (r.width || r.height)) {
+      menu.style.top = (r.bottom + 6) + 'px';
+      if (system === 'terminal') menu.style.left = Math.max(8, r.left - 120) + 'px';
+      else menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    } else {
+      /* No visible button to anchor to (the board's vault node is
+         display:none): anchor under the rail's system corner instead. */
+      menu.style.top = '64px'; menu.style.left = ''; menu.style.right = '12px';
+    }
+    if (btn) { btn.setAttribute('aria-pressed', 'true'); btn.classList.add('active'); }
     refresh();
   }
   function close() {
     menuOpen = false; menu.hidden = true;
-    btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('active');
+    if (btn) { btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('active'); }
   }
-  btn.addEventListener('click', function () { menuOpen ? close() : open(); });
+  if (btn) btn.addEventListener('click', function () { menuOpen ? close() : open(); });
+  window.CILayouts = { open: open, close: close, toggle: function () { menuOpen ? close() : open(); } };
   document.addEventListener('click', function (e) {
-    if (!menuOpen) return;
+    if (!menuOpen || justOpened) return;
     /* A target no longer in the document was detached by the menu's own
      * re-render during this very click (LOAD/SAVE/DELETE rebuild the menu
      * DOM synchronously) — that click was inside the menu; never close. */
     if (!document.contains(e.target)) return;
-    if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close();
+    if (!menu.contains(e.target) && (!btn || (e.target !== btn && !btn.contains(e.target)))) close();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menuOpen) close(); });
 

@@ -65,8 +65,35 @@
   }, 800);
   setTimeout(function () { clearInterval(poll); }, 120000);
 
+  /* M4 — ZOOM DETAIL LADDER, globe twin (UI-3, 2026-12-31). The board's
+     written ladder (board.js, ZOOM_MIN / LADDER_RICH_ZOOM) in Cesium
+     bands: AGGREGATE = B0–B1 (aggregates + highest-severity only),
+     CLASS = B2 (top tiers materialise), INDIVIDUAL = B3 (catalog
+     classes render individually — the band the catalog modules already
+     gate on via atLeast('B3')), PREVIEW-RICH = B4. Per-class minimum
+     bands below are the audit result across the globe-* modules: core
+     situational classes have no floor (they ARE the global picture);
+     dense catalogs floor at B3; the densest (landmarks/universities
+     full catalogs) keep their top tier at B2, full set at B3. */
+  var LADDER_MIN_BAND = {
+    events: 'B0', clusters: 'B0', cables: 'B0', airspace: 'B0', wx: 'B0', pins: 'B0', wanted: 'B0',
+    movement: 'B0', space: 'B0', radio: 'B1', internet: 'B1', exchanges: 'B1', rail: 'B2',
+    energy: 'B2', sites: 'B3', landmarks: 'B3', universities: 'B3', humanitarian: 'B3',
+    imagery: 'B2', terrain: 'B2', radar: 'B1',
+  };
+  var LADDER_PHASE = { B0: 'aggregate', B1: 'aggregate', B2: 'class', B3: 'individual', B4: 'preview-rich' };
+
   window.CIZoom = {
     band: function () { return current; },
+    ladderPhase: function () { return LADDER_PHASE[current]; },
+    ladderMinBand: function (cls) { return LADDER_MIN_BAND[cls] || 'B0'; },
+    ladderAllows: function (cls) {
+      var min = LADDER_MIN_BAND[cls];
+      if (!min) return true;
+      return BANDS.indexOf(current) >= BANDS.indexOf(min);
+    },
+    previewRich: function () { return current === 'B4'; },
+    LADDER_MIN_BAND: LADDER_MIN_BAND,
     atLeast: function (minBand) {
       return BANDS.indexOf(current) >= BANDS.indexOf(minBand);
     },

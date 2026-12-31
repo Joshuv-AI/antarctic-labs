@@ -554,17 +554,13 @@
   loadBrief();
   setInterval(loadBrief, 60000);
 
-  /* The rail is a permanent floating card: open it on load, and stop the
-     sheet-coordination from closing it when the detail/layers sheets open —
-     those sheets float OVER the rail (higher z), the rail stays. The TODAY
-     button itself still toggles the rail via panels-loader's own logic. */
-  function openRail() {
-    var p = $('#today-panel'), b = $('#today-btn');
-    if (p && p.hidden && b) b.click();
-  }
-  setTimeout(openRail, 900);
-  setTimeout(openRail, 2200);
-  setTimeout(openRail, 4000);
+  /* UI-1 (2026-12-31): the presentation rail this block used to keep
+     permanently open is SUPERSEDED by the CIRail system (rail.js) — the
+     resting screen is the bare map (D1), the TODAY stack rehomes behind
+     the rail's BRIEF door in UI-2, and nothing auto-opens at load. The
+     rail BRIEF card content above (renderBrief) stays: it is BRIEF panel
+     content, not chrome. CICloseToday keeps its historical no-op shape
+     for any caller that still probes it. */
   try { window.CICloseToday = function () {}; } catch (e) {}
 
   /* ---------------- layers panel: search filter + info popovers ------------- */

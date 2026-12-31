@@ -1136,7 +1136,7 @@
     var txt = h('div', 'vb-gate-txt');
     txt.appendChild(h('div', 'vb-gate-title', 'LIVE TRADING — LOCKED'));
     txt.appendChild(h('div', 'vb-gate-sub',
-      'Not part of this build, and nothing on this screen can turn it on. Live mode unlocks only with Joshua’s explicit go-ahead and his own exchange keys, entered by him on the PC. Until then this lab runs on fake money only.'));
+      'Not part of this build, and nothing on this screen can turn it on. Live mode unlocks only with the operator’s explicit go-ahead and their own exchange keys, entered by them on this PC. Until then this lab runs on fake money only.'));
     g.appendChild(txt);
     return g;
   }

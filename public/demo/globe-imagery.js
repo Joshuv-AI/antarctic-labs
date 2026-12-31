@@ -62,6 +62,20 @@
 
   function floorM() { return store.floor; }
 
+  /* PROVEN-FLOOR EXTENSION (Integration Wave 1, 2026-12-31): another
+     module (globe-terrain.js) may lower the floor when a FINER imagery
+     source has actually loaded a tile through the page — the same
+     proof standard as the GIBS probe above, never a promise. The floor
+     only ever drops, and the reason is recorded for the status readout. */
+  function noteProvenFloor(m, why) {
+    if (!isFinite(m) || m <= 0 || m >= store.floor) return false;
+    store.floor = m;
+    store.floorWhy = why || 'finer imagery proven';
+    try { if (store.viewer) store.viewer.scene.screenSpaceCameraController.minimumZoomDistance = m; } catch (e) {}
+    try { if (store.viewer) store.viewer.scene.requestRender(); } catch (e) {}
+    return true;
+  }
+
   /* Probe: fetch one real GIBS tile (through the page, so the browser's
      own network path is what gets proven) for the current view center at
      level 5. Only a loaded image counts — an error or a hang proves
@@ -107,9 +121,12 @@
     if (store.chip) return store.chip;
     var el = document.createElement('div');
     el.id = 'globe-floor-chip';
+    /* Chrome colours converge on the shared GlobeKit tokens (UI-3,
+       2026-12-31); layout/typography of the chip are unchanged. */
+    var TK = (window.GlobeKit && GlobeKit.chrome) || { panelBg: 'rgba(10,17,26,0.96)', panelBorder: 'rgba(87,230,201,0.35)', text: '#dbe7f3' };
     el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:70;' +
       'display:none;align-items:center;gap:10px;padding:7px 10px 7px 12px;border-radius:4px;' +
-      'background:rgba(6,14,22,.92);border:1px solid rgba(120,200,230,.35);color:#cfe8f2;' +
+      'background:' + TK.panelBg + ';border:1px solid ' + TK.panelBorder + ';color:' + TK.text + ';' +
       'font:11px "Space Grotesk",ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;';
     var txt = document.createElement('span');
     txt.textContent = 'Globe is at its sharp limit here — street detail lives on the flat map';
@@ -270,10 +287,11 @@
 
   window.CIGlobeImagery = {
     floorM: floorM,
+    noteProvenFloor: noteProvenFloor,
     handoff: handoffToBoard,
     refined: function () { return store.refined; },
     stats: function () {
-      return { floorM: store.floor, refined: store.refined, probeTries: store.probeTries,
+      return { floorM: store.floor, floorWhy: store.floorWhy || null, refined: store.refined, probeTries: store.probeTries,
         maxLevel: GIBS_MAX_LEVEL, layerPresent: !!store.layer };
     },
     _attach: attach,

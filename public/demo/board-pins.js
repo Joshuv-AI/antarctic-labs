@@ -318,8 +318,8 @@
     }
     var unl = S.pins.filter(function (x) { return !x.lists.length; }).length;
     if (unl) h += '<label class="ml-row' + (S.hidden.has('__unlisted') ? ' off' : '') + '"><input type="checkbox" data-pinlist="__unlisted"' + (S.hidden.has('__unlisted') ? '' : ' checked') + '><span class="ml-ic" style="background:#31435C"></span><span class="ml-name">Unlisted</span><span class="ml-count">' + unl + '</span></label>';
-    h += '<button type="button" id="ml-pin-drop" class="ml-tool-btn' + (S.pinMode ? ' on' : '') + '">' + (S.pinMode ? 'PIN ARMED — CLICK THE MAP TO DROP IT' : 'DROP A PIN') + '</button>';
-    h += '<button type="button" id="ml-pin-lists" class="ml-tool-btn' + (S.panelOpen ? ' on' : '') + '">YOUR LISTS — SEARCH · JUMP · MANAGE</button>';
+    /* DROP A PIN / YOUR LISTS doors live in the TOOLS rail slot (rehome.js,
+       via BoardPins.setPinMode / BoardPins.setPanel) — not duplicated here. */
     return h;
   }
   function wireLayer(root) {
@@ -329,10 +329,6 @@
     root.querySelectorAll('input[data-pinlist]').forEach(function (cb) { cb.onchange = function () {
       cb.checked ? S.hidden.delete(cb.dataset.pinlist) : S.hidden.add(cb.dataset.pinlist); saveHidden(); render(); refreshLayer(); if (S.panelOpen) paintPanel();
     }; });
-    var drop = root.querySelector('#ml-pin-drop');
-    if (drop) drop.onclick = function () { setPinMode(!S.pinMode); };
-    var lists = root.querySelector('#ml-pin-lists');
-    if (lists) lists.onclick = function () { setPanel(!S.panelOpen); refreshLayer(); };
   }
 
   /* ---------- drop gestures + popup injection ---------- */

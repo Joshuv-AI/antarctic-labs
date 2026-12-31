@@ -327,5 +327,50 @@
     });
   }
 
-  window.CrucixJump = { gatedFlyTo, gatedFitBounds, prefetch };
+  /* ---------------- M5: no pop-in, extended to data layers ----------------
+   * The jump gate's discipline was basemap-only: hold until the ground
+   * can paint. M5 (UI-3, 2026-12-31) extends the same discipline to the
+   * DEFAULT DATA LAYERS: after any camera move settles, watchSettle()
+   * measures the time until the map reports its sources loaded and an
+   * idle frame has rendered — the moment the default set is actually
+   * painted — and records it as window.__lastSettlePaint =
+   * { ms, ok, at }. The P2 budget is 600 ms: ok = ms <= 600. The board
+   * renders its default set in ONE pooled pass with fadeDuration 0
+   * (board.js), so there is no staggered fade-in to hide behind — this
+   * watch is the measurement that proves it, run on every moveend.
+   * It never blocks the camera or the render; it only measures. */
+  const SETTLE_BUDGET_MS = 600;
+  function watchSettle(map) {
+    if (!map || map.__ciSettleWatch) return;
+    map.__ciSettleWatch = true;
+    let settleStart = null;
+    map.on('movestart', () => { settleStart = performance.now(); });
+    map.on('moveend', () => {
+      const t0 = settleStart != null ? settleStart : performance.now();
+      settleStart = null;
+      const started = performance.now();
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true;
+        const ms = Math.round(performance.now() - t0);
+        window.__lastSettlePaint = { ms, ok: ms <= SETTLE_BUDGET_MS, budgetMs: SETTLE_BUDGET_MS, at: Date.now() };
+      };
+      const poll = () => {
+        if (done) return;
+        let loaded = false;
+        try { loaded = map.loaded(); } catch (e) { loaded = true; }
+        if (loaded) {
+          // One rendered frame past loaded() before calling it painted.
+          try { map.once('render', finish); map.triggerRepaint(); } catch (e) { finish(); }
+          setTimeout(finish, 120);
+          return;
+        }
+        if (performance.now() - started > 4000) { finish(); return; } // honest cap: record the miss, never hang
+        setTimeout(poll, 60);
+      };
+      poll();
+    });
+  }
+
+  window.CrucixJump = { gatedFlyTo, gatedFitBounds, prefetch, watchSettle };
 })();

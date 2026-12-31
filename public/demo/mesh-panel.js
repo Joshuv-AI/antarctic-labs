@@ -252,8 +252,8 @@
     // offline route presets
     p.querySelectorAll('[data-route]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var dest = b.dataset.route === 'west' ? { lat: 28.8022, lon: -81.3331 } : { lat: 28.7922, lon: -81.3131 };
-        post('/api/mesh/route', { from: { lat: 28.8175, lon: -81.3231 }, to: dest }).then(function (r) {
+        var dest = b.dataset.route === 'west' ? { lat: 40.6975, lon: -74.0160 } : { lat: 40.6875, lon: -73.9960 };
+        post('/api/mesh/route', { from: { lat: 40.7128, lon: -74.0060 }, to: dest }).then(function (r) {
           var out = p.querySelector('#mesh-route-out');
           if (r.route && r.route.ok) { S.routeMsg = r.route.reasoning; if (window.BoardMesh) window.BoardMesh.showRoute(r.route.line); }
           else { S.routeMsg = (r.route && (r.route.reasoning || r.route.error)) || 'no route'; if (window.BoardMesh) window.BoardMesh.showRoute(null); }

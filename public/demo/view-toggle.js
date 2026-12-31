@@ -13,8 +13,10 @@
      board-nav.js's Globe button already writes and nav-home.js already
      consumes on arrival (globe frames where the board was left).
 
-   PLACEMENT — the right-edge map-controls cluster on each surface
-   (#map-controls on the globe, #board-map-controls on the board).
+   PLACEMENT — UI-1 (2026-12-31): the bottom-left view cluster's
+   #ci-vt-slot on each surface (the globe ⇄ board flip is a view
+   control, WIRING-MAP §0). Falls back to the right-edge map-controls
+   cluster (#map-controls / #board-map-controls) if the slot is absent.
    The corners were audited first: on the board every corner is spoken
    for (top-right + bottom-right stack behind the data column, left
    corners carry the layers control and the feed tile — the same audit
@@ -32,13 +34,13 @@
 
   /* ---------------- globe surface (index.html) ---------------- */
   function buildGlobeButton() {
-    var cluster = document.getElementById('map-controls');
+    var cluster = document.getElementById('ci-vt-slot') || document.getElementById('map-controls');
     if (!cluster || document.getElementById('vt-toggle')) return true;
     if (!document.getElementById('globe-view')) return true; // not the globe page
     var b = document.createElement('button');
     b.type = 'button';
     b.id = 'vt-toggle';
-    b.textContent = '🗺';
+    b.textContent = 'BOARD'; b.className = 'ci-vc-btn';
     b.title = 'Flat board — switch to the flat map view';
     b.setAttribute('aria-label', 'Switch to the flat board map');
     b.addEventListener('click', function () {
@@ -58,13 +60,13 @@
     try { return (typeof map !== 'undefined') ? map : null; } catch (e) { return null; }
   }
   function buildBoardButton() {
-    var cluster = document.getElementById('board-map-controls');
-    if (!cluster) return false; // board-revamp.js builds it once the map is up — keep waiting
+    var cluster = document.getElementById('ci-vt-slot') || document.getElementById('board-map-controls');
+    if (!cluster) return false; // slot is static HTML; fallback waits for board-revamp.js's cluster
     if (document.getElementById('vt-toggle')) return true;
     var b = document.createElement('button');
     b.type = 'button';
     b.id = 'vt-toggle';
-    b.textContent = '🌐';
+    b.textContent = 'GLOBE'; b.className = 'ci-vc-btn';
     b.title = 'Globe — switch to the globe view';
     b.setAttribute('aria-label', 'Switch to the globe view');
     b.addEventListener('click', function () {

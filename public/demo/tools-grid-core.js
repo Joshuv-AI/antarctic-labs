@@ -95,24 +95,31 @@ function validLatLon(lat, lon) {
 // havKm()/bearingDeg(), re-implemented here so the core stays
 // environment-free (the task's reuse rule: core never imports
 // browser files).
-function havKm(a, b) {
+// NAMES (fix lane 2026-12-31): these helpers are gridHavKm/gridBearingDeg
+// in source, NOT havKm/bearingDeg. The generated browser build is a
+// classic script: a top-level `function havKm` here silently OVERWROTE
+// board.js's global havKm (the [lat,lon]-array form) on every page that
+// loads both — board measure totals went NaN and the M6 dossier
+// gesture's distance check never passed. The GridCore export keeps the
+// havKm/bearingDeg property names, so consumers are unchanged.
+function gridHavKm(a, b) {
   const R = 6371;
   const dLa = (b.lat - a.lat) * DEG, dLo = (b.lon - a.lon) * DEG;
   const s = Math.sin(dLa / 2) * Math.sin(dLa / 2) +
     Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
-function bearingDeg(a, b) {
+function gridBearingDeg(a, b) {
   const dLo = (b.lon - a.lon) * DEG, la1 = a.lat * DEG, la2 = b.lat * DEG;
   const y = Math.sin(dLo) * Math.cos(la2);
   const x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dLo);
   return (Math.atan2(y, x) / DEG + 360) % 360;
 }
 function leg(a, b) {
-  const km = havKm(a, b);
+  const km = gridHavKm(a, b);
   return {
     km, mi: km * 0.621371192, nm: km / 1.852,
-    bearing: bearingDeg(a, b), backBearing: bearingDeg(b, a),
+    bearing: gridBearingDeg(a, b), backBearing: gridBearingDeg(b, a),
   };
 }
 function metersPerDegLat(lat) {
@@ -553,7 +560,7 @@ const GridCore = {
   latLonToUtm, utmToLatLon, utmZone, bandLetter, toMgrs, parseMgrs,
   toMaidenhead, parseMaidenhead,
   toPlusCode, parsePlusCode,
-  detect, convert, havKm, bearingDeg, leg,
+  detect, convert, havKm: gridHavKm, bearingDeg: gridBearingDeg, leg,
   metersPerDegLat, metersPerDegLon,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = GridCore;

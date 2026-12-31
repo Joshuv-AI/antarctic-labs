@@ -68,11 +68,11 @@
       '<div class="tzg-cols">' +
         '<div class="tzg-left">' +
           '<div class="tzg-cap">POINT A</div>' +
-          '<div class="tzg-field"><input type="text" class="tzg-input" data-pt="a" placeholder="28.8129, -81.3224" spellcheck="false" autocomplete="off">' +
+          '<div class="tzg-field"><input type="text" class="tzg-input" data-pt="a" placeholder="40.7128, -74.0060" spellcheck="false" autocomplete="off">' +
           '<span class="tzg-chip" data-chip="a" hidden></span></div>' +
           '<div class="tzg-status" data-status="a"></div>' +
           '<div class="tzg-cap tzg-cap-b">POINT B</div>' +
-          '<div class="tzg-field"><input type="text" class="tzg-input" data-pt="b" placeholder="17R MM 68541 87299 · EL98it15 · 76WWRM7H+526" spellcheck="false" autocomplete="off">' +
+          '<div class="tzg-field"><input type="text" class="tzg-input" data-pt="b" placeholder="18T WL 83959 07350 · FN20xr91 · 87G7PX7V+4J7" spellcheck="false" autocomplete="off">' +
           '<span class="tzg-chip" data-chip="b" hidden></span></div>' +
           '<div class="tzg-status" data-status="b"></div>' +
           '<div class="tzg-abcard">' +

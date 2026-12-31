@@ -538,7 +538,20 @@
   };
 
   /* ---- adoption ---- */
+  /* UI-2 REHOME (2026-12-31, WIRING-MAP §7 / ruling C2): the tile system
+   * is RETIRED from the home/board/country default surfaces IN CODE —
+   * no surface on those pages is adopted, so no .tile-shell is ever
+   * built there and the resident columns stay plain DOM for the rail
+   * slots (rehome.js) to carry. The engine itself stays alive for the
+   * Tools workspace (tools.js calls CITiles.relayout(), guarded) and
+   * for any future workspace-internal adoption. Saved tile layouts for
+   * the retired pages map to nothing on the new surfaces: the stored
+   * keys are dropped on sight so stale state can never be applied or
+   * crash a later read — capture() then honestly returns null. */
+  var RETIRED_PAGE = (PAGE === 'board' || PAGE === 'home');
+  if (RETIRED_PAGE) { try { localStorage.removeItem(LS_KEY); saved = null; } catch (e) {} }
   function adoptStatic() {
+    if (RETIRED_PAGE) return;
     if (PAGE === 'board') {
       adopt(document.getElementById('feed-col'), 'board-feed', 'LOCAL FEED', 'BL');
       /* Right side = TWO floating tiles, not the retired BOARD DATA
@@ -548,12 +561,16 @@
        * are ignored by adopt()/apply() as unknown ids. */
       adopt(document.getElementById('media-col'), 'board-media', 'MEDIA IN VIEW', 'TR');
       adopt(document.getElementById('risk-col'), 'board-risk', 'REGION AT RISK', 'TR');
+    adopt(document.getElementById('ground-col'), 'board-ground', 'GROUND CHANGE', 'TR');
+    adopt(document.getElementById('ground-watch-col'), 'board-ground-watch', 'WATCHLIST', 'TR');
+    adopt(document.getElementById('ground-sim-col'), 'board-ground-sim', 'GROUND LIKE THIS', 'TR');
     } else if (PAGE === 'home') {
       adopt(document.getElementById('feed-col'), 'home-feed', 'INTEL FEED', 'TL');
       adopt(document.getElementById('data-col'), 'home-data', 'DATA', 'TR');
     }
   }
   function adoptLayers() {
+    if (RETIRED_PAGE) return; /* UI-2: board layers panel stays a plain panel for the LAYERS rail slot */
     var el = document.querySelector('.map-layers');
     if (!el || tiles['board-layers']) return;
     // RELOCATE out of the MapLibre control container (Note 6 fix): the
