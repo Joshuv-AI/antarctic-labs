@@ -590,16 +590,16 @@ PAGES["/tower-of-babel"] = {
 <p>The library is curated, not just accumulated. Works are organised into seven collections and hundreds of hand-built reading collections and shelves; classification and repair passes run continuously, and land as dated entries in the curation stream below. Readers get a book-style reader with listening, highlights and citations in five styles; researchers get a public API and a standard OAI-PMH scholarly feed.</p>
 <h2>The collections</h2>
 <ul>
-<li><a href="/tower-of-babel/collections/books">Books</a> — 81,631 works of classic literature, philosophy, and foundational documents</li>
-<li>Sacred Texts — the scriptures and sacred writings of every tradition, shelved within <a href="/tower-of-babel/collections/books">Books</a></li>
-<li><a href="/tower-of-babel/collections/papers">Papers</a> — 1,130,210 scientific and scholarly papers</li>
-<li><a href="/tower-of-babel/collections/declassified">Declassified</a> — 26,294 government documents released into the public record</li>
-<li><a href="/tower-of-babel/collections/law">Law</a> — 1,277,197 statutes, codes, and legal texts</li>
-<li><a href="/tower-of-babel/collections/reference">Reference</a> — 41,137 encyclopedias, dictionaries, and reference works</li>
-<li><a href="/tower-of-babel/collections/documents">Documents</a> — 363 foundational and historical documents</li>
-<li><a href="/tower-of-babel/collections/podcasts">Podcasts</a> — 1,091 long-form conversation transcripts</li>
+<li><a href="/tower-of-babel/library">Books</a> — 81,631 works of classic literature, philosophy, and foundational documents</li>
+<li>Sacred Texts — the scriptures and sacred writings of every tradition, shelved within <a href="/tower-of-babel/library">Books</a></li>
+<li><a href="/tower-of-babel/library">Papers</a> — 1,130,210 scientific and scholarly papers</li>
+<li><a href="/tower-of-babel/library">Declassified</a> — 26,294 government documents released into the public record</li>
+<li><a href="/tower-of-babel/library">Law</a> — 1,277,197 statutes, codes, and legal texts</li>
+<li><a href="/tower-of-babel/library">Reference</a> — 41,137 encyclopedias, dictionaries, and reference works</li>
+<li><a href="/tower-of-babel/library">Documents</a> — 363 foundational and historical documents</li>
+<li><a href="/tower-of-babel/library">Podcasts</a> — 1,091 long-form conversation transcripts</li>
 </ul>
-<p><a href="/tower-of-babel/collections">All collections</a></p>
+<p><a href="/tower-of-babel/library">All collections — browse the library</a></p>
 <p><a href="/tower-of-babel/library">Browse the library</a> · <a href="/tower-of-babel/library/suggest">Suggest an entry</a> · <a href="/tower-of-babel/api">API for agents</a> · <a href="/tower-of-babel/donate">Support the Tower</a></p>
 ${curationStreamHtml(esc)}
 ${PREFERRED_SOURCE_LINE}`,
@@ -621,15 +621,15 @@ PAGES["/tower-of-babel/library"] = {
 </ul>
 <h2>The collections</h2>
 <ul>
-<li><a href="/tower-of-babel/collections/law">Law</a> — 1,277,197 works</li>
-<li><a href="/tower-of-babel/collections/papers">Papers</a> — 1,130,210 works</li>
-<li><a href="/tower-of-babel/collections/books">Books</a> — 81,631 works</li>
-<li><a href="/tower-of-babel/collections/reference">Reference</a> — 41,138 works</li>
-<li><a href="/tower-of-babel/collections/declassified">Declassified</a> — 26,294 works</li>
-<li><a href="/tower-of-babel/collections/podcasts">Podcasts</a> — 1,091 works</li>
-<li><a href="/tower-of-babel/collections/documents">Documents</a> — 363 works</li>
+<li><a href="/tower-of-babel/library">Law</a> — 1,277,197 works</li>
+<li><a href="/tower-of-babel/library">Papers</a> — 1,130,210 works</li>
+<li><a href="/tower-of-babel/library">Books</a> — 81,631 works</li>
+<li><a href="/tower-of-babel/library">Reference</a> — 41,138 works</li>
+<li><a href="/tower-of-babel/library">Declassified</a> — 26,294 works</li>
+<li><a href="/tower-of-babel/library">Podcasts</a> — 1,091 works</li>
+<li><a href="/tower-of-babel/library">Documents</a> — 363 works</li>
 </ul>
-<p><a href="/tower-of-babel/collections">All collections</a> · <a href="/tower-of-babel/authors">Authors</a> · <a href="/tower-of-babel/guides">Guides</a> · <a href="/text-of-the-day">Text of the Day</a></p>
+<p><a href="/tower-of-babel/library">All collections — browse the library</a> · <a href="/tower-of-babel/library">Authors</a> · <a href="/text-of-the-day">Text of the Day</a></p>
 <p><a href="/tower-of-babel/library/suggest">Suggest an entry</a> · <a href="/tower-of-babel/library/research">API access and keys</a></p>`,
 };
 
