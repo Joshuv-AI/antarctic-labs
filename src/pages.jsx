@@ -309,7 +309,7 @@ function preloadEntryText(a, signal) {
     .catch(() => false);
 }
 // ----- Tower of Babel ------------------------------------------------------
-export function TowerOfBabel({ go, onReady }) {
+export function TowerOfBabel({ go, onReady, interior = false }) {
   // The combined Tower page: landing content + full library section below.
   // The library section manages its own catalog loading and reports ready
   // via onReady once the first 50 rows paint.
@@ -318,7 +318,7 @@ export function TowerOfBabel({ go, onReady }) {
   // library section, whose search/filter state drives the background.
   const helixApiRef = useRef(null);
   return (
-    <main className="page-shell inner-page tower-light tower-combined" id="main-content" tabIndex={-1}>
+    <main className={`page-shell inner-page tower-light tower-combined${interior ? " tower-interior" : ""}`} id="main-content" tabIndex={-1}>
       <section className="inner-hero section tower-landing-hero tower-helix-band">
         {/* Helix background (2026-11-12): a fixed full-page backdrop
             for the whole Tower page (Joshua's full-page extension) —

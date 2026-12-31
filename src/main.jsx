@@ -749,7 +749,7 @@ function App() {
         {/* The library lives on the main Tower page now — the /library path
             renders the same combined page. */}
         {path === "/tower-of-babel/library" && (
-          <TowerOfBabel go={go} onReady={handleTowerReady} />
+          <TowerOfBabel interior go={go} onReady={handleTowerReady} />
         )}
         {matchedPattern === "/tower-of-babel/library/:id" && (
           <LibraryArtifact
