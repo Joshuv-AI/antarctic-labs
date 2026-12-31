@@ -1365,6 +1365,24 @@ function TowerBookCard({ a, go, wide = false, onOpen }) {
             {a.year || ""}
           </div>
         ) : null}
+        {(() => {
+          const rights = a.rights_status
+            ? a.rights_status.replace(/_/g, " ")
+            : null;
+          const text = a.download_url
+            ? a.collection === "PODCASTS"
+              ? "Full transcript"
+              : "Full text"
+            : null;
+          if (!rights && !text) return null;
+          return (
+            <div className="tower-book-rights">
+              {rights}
+              {rights && text ? " · " : ""}
+              {text}
+            </div>
+          );
+        })()}
       </div>
       <button
         type="button"
@@ -2916,6 +2934,10 @@ function TowerLibrarySection({ go, onReady, helixApiRef }) {
   // intersects with every other axis exactly like a curated selection
   // (the two bitsets AND into memberBitsSel below).
   const [shelfKey, setShelfKey] = useState("");
+  // Discovery shelf-open (restored with the zone, pass 3): while a
+  // shelf panel is open the browse/results layout below hides —
+  // TowerDiscovery's own retained contract via onShelfChange.
+  const [shelfOpen, setShelfOpen] = useState(false);
   // Papers field/subfield/type selection (2026-11-15 collections
   // package): the Papers lane's subcategories are the design's
   // two-level subject map (12 fields, ~60 subfields) plus a type
@@ -6503,6 +6525,14 @@ function TowerLibrarySection({ go, onReady, helixApiRef }) {
       </section>
     </>
   );
+  // Discovery renders ONLY in the untouched state (2026-11-19
+  // selection law at page level): no search text, no collection
+  // bucket, no era. Any declared intent unmounts it and the
+  // results own the page; clearing back to empty restores it.
+  // Sub-selections (collKey/shelfKey/paperKey) are only reachable
+  // through a bucket, so bucketFilter === "" already implies them.
+  const untouched =
+    query === "" && bucketFilter === "" && eraFilter === "";
   return (
     <>
       <section className="tower-index section">
@@ -6646,9 +6676,20 @@ function TowerLibrarySection({ go, onReady, helixApiRef }) {
                 toggle, filters, results, footer. The TowerDiscovery
                 component below is retained in the file for reference
                 but is no longer rendered anywhere. */}
+            {untouched && (
+              <TowerDiscovery
+                artifacts={artifacts}
+                towerData={towerData}
+                countsFinal={countsFinal}
+                go={go}
+                onBrowse={browseTo}
+                onShelfChange={setShelfOpen}
+              />
+            )}
             <div
               className="tower-browse-layout"
               id="tower-results"
+              style={shelfOpen ? { display: "none" } : undefined}
             >
               {/* Unified filter revamp (2026-10-25, visual only): the desktop
                   "Zoom in" sidebar is retired. Format lanes now render once,
