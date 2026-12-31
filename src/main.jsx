@@ -269,6 +269,7 @@ const DonatePage = lazyPage("DonatePage");
 const Government = lazyPage("Government");
 const ContactPage = lazyPage("ContactPage");
 const ProClaimPage = lazyPage("ProClaimPage");
+const DownloadPage = lazyPage("DownloadPage");
 const RightsPage = lazyPage("RightsPage");
 const TowerApiPage = lazyPage("TowerApiPage");
 // Doc pages (2026-12-29, homepage pass 4; MERGED 2026-12-30): the
@@ -830,6 +831,7 @@ function App() {
             the library's. */}
         {path === "/contact" && <NewBackgroundVideo rest />}
         {path === "/pro/claim" && <NewBackgroundVideo rest />}
+        {path === "/download" && <NewBackgroundVideo rest />}
         {/* Trust pages (restored 2026-11-20 on Joshua's order): Privacy,
             Terms and Rights & Sources carry the same resting Aurora
             background as About and Contact — the inner-page background
@@ -861,6 +863,9 @@ function App() {
         )}
         {path === "/pro/claim" && (
           <ProClaimPage go={go} />
+        )}
+        {path === "/download" && (
+          <DownloadPage go={go} />
         )}
         {path === "/terms" && (
           <TermsPage go={go} />

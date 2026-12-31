@@ -260,7 +260,7 @@ function mapFeedTerminal(feed) {
       {
         ...baked["Market-moving wire"],
         items: wireItems,
-        note: "The terminal's market wire — the shared feed filtered to market-moving stories (markets, the Fed, inflation, earnings, energy, crypto), scored and deduplicated by story: the same lane the terminal's own news desk reads.",
+        note: "Headlines that cleared the relevance bar in the shared wire's economic lane — scored, deduplicated by story, source-graded, exactly as the store carries them.",
       },
     ];
     const asOf =
@@ -705,27 +705,26 @@ const VIEWS = {
         title: "Stress strip",
         kind: "stress",
         rows: [
-          { label: "VIX", value: "18.43", change: "+19.44%", up: true },
-          { label: "Oil", value: "80.98", change: "+1.36%", up: true },
-          { label: "Gold", value: "3,590", change: "−0.36%", up: false },
-          { label: "Bitcoin", value: "49,232", change: "−0.01%", up: false },
-          { label: "Dollar (DXY)", value: "107.44", change: "+0.98%", up: true },
+          { label: "VIX", value: "16.95", change: "+14.37%", up: true },
+          { label: "Oil", value: "80.45", change: "−0.59%", up: false },
+          { label: "Gold", value: "3,600", change: "−1.28%", up: false },
+          { label: "Bitcoin", value: "48,392.8", change: "−1.72%", up: false },
+          { label: "Dollar (DXY)", value: "106.393", change: "+0.31%", up: true },
         ],
-        note: "The five gauges that price the world's mood — read from the terminal's quote lane (Yahoo Finance, delayed ~15 min) at publication, Dec 31, 2026. The live pulse replaces this snapshot the moment the feed lands.",
+        note: "The five gauges that price the world's mood — read from the intelligence wire's stress strip at publication.",
       },
       {
         icon: "chart",
         title: "World indices",
         kind: "stress",
         rows: [
-          { label: "DAX", value: "26,585", change: "+3.09%", up: true },
-          { label: "Russell 2000", value: "2,610", change: "−2.94%", up: false },
-          { label: "Nasdaq Composite", value: "24,392", change: "−2.55%", up: false },
-          { label: "Euro Stoxx 50", value: "6,301", change: "+2.07%", up: true },
-          { label: "S&P 500", value: "7,241", change: "−1.86%", up: false },
-          { label: "Shanghai Composite", value: "3,611", change: "+1.50%", up: true },
+          { label: "S&P 500", value: "7,430.93", change: "+0.71%", up: true },
+          { label: "Dow", value: "50,539.15", change: "+0.86%", up: true },
+          { label: "Nasdaq Composite", value: "25,187.15", change: "+0.63%", up: true },
+          { label: "Nasdaq-100", value: "28,003.51", change: "+0.50%", up: true },
+          { label: "Nikkei 225", value: "60,615.39", change: "+0.70%", up: true },
         ],
-        note: "Snapshot · Dec 31, 2026. The biggest movers among 15 world indices in the terminal's indices lane at publication (Yahoo Finance, delayed ~15 min; daily bars end-of-day). The live pulse replaces this snapshot the moment the feed lands.",
+        note: "Snapshot · Dec 29, 2026. Official daily closes for Dec 24, 2026 — the latest date all five series publish — from FRED (Federal Reserve Economic Data). FRED posts closes after the fact, so the reporting lag is printed, not hidden.",
       },
       {
         icon: "curve",
@@ -733,26 +732,27 @@ const VIEWS = {
         kind: "stress",
         rows: [
           { label: "3M", value: "4.46", change: "+0 bp", up: true },
-          { label: "6M", value: "4.66", change: "+4 bp", up: true },
-          { label: "1Y", value: "4.82", change: "+8 bp", up: true },
-          { label: "2Y", value: "4.98", change: "+15 bp", up: true },
-          { label: "5Y", value: "5.04", change: "+17 bp", up: true },
-          { label: "7Y", value: "5.12", change: "+17 bp", up: true },
-          { label: "10Y", value: "5.21", change: "+15 bp", up: true },
-          { label: "20Y", value: "5.62", change: "+12 bp", up: true },
-          { label: "30Y", value: "5.59", change: "+12 bp", up: true },
+          { label: "6M", value: "4.66", change: "+0 bp", up: true },
+          { label: "1Y", value: "4.77", change: "+2 bp", up: true },
+          { label: "2Y", value: "4.85", change: "−1 bp", up: false },
+          { label: "5Y", value: "4.86", change: "−1 bp", up: false },
+          { label: "7Y", value: "4.93", change: "+0 bp", up: true },
+          { label: "10Y", value: "5.04", change: "+1 bp", up: true },
+          { label: "20Y", value: "5.46", change: "+1 bp", up: true },
+          { label: "30Y", value: "5.43", change: "+1 bp", up: true },
         ],
-        note: "Snapshot · Dec 31, 2026. Treasury par yields for Dec 31, 2026 from the U.S. Treasury's official daily curve, with the one-day move in basis points. The Treasury publishes with a lag, so the curve is dated, not live.",
+        note: "Snapshot · Dec 29, 2026. Treasury par yields for Dec 24, 2026 from FRED (Federal Reserve Economic Data), with the one-day move in basis points. The Treasury publishes with a lag, so the curve is dated, not live.",
       },
       {
         icon: "radio",
         title: "Market-moving wire",
         kind: "signals",
         items: [
-          { title: "Prediction shift: Will Bitcoin reach $85,000 by December 31, 2026?", source: "polymarket", age: "25m" },
-          { title: "Prediction shift: Israel x Iran ceasefire continues through January 31, 2027?", source: "polymarket", age: "25m" },
+          { title: "Trump Ordered U.S. Forces to Strike Cuba and Said He Won't Block Congress' Chip Bill. Stocks Fell.", source: "IB Times", age: "7h" },
+          { title: "Vance, Bessent Reportedly Proposed Direct Talks With Iran in Attempt To Avoid 'Escalation'", source: "IB Times", age: "13h" },
+          { title: "Why South Korea's students have lost faith in another leader", source: "DW", age: "15h" },
         ],
-        note: "Snapshot · Dec 31, 2026 — the market lane's latest published shifts at publication: prediction-market moves the shared wire scored highest in its economic lane. The live pulse replaces this snapshot the moment the feed lands.",
+        note: "Headlines that cleared the relevance bar — scored, deduplicated by story, source-graded. The shared wire's economic lane, exactly as the store carries it.",
       },
     ],
     pulseFootnote:
@@ -1099,7 +1099,7 @@ export default function Homepage() {
               <a className="hp-btn hp-btn-primary" href={demoHref}>
                 {h.primaryCta}
               </a>
-              <a className="hp-btn" href="#download">
+              <a className="hp-btn" href="/download">
                 {h.secondaryCta}
               </a>
             </div>

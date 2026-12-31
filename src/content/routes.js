@@ -98,6 +98,11 @@ export const routeMeta = {
     description:
       "Claim a Central Intelligence / Finance Terminal Pro key: prove the purchase with your checkout email and Stripe session id and leave with a working key.",
   },
+  "/download": {
+    title: `Download — Antarctic Labs Desktop | ${SITE_NAME}`,
+    description:
+      "Download the Antarctic Labs desktop app for Windows: Central Intelligence and the Finance Terminal in one free, local-first install. Version 1.1.0, with the published SHA-256.",
+  },
   "/terms": {
     title: `Terms of Use — Central Intelligence | ${SITE_NAME}`,
     description:
@@ -166,6 +171,7 @@ export const routes = [
   "/privacy",
   "/contact",
   "/pro/claim",
+  "/download",
   "/terms",
   "/rights-and-sources",
   // Legacy aliases (/systems, /history, /operator, /field-interests,

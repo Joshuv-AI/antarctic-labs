@@ -388,6 +388,27 @@ ${faqSection(HOME_FAQS)}
 </details>`,
   },
 
+  "/download": {
+    path: "/download",
+    title: "Download — Antarctic Labs Desktop | ANTARCTIC LABS",
+    description:
+      "Download the Antarctic Labs desktop app for Windows: Central Intelligence and the Finance Terminal in one free, local-first install. Version 1.1.0, with the published SHA-256.",
+    body: `<h1>Take it with you.</h1>
+<p>The full system as a standalone Windows app — Central Intelligence and the Finance Terminal in one download. Local-first: no account for the free tier, and your data stays on your machine.</p>
+<h2>The file</h2>
+<p>Antarctic Labs Desktop, version 1.1.0 — released December 31, 2026. One zip for Windows, 382,593,621 bytes (382.6 MB). Free — the same free tier as the web demo.</p>
+<p><a href="https://downloads.antarctic-labs.com/agent-dashboard-v1.1.0.zip">Download for Windows — Free</a></p>
+<p>SHA-256: f0580eb7ffa1de25348a5cde11c4cc633934e54fc94c3a0a5e02d35a3ffc15d0 — the same hash printed in the app's update manifest. If the file you downloaded hashes to anything else, it is not the file we published.</p>
+<h2>What's inside</h2>
+<p>Everything the web demo shows, running on your own machine: the full intelligence board — live map, regions, alerts, the 20-tool suite — and the Finance Terminal, strategy workshop included. The agent interface is built in: 144 actions over MCP, bring your own key — the app runs on your model, never on ours. The runtime is bundled in the zip; there is nothing else to install.</p>
+<h2>Install</h2>
+<p>Unzip the file anywhere, open the folder, and run Start-AgentDashboard.bat. The app starts quietly in its own window — no console, no setup wizard. To remove it, delete the folder. A compiled installer (Inno Setup) is in preparation; this release ships as the portable zip.</p>
+<p>One honest note: this build is not code-signed yet, so Windows SmartScreen will warn the first time you run it. The warning is about the missing signature, not the contents — the SHA-256 above is how you verify the file itself. Signing arrives before public sales begin; until then, the hash is the proof.</p>
+<h2>Pro</h2>
+<p>Pro is $20/month and includes two desktop keys — activate a copy from the GET PRO panel inside the app. Already bought Pro? <a href="/pro/claim">Claim your key</a>. What the systems do is written up in the <a href="/docs">Docs</a>. Questions before you buy? <a href="mailto:hello@antarctic-labs.com">hello@antarctic-labs.com</a></p>
+<p><a href="https://buy.stripe.com/14A14m9pBfOA2VI7UG4gg00">Get Pro — $20/month</a></p>`,
+  },
+
   "/about": {
     path: "/about",
     title: "About — Central Intelligence | ANTARCTIC LABS",
