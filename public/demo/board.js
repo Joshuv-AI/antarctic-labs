@@ -158,13 +158,23 @@ function previewFromPopup(html, cls) {
 
 function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 45), sw = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 225);
   return [[sw[1], sw[0]], [ne[1], ne[0]]]; }
-// Basemap extract per board: the detailed Florida extracts cover home; any
-// board centered outside them rides the world extract (z0–6 — coarse ground,
-// full-fidelity overlay data; named honestly in the infra census report).
+// Basemap extract per board: the detailed Florida extracts cover home; a
+// New York metro board rides the metro extracts; any other board rides
+// the world extract (z0–6 — coarse ground, full-fidelity overlay data;
+// named honestly in the infra census report). Street-detail archives for
+// New York + Rotterdam swap in at street zooms via the detail policy
+// below (2026-12-31).
+const NY_WIDE_URL = 'pmtiles:///maps/new-york-wide.pmtiles';
+const NY_DETAIL_URL = 'pmtiles:///maps/new-york.pmtiles';
+const NY_WIDE_BOX = { w: -74.55, s: 40.32, e: -73.45, n: 41.13 }; // new-york-wide.pmtiles header bounds
+const NY_DETAIL_BOX = { w: -74.06, s: 40.67, e: -73.88, n: 40.90 }; // new-york.pmtiles header bounds
+const RT_DETAIL_URL = 'pmtiles:///maps/rotterdam.pmtiles';
+const RT_DETAIL_BOX = { w: 3.92, s: 51.85, e: 4.68, n: 52.03 }; // rotterdam.pmtiles header bounds
 function tilesetFor(b) { const c = b.center;
   const inFlorida = c.lat > 23.5 && c.lat < 32 && c.lon > -88.5 && c.lon < -79;
-  if (!inFlorida) return 'pmtiles:///maps/world.pmtiles';
-  return b.radiusKm <= 150 ? 'pmtiles:///maps/florida.pmtiles' : 'pmtiles:///maps/florida-wide.pmtiles'; }
+  if (inFlorida) return b.radiusKm <= 150 ? 'pmtiles:///maps/florida.pmtiles' : 'pmtiles:///maps/florida-wide.pmtiles';
+  if (c.lat > NY_WIDE_BOX.s && c.lat < NY_WIDE_BOX.n && c.lon > NY_WIDE_BOX.w && c.lon < NY_WIDE_BOX.e) return NY_WIDE_URL;
+  return 'pmtiles:///maps/world.pmtiles'; }
 
 /* ---------- detail tileset policy (Lane N, 2026-12-29) ----------
    florida.pmtiles carries native geometry to z14 but covers only Central
@@ -179,8 +189,11 @@ function tilesetFor(b) { const c = b.center;
    switches) — style, layers, overlays and markers are untouched.
    Hysteresis (enter: viewport fully inside the box eroded ~3 km at
    z>=11.25; exit: viewport escapes the box dilated ~3 km, or z<11.0)
-   keeps the boundary from flapping. Boards whose home tileset is not
-   florida-wide are untouched. */
+   keeps the boundary from flapping. Generalized 2026-12-31: the same
+   policy now runs off DETAIL_RULES (below) — florida-wide homes swap to
+   the Florida z14 archive, new-york-wide homes swap to the New York
+   core archive, and world homes swap to the Rotterdam archive inside
+   its box. Boards with no rule are untouched. */
 const FL_DETAIL_URL = 'pmtiles:///maps/florida.pmtiles';
 const FL_WIDE_URL = 'pmtiles:///maps/florida-wide.pmtiles';
 const FL_DETAIL_BOX = { w: -82.60, s: 27.90, e: -80.10, n: 29.70 }; // florida.pmtiles header bounds
@@ -191,13 +204,15 @@ function syncDetailTileset() {
   if (!src || !src.setUrl) return;
   const home = tilesetFor(current.board);
   let want = home;
-  if (home === FL_WIDE_URL) {
+  const rule = DETAIL_RULES.find(r => r.home === home);
+  if (rule) {
     const z = map.getZoom(), vb = map.getBounds(), M = 0.03; // ~3 km, degrees
-    const inside = m => vb.getWest() >= FL_DETAIL_BOX.w + m && vb.getEast() <= FL_DETAIL_BOX.e - m &&
-      vb.getSouth() >= FL_DETAIL_BOX.s + m && vb.getNorth() <= FL_DETAIL_BOX.n - m;
+    const box = rule.box;
+    const inside = m => vb.getWest() >= box.w + m && vb.getEast() <= box.e - m &&
+      vb.getSouth() >= box.s + m && vb.getNorth() <= box.n - m;
     if (!detailTilesetOn && z >= 11.25 && inside(M)) detailTilesetOn = true;
     else if (detailTilesetOn && (z < 11.0 || !inside(-M))) detailTilesetOn = false;
-    if (detailTilesetOn) want = FL_DETAIL_URL;
+    if (detailTilesetOn) want = rule.url;
   } else detailTilesetOn = false;
   if (src.url !== want) { try { src.setUrl(want); } catch {} }
   window.__tilesetActive = src.url || want;
@@ -222,8 +237,19 @@ const WORLD_PATH = '/maps/world.pmtiles';
 const ARCHIVE_BOUNDS = {
   [FL_DETAIL_URL]: FL_DETAIL_BOX, // florida.pmtiles header bounds
   [FL_WIDE_URL]: { w: -87.20, s: 24.20, e: -75.40, n: 33.40 }, // florida-wide.pmtiles header bounds
+  [NY_DETAIL_URL]: NY_DETAIL_BOX, // new-york.pmtiles header bounds
+  [NY_WIDE_URL]: NY_WIDE_BOX, // new-york-wide.pmtiles header bounds
+  [RT_DETAIL_URL]: RT_DETAIL_BOX, // rotterdam.pmtiles header bounds
 };
-const ARCHIVE_MAXZOOM = { [FL_DETAIL_URL]: 14, [FL_WIDE_URL]: 11, [WORLD_URL]: 6 };
+const ARCHIVE_MAXZOOM = { [FL_DETAIL_URL]: 14, [FL_WIDE_URL]: 11, [WORLD_URL]: 6,
+  [NY_DETAIL_URL]: 14, [NY_WIDE_URL]: 12, [RT_DETAIL_URL]: 14 };
+/* Detail-swap rules for syncDetailTileset (defined above; evaluated at
+   call time, after every const here exists). */
+const DETAIL_RULES = [
+  { home: FL_WIDE_URL, url: FL_DETAIL_URL, box: FL_DETAIL_BOX },
+  { home: NY_WIDE_URL, url: NY_DETAIL_URL, box: NY_DETAIL_BOX },
+  { home: WORLD_URL, url: RT_DETAIL_URL, box: RT_DETAIL_BOX },
+];
 let worldLayerIds = [];
 let worldUnderlayOn = null;
 function addWorldUnderlay(style) {

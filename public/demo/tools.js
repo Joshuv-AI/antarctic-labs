@@ -368,7 +368,11 @@
       if (!style || !style.sources || !style.sources.basemap) throw new Error('no board style');
       var inFL = lat > 23.5 && lat < 32 && lon > -88.5 && lon < -79;
       var inDetail = lat >= 27.9 && lat <= 29.7 && lon >= -82.6 && lon <= -80.1;
+      var inNYDetail = lat >= 40.67 && lat <= 40.90 && lon >= -74.06 && lon <= -73.88;
+      var inRTDetail = lat >= 51.85 && lat <= 52.03 && lon >= 3.92 && lon <= 4.68;
       var url = inDetail ? 'pmtiles:///maps/florida.pmtiles'
+        : inNYDetail ? 'pmtiles:///maps/new-york.pmtiles'
+        : inRTDetail ? 'pmtiles:///maps/rotterdam.pmtiles'
         : inFL ? 'pmtiles:///maps/florida-wide.pmtiles' : 'pmtiles:///maps/world.pmtiles';
       var sources = { basemap: Object.assign({}, style.sources.basemap, { url: url }) };
       if (style.sources.worldbase) sources.worldbase = style.sources.worldbase;
