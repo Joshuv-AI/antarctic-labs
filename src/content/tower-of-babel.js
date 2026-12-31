@@ -31,9 +31,9 @@ export const towerOfBabel = {
     intro:
       "The catalog of collected books, documents, research, references, and other material. Individual resources appear here once finalized.",
     empty: {
-      heading: "THE ARCHIVE IS BEING PREPARED.",
+      heading: "THE CATALOG DIDN'T ARRIVE.",
       body:
-        "Tower of Babel is being structured before the catalog opens. Once entries are finalized, they will appear here with their rights status, source links, and (where redistribution is permitted) direct access.",
+        "The library is open — this load came back with none of it, which means the delivery failed, not that the archive is empty. Try loading the catalog again.",
     },
   },
   // Collections — removed 2026-10-24: the old server-rendered hub pages

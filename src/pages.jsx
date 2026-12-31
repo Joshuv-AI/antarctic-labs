@@ -6483,11 +6483,16 @@ function TowerLibrarySection({ go, onReady, helixApiRef }) {
             </form>
           </search>
         </div>
-        {slowLoad && (
+        {slowLoad ? (
           <p className="tower-loading-note">
             Still loading — the catalog is large, and this connection
             is taking a while. Entries appear here on their own as
             soon as the first part of the library arrives.
+          </p>
+        ) : (
+          <p className="tower-loading-note">
+            The catalog is loading — search opens the moment its
+            first part arrives.
           </p>
         )}
         <div className="tower-rows" aria-hidden="true">
@@ -6529,6 +6534,14 @@ function TowerLibrarySection({ go, onReady, helixApiRef }) {
           <div className="tower-index-empty">
             <h2>{towerOfBabel.library.empty.heading}</h2>
             <p>{towerOfBabel.library.empty.body}</p>
+            <div className="tower-landing-actions">
+              <button
+                className="tower-access-btn"
+                onClick={retryCatalog}
+              >
+                RETRY <span aria-hidden="true">↻</span>
+              </button>
+            </div>
           </div>
         ) : (
           <>
