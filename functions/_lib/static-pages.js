@@ -269,8 +269,10 @@ function faqSection(faqs) {
   );
 }
 
-function doc({ path, title, description, body, faq }) {
-  const canonical = SITE + (path === "/" ? "/" : path);
+function doc({ path, title, description, body, faq, canonicalOverride }) {
+  const canonical = canonicalOverride
+    ? SITE + canonicalOverride
+    : SITE + (path === "/" ? "/" : path);
   const graph = [
     {
       "@type": "Organization",
@@ -866,7 +868,25 @@ PAGES["/docs"] = {
 `
 };
 
-export function staticPageFor(path) {
+
+// Finance Terminal mirror (PQ-SEO-3): /?view=terminal is the terminal's
+// own indexable surface — distinct title, description and a
+// self-referencing canonical — while the CI view at / keeps its meta
+// unchanged. The middleware passes the view through (see _middleware.js).
+const TERMINAL_PAGE = {
+  path: "/",
+  canonicalOverride: "/?view=terminal",
+  title: "Finance Terminal — Free Live Markets Terminal | ANTARCTIC LABS",
+  description:
+    "A free live markets terminal: live markets, 57 indicators, backtesting with Monte Carlo and walk-forward analysis, paper trading only, and smart-money data. Free — no signup.",
+  body: `<h1>Finance Terminal</h1>
+<p>A free live markets terminal — live markets, 57 indicators, backtesting with Monte Carlo and walk-forward analysis, paper trading only, and smart-money data. Free · No signup.</p>
+<p>The terminal shares one homepage with Central Intelligence: open <a href="/?view=terminal">the terminal view</a> to work the markets side — quotes and candles, options chains with real Greeks, the Treasury curve, full-text filing search since 2001, and a strategy workshop whose backtests are reviewed like real ones. Live trading is structurally locked; the lock is the feature. One Pro subscription ($20/month) covers both the terminal and the intelligence board.</p>
+<p><a href="/">Central Intelligence</a> · <a href="/demo/">Live demo</a> · <a href="/docs">Docs</a> · <a href="/sources">Sources</a></p>`,
+};
+
+export function staticPageFor(path, view) {
+  if (path === "/" && view === "terminal") return doc(TERMINAL_PAGE);
   const page = PAGES[path];
   return page ? doc(page) : null;
 }

@@ -27,8 +27,24 @@ const TAG_DEFS = [
   { attr: "name", key: "twitter:description", selector: "meta[name='twitter:description']", field: "description" },
 ];
 
+// Finance Terminal identity (PQ-SEO-3): the homepage's terminal state
+// (/?view=terminal, resolved by homepage.jsx from the query string) is a
+// distinct indexable surface with its own title, description and
+// self-referencing canonical. The CI view's meta is untouched.
+const TERMINAL_TITLE =
+  "Finance Terminal — Free Live Markets Terminal | ANTARCTIC LABS";
+const TERMINAL_DESCRIPTION =
+  "A free live markets terminal: live markets, 57 indicators, backtesting with Monte Carlo and walk-forward analysis, paper trading only, and smart-money data. Free — no signup.";
+
 export function applyMeta(path) {
-  const meta = metaFor(path);
+  const baseMeta = metaFor(path);
+  const terminalView =
+    path === "/" &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("view") === "terminal";
+  const meta = terminalView
+    ? { ...baseMeta, title: TERMINAL_TITLE, description: TERMINAL_DESCRIPTION }
+    : baseMeta;
 
   // <title>
   if (document.title !== meta.title) {
@@ -70,7 +86,9 @@ export function applyMeta(path) {
     canonical.setAttribute("rel", "canonical");
     document.head.appendChild(canonical);
   }
-  const canonicalHref = `https://antarctic-labs.com${path === "/" ? "/" : path}`;
+  const canonicalHref = terminalView
+    ? "https://antarctic-labs.com/?view=terminal"
+    : `https://antarctic-labs.com${path === "/" ? "/" : path}`;
   if (canonical.getAttribute("href") !== canonicalHref) {
     canonical.setAttribute("href", canonicalHref);
   }

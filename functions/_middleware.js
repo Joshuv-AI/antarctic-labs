@@ -109,7 +109,7 @@ export async function onRequest(context) {
     }
 
     // 1. Crawler renderings of the main routes.
-    const html = staticPageFor(path);
+    const html = staticPageFor(path, url.searchParams.get("view"));
     if (html) {
       if (isCrawler(request)) {
         return new Response(html, {
