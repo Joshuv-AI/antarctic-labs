@@ -36,7 +36,12 @@
     ov.querySelector('.fr-start').addEventListener('click', done);
     ov.querySelector('.fr-regions').addEventListener('click', function () {
       done();
-      if (window.CIRail) window.CIRail.open('regions');
+      /* REGIONS folded into FEED (lane F1, 2027-01-01): the region
+         picker now lives at the top of the Feed panel — open FEED and
+         show its region view. */
+      if (window.CIRail) window.CIRail.open('feed');
+      if (window.CIFeedRegions) window.CIFeedRegions.showRegionView();
+      else if (window.CIRegions) window.CIRegions.togglePanel(true);
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);

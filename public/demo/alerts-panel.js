@@ -31,7 +31,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const REGION_DEFAULTS = { delivery: true, threshold: 40, alertClass: true, quietMode: 'global', quietStart: '23:00', quietEnd: '06:00', muteUntil: null };
-  const state = { open: false, loaded: false, regions: [], prefs: null, tier: null, subs: [], lastDel: {}, openId: null, notice: '' };
+  const state = { open: false, loaded: false, regions: [], prefs: null, tier: null, subs: [], lastDel: {}, openId: null, notice: '', tab: 'delivery' };
 
   async function getJson(url, opts) {
     const r = await fetch(url, opts);
@@ -158,6 +158,21 @@
       '<span class="ap-pro">PRO · VIEWING ALWAYS FREE</span>' +
       '<button type="button" class="ap-x" id="ap-close" aria-label="Close alert delivery">✕</button></div>';
     if (state.notice) h += '<div class="ap-notice">' + esc(state.notice) + '</div>';
+    // A1 (2027-01-01): RULES + INBOX tabs beside DELIVERY — the rules
+    // layer (src/alert-rules.js) renders into #ap-rules-root; this
+    // panel only owns the tab bar so its own render cycle and the
+    // rules UI never fight over the same DOM.
+    h += '<div class="ap-tabs">' +
+      [['delivery', 'DELIVERY'], ['rules', 'MY RULES'], ['inbox', 'INBOX']].map(([t, label]) =>
+        '<button type="button" data-aptab="' + t + '"' + (state.tab === t ? ' class="on"' : '') + '>' + label +
+        (t === 'inbox' && state.unreadCount ? ' · ' + state.unreadCount : '') + '</button>').join('') + '</div>';
+    if (state.tab !== 'delivery') {
+      h += '<div id="ap-rules-root"></div>';
+      panel.innerHTML = h;
+      wire(panel);
+      if (window.CIAlertRules) window.CIAlertRules.mount(panel.querySelector('#ap-rules-root'), state.tab);
+      return;
+    }
     h += '<div class="ap-global">' +
       '<div class="ap-grow"><span class="ap-chip">QUIET HOURS</span>' +
       '<span class="ap-times"><input type="time" id="ap-g-start" value="' + esc(g.quietStart) + '"> – <input type="time" id="ap-g-end" value="' + esc(g.quietEnd) + '"></span>' +
@@ -190,6 +205,11 @@
   }
   function wire(panel) {
     $('ap-close').onclick = () => setOpen(false);
+    for (const b of panel.querySelectorAll('[data-aptab]')) b.onclick = () => {
+      state.tab = b.dataset.aptab;
+      if (state.tab !== 'delivery' && window.CIAlertRules) window.CIAlertRules.refresh().catch(() => {});
+      render();
+    };
     const gStart = $('ap-g-start'), gEnd = $('ap-g-end');
     if (gStart) gStart.onchange = () => postPrefs('global', null, { quietStart: gStart.value });
     if (gEnd) gEnd.onchange = () => postPrefs('global', null, { quietEnd: gEnd.value });

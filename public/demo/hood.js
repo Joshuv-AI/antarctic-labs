@@ -239,7 +239,17 @@
   function placeStrip() {
     if (!stripEl) return;
     var tb = document.getElementById('topbar');
-    if (tb) stripEl.style.top = Math.round(tb.getBoundingClientRect().bottom + 6) + 'px';
+    var top = tb ? tb.getBoundingClientRect().bottom : 0;
+    /* R1 (2027-01-01): the N11-A night-mode pill (#ci-night-top — fixed,
+       top:10px, horizontally centered, z-index 1300) floats in the same
+       band this strip takes. The strip used to slide UNDER it, so banner
+       text ran behind the pill and part of the sentence was unreadable
+       (the operator's live-demo screenshot, 2026-12-31). The strip now clears
+       whichever hangs lower: the (dissolved/hidden) topbar or the pill.
+       The pill stays in the top bar per the N11-A pick; the strip moves. */
+    var nt = document.getElementById('ci-night-top');
+    if (nt) top = Math.max(top, nt.getBoundingClientRect().bottom);
+    stripEl.style.top = Math.round(top + 6) + 'px';
   }
 
   function applyBadges() {
@@ -336,6 +346,20 @@
     window.addEventListener('resize', placeStrip);
     var tb = document.getElementById('topbar');
     if (tb && window.ResizeObserver) new ResizeObserver(placeStrip).observe(tb);
+    // R1: same treatment for the night pill — re-place when it resizes,
+    // and if rail.js has not built it yet, the moment it appears.
+    var ntb = document.getElementById('ci-night-top');
+    if (ntb && window.ResizeObserver) new ResizeObserver(placeStrip).observe(ntb);
+    else if (!ntb && window.MutationObserver) {
+      var ntObs = new MutationObserver(function () {
+        var el = document.getElementById('ci-night-top');
+        if (!el) return;
+        ntObs.disconnect();
+        if (window.ResizeObserver) new ResizeObserver(placeStrip).observe(el);
+        placeStrip();
+      });
+      ntObs.observe(document.body, { childList: true, subtree: true });
+    }
     // board.js re-renders the layers panel wholesale on every snapshot, and
     // broadcast.js re-renders the radio/TV lists — re-apply after renders
     // that touch those containers only (the map mutates constantly and is

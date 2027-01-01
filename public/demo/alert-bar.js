@@ -259,7 +259,12 @@
       var base = boardBase();
       el.headline.textContent = base && base.length
         ? 'No critical or high alerts on this board'
-        : 'Nothing happening on this board right now.';
+        /* R1 (2027-01-01): scoped wording — this line reports the board's
+           ALERT FEED only. The unscoped "Nothing happening on this board"
+           read as a contradiction next to the top strip's source-health
+           report (sources down/delayed) in the operator's 2026-12-31 screenshot:
+           two lines, two different scopes, one screen. */
+        : 'No alerts or events in this board\u2019s feed right now.';
       el.headline.classList.add('no-fly');
       el.meta.textContent = cur && cur.asOf ? 'AS OF ' + clockText(Date.parse(cur.asOf)).toUpperCase() : '';
       el.count.hidden = true; el.view.hidden = true;

@@ -58,11 +58,13 @@
     return b;
   }
 
-  /* ---------- analytic panel sections (BRIEF / MEDIA / REGIONS / ALERTS)
+  /* ---------- analytic panel sections (BRIEF / MEDIA / ALERTS, and
+     REGIONAL NEWS inside FEED since the F1 merge)
      panels.js + panels-loader.js ship on home; on board they are loaded
      on first use and CIPanelTile renders each panel into its new home.
      The TODAY stack's ORDER is split per WIRING-MAP: 7 analytic panels
-     → BRIEF · regions → REGIONS · livenews → MEDIA · wanted → ALERTS. */
+     → BRIEF · regions → FEED (REGIONAL NEWS) · livenews → MEDIA ·
+     wanted → ALERTS. */
   var panelsLibState = (window.CIPanels && window.CIPanelTile) ? 'ready' : 'idle';
   var panelsWaiters = [];
   function ensurePanelsLib(cb) {
@@ -199,16 +201,76 @@
       });
     })();
 
-    /* ================= FEED ================= */
+    /* ================= FEED (REGIONS folded in — lane F1, 2027-01-01) ==
+       the operator's call: REGIONS and FEED are one tab now, called FEED. The
+       regions strip (built here, content owned by regions.js) pins to
+       the top of the panel; selecting a region re-anchors the stream
+       and raises the slim region header under the strip; the region
+       view (picker + picture + at-risk + watchlist) is a section inside
+       the panel; REGIONAL NEWS keeps its own section. Nothing the old
+       REGIONS tab could do is lost — it is all re-homed below. */
+    var feedNews = null;
+    function updateRegionHead() {
+      var headEl = $('ci-feed-region-head'); if (!headEl) return;
+      var st = window.CIRegions && window.CIRegions.state;
+      var page = st && st.page;
+      if (!page || !page.region) { headEl.hidden = true; return; }
+      var p = page.pulse || {};
+      var chip = headEl.querySelector('.cff-rh-chip');
+      chip.className = 'cff-rh-chip rp-chip ' + (p.band || 'none');
+      chip.textContent = p.score == null ? '—' : String(p.score);
+      headEl.querySelector('.cff-rh-name').textContent = page.region.name;
+      headEl.querySelector('.cff-rh-signal').textContent = p.topSignal ? p.topSignal.title : '';
+      headEl.hidden = false;
+    }
+    document.addEventListener('ci:region', updateRegionHead);
     (function () {
       var built = false;
       R.registerPanel('feed', {
         open: function () {
           if (!built) {
             built = true;
-            if (PAGE === 'home') move($('time-chips'), slot.feed);   // time chips scope the feed — its head (§2)
+            if (PAGE === 'home') {
+              move($('time-chips'), slot.feed);   // time chips scope the feed — its head (§2)
+              var vt = document.querySelector('.view-tabs');   // board jump = the home region selector; rides pinned under the chips
+              if (vt) move(vt, slot.feed);
+            }
+            if (PAGE === 'board') {
+              /* the strip + the slim region header — pinned heads of the
+                 merged panel (SEC_DEFS.feed pin keeps them above the
+                 section tabs). regions.js fills the strip and raises
+                 the header via the 'ci:region' event. */
+              var strip = document.createElement('div');
+              strip.id = 'ci-feed-regions'; strip.className = 'cff-strip';
+              strip.setAttribute('aria-label', 'Regions');
+              slot.feed.appendChild(strip);
+              var rhead = document.createElement('div');
+              rhead.id = 'ci-feed-region-head'; rhead.className = 'cff-rhead'; rhead.hidden = true;
+              rhead.innerHTML =
+                '<span class="cff-rh-chip rp-chip none">—</span>' +
+                '<span class="cff-rh-name"></span>' +
+                '<span class="cff-rh-signal"></span>' +
+                '<span class="cff-alert-mount" data-alert-mount="region"></span>' +
+                '<button type="button" class="cff-rh-btn" data-rh-detail="1">REGION DETAIL →</button>' +
+                '<button type="button" class="cff-rh-btn" data-rh-clear="1">✕ ALL</button>';
+              /* A1 ALERTS HOOK: [data-alert-mount="region"] above is the
+                 clean mount point for lane A1's "Alert on this region"
+                 control — it belongs in this header, beside the region
+                 name. F1 leaves the mount empty on purpose. */
+              rhead.querySelector('[data-rh-detail]').addEventListener('click', function () {
+                if (window.CIFeedRegions) window.CIFeedRegions.showRegionView();
+              });
+              rhead.querySelector('[data-rh-clear]').addEventListener('click', function () {
+                if (window.CIRegions) window.CIRegions.exit();
+              });
+              slot.feed.appendChild(rhead);
+            }
             move($('feed-col'), slot.feed);
             if (PAGE === 'board') {
+              move($('region-panel'), slot.feed);        // picker: full list + draw + boards (REGION section)
+              move($('region-col'), slot.feed);          // region picture (REGION section)
+              move($('risk-col'), slot.feed);            // Region at Risk (§5, now the REGION section)
+              move($('ground-watch-col'), slot.feed);    // Watchlist + GROUND Δ (§5, now the REGION section)
               move($('inbound-wrap'), slot.feed);   // inbound strip is summoned with the feed (§2)
               var foot = document.createElement('div'); foot.className = 'rh-foot';
               var db = document.createElement('button');
@@ -216,6 +278,7 @@
               db.addEventListener('click', function () { if (window.CIDebriefC) window.CIDebriefC.open(); });
               foot.appendChild(db); slot.feed.appendChild(foot);   // Debrief C at the FEED foot (§2)
             }
+            feedNews = panelSection(slot.feed, 'regions', 'REGIONAL NEWS');
           }
           if (PAGE === 'board') {
             var inw = $('inbound-wrap');
@@ -223,13 +286,35 @@
               var cards = $('inbound-cards');
               inw.hidden = !(cards && cards.children.length);
             }
+            if (window.CIRegions) {
+              window.CIRegions.renderStrip();
+              /* the picker is the region view's front door: visible
+                 whenever no region is active (the old REGIONS tab opened
+                 on it); an active region shows its picture instead. */
+              if (!window.CIRegions.feedActive()) window.CIRegions.togglePanel(true, { noClaim: true });
+            }
+            updateRegionHead();
           }
+          renderPanel(feedNews);
           sectionize('feed', SEC_DEFS.feed);
         },
         close: function () {
-          if (PAGE === 'board') { var inw = $('inbound-wrap'); if (inw) inw.hidden = true; }
+          if (PAGE === 'board') {
+            var inw = $('inbound-wrap'); if (inw) inw.hidden = true;
+            if (window.CIRegions) window.CIRegions.togglePanel(false);
+          }
         },
       });
+      /* the region view, for doors outside this module (First Run's
+         PICK A REGION FIRST, the strip's ALL REGIONS chip, the slim
+         header's REGION DETAIL): show the picker inside the panel's
+         REGION section. Assumes FEED is the open category. */
+      window.CIFeedRegions = {
+        showRegionView: function () {
+          if (window.CIRegions) window.CIRegions.togglePanel(true, { noClaim: true });
+          activateSection('feed', SEC_DEFS.feed, 'region');
+        },
+      };
     })();
 
     /* ================= BRIEF ================= */
@@ -269,36 +354,6 @@
           sectionize('media', SEC_DEFS.media);
         },
         close: function () {},
-      });
-    })();
-
-    /* ================= REGIONS ================= */
-    (function () {
-      var news = null, built = false;
-      R.registerPanel('regions', {
-        open: function () {
-          if (!built) {
-            built = true;
-            if (PAGE === 'board') {
-              move($('region-panel'), slot.regions);
-              move($('region-col'), slot.regions);
-              move($('risk-col'), slot.regions);          // Region at Risk (§5)
-              move($('ground-watch-col'), slot.regions);  // Watchlist + GROUND Δ (§5)
-            } else {
-              var vt = document.querySelector('.view-tabs');   // board jump = the home regions door
-              if (vt) move(vt, slot.regions);
-            }
-            news = panelSection(slot.regions, 'regions', 'REGIONAL NEWS');
-          }
-          if (PAGE === 'board' && window.CIRegions) window.CIRegions.togglePanel(true);
-          var rp = $('region-panel'); if (rp) rp.hidden = false;
-          var rc = $('region-col'); if (rc && rc.innerHTML.trim()) rc.hidden = false;
-          renderPanel(news);
-          sectionize('regions', SEC_DEFS.regions);
-        },
-        close: function () {
-          if (PAGE === 'board' && window.CIRegions) window.CIRegions.togglePanel(false);
-        },
       });
     })();
 
@@ -359,33 +414,57 @@
       });
     })();
 
-    /* ================= TOOLS ================= */
+    /* ================= TOOLS =================
+       DIRECT OPEN (finish pass T1, 2027-01-01 — the operator's order):
+       clicking TOOLS in the rail opens the full tools workspace
+       immediately. The intermediate slot door ("TOOLS WORKSPACE —
+       ALL 20 TOOLS") is gone: the rail click toggles the workspace
+       itself (open when closed, closed when open), and the rail
+       panel shell steps aside the moment the workspace takes over,
+       so there is exactly one click and one surface. The workspace
+       is tools.js's Big Tile, opened through its public handle
+       (window.CITools); the legacy #tools-open-btn keeps working
+       for programmatic doors. ground-sim-col is no longer parked
+       here — tiles.js adopts it as the GROUND LIKE THIS board tile
+       by id, which is its designed home (§7 Map Work). */
     (function () {
-      var built = false;
+      var built = false, steppingAside = false;
       R.registerPanel('tools', {
         open: function () {
-          if (built) return; built = true;
-          if (PAGE === 'board') {
-            doorBtn(slot.tools, 'TOOLS WORKSPACE — ALL 20 TOOLS', function () { click($('tools-open-btn')); });
-            /* MAP WORK DOORS REMOVED (M1, 2026-12-31 — finding 25):
-               MEASURE DISTANCE, DROP A PIN, FIELD PLANNER, MARKUP and
-               YOUR PIN LISTS used to live here, mixing map work into the
-               tools tab. Map work now starts where it belongs — the
-               press-and-hold RADIAL DIAL on the map (board-dial.js,
-               NOCTVRN pick N8-A): + MARKER and MEASURE fire from the
-               dial directly, and markup / field planner / pin lists keep
-               their own map surfaces (Layers markup row, the on-map PLAN
-               button, the Layers YOUR PINS section). Tools is tools only. */
-            move($('ground-sim-col'), slot.tools);   // Ground-Like-This results (§7 Map Work)
-          } else {
-            head(slot.tools, 'rh-subhead', 'MAP WORK — GLOBE');
-            doorBtn(slot.tools, 'MEASURE · MARKUP · PINS — IN LAYERS', function () { R.open('layers'); });
-            var note = document.createElement('div'); note.className = 'today-absent';
-            note.textContent = 'The 20-tool workspace lives on the daughter board (TOOLS there).';
-            slot.tools.appendChild(note);
+          if (!built) {
+            built = true;
+            if (PAGE !== 'board') {
+              head(slot.tools, 'rh-subhead', 'MAP WORK — GLOBE');
+              doorBtn(slot.tools, 'MEASURE · MARKUP · PINS — IN LAYERS', function () { R.open('layers'); });
+              var note = document.createElement('div'); note.className = 'today-absent';
+              note.textContent = 'The 20-tool workspace lives on the daughter board (TOOLS there).';
+              slot.tools.appendChild(note);
+            }
+          }
+          if (PAGE === 'board' && window.CITools) {
+            if (window.CITools.isOpen()) window.CITools.close();
+            else window.CITools.open();
+            /* The shell opened only to receive this click; close it
+               without letting our own close() undo the workspace. */
+            steppingAside = true;
+            R.closeAll();
+            steppingAside = false;
           }
         },
-        close: function () {},
+        close: function () {
+          if (steppingAside) return;
+          if (PAGE === 'board' && window.CITools && window.CITools.isOpen()) window.CITools.close();
+        },
+      });
+      /* The workspace is not the rail's active category (the shell
+         stepped aside), so another category opening would not close
+         it through the registry — close it here instead: one
+         surface at a time, same as every other category. */
+      document.addEventListener('ci:category', function (e) {
+        if (PAGE !== 'board' || !window.CITools) return;
+        if (e.detail && e.detail.open && e.detail.category !== 'tools' && window.CITools.isOpen()) {
+          window.CITools.close();
+        }
       });
     })();
 
@@ -503,9 +582,16 @@
     function byClass(cls) { return function (el) { return el.classList && el.classList.contains(cls); }; }
     var SEC_DEFS = {
       feed: {
-        pin: byId('time-chips'),
+        /* pinned heads: home time chips + board jump, board regions
+           strip + slim region header (F1) — all stay above the tabs */
+        pin: function (el) {
+          return el.id === 'time-chips' || el.id === 'ci-feed-regions' || el.id === 'ci-feed-region-head' ||
+            (el.classList && el.classList.contains('view-tabs'));
+        },
         groups: [
-          { key: 'feed', label: 'FEED', test: byId('feed-col') },
+          { key: 'stream', label: 'STREAM', test: byId('feed-col') },
+          { key: 'news', label: 'REGIONAL NEWS', test: byPanel('regions') },
+          { key: 'region', label: 'REGION', test: function (el) { return el.id === 'region-panel' || el.id === 'region-col' || el.id === 'risk-col' || el.id === 'ground-watch-col'; } },
           { key: 'inbound', label: 'INBOUND', test: byId('inbound-wrap') },
           { key: 'debrief', label: 'DEBRIEF', test: byClass('rh-foot') },
         ],
@@ -528,14 +614,6 @@
         groups: [
           { key: 'watch', label: 'WATCH & LISTEN', test: function (el) { return el.id === 'media-col' || (el.classList && el.classList.contains('rh-door')); } },
           { key: 'livenews', label: 'LIVE NEWS', test: byPanel('livenews') },
-        ],
-      },
-      regions: {
-        groups: [
-          { key: 'regions', label: 'REGIONS', test: function (el) { return el.id === 'region-panel' || el.id === 'region-col' || (el.classList && el.classList.contains('view-tabs')); } },
-          { key: 'risk', label: 'AT RISK', test: byId('risk-col') },
-          { key: 'watchlist', label: 'WATCHLIST', test: byId('ground-watch-col') },
-          { key: 'news', label: 'NEWS', test: byPanel('regions') },
         ],
       },
     };

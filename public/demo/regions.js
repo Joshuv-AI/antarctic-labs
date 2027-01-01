@@ -3,6 +3,15 @@
  * delete this file + regions.css + the board.html mounts + the
  * window.CIRegions hooks in board.js.
  *
+ * FEED MERGE (2027-01-01, lane F1): there is no REGIONS rail tab any
+ * more — the operator folded REGIONS into FEED. This module is now the region
+ * engine INSIDE the Feed panel: it renders the regions strip at the top
+ * of the panel (#ci-feed-regions, built by rehome.js), the picker list
+ * and the region picture, which live in the panel's REGION section, and
+ * it anchors the feed stream while a region is active. Entering/exiting
+ * a region dispatches 'ci:region' so the panel chrome (the slim region
+ * header under the strip) can follow.
+ *
  * What it does:
  *   - REGIONS button -> picker panel: curated regions + theaters with a
  *     LIVE PULSE (instability score chip + top signal) per row, the
@@ -81,9 +90,12 @@
       showNameForm({ w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() });
     };
   }
-  function togglePanel(open) {
+  function togglePanel(open, opts) {
     state.panelOpen = open == null ? !state.panelOpen : open;
-    if (state.panelOpen && window.CILeftSlot) window.CILeftSlot.claim('regions'); // left slot: one panel at a time
+    /* F1: inside the Feed panel the picker no longer claims the left
+       slot by default (the rail panel already owns the left side);
+       callers that still dock it standalone can pass {claim:true}. */
+    if (state.panelOpen && !(opts && opts.noClaim) && window.CILeftSlot) window.CILeftSlot.claim('regions'); // left slot: one panel at a time
     const panel = $('region-panel'), btn = $('region-btn');
     if (panel) panel.hidden = !state.panelOpen;
     if (btn) btn.classList.toggle('on', state.panelOpen);
@@ -96,6 +108,35 @@
       state.boards = (brd.boards || []).map(b => ({ id: b.id, name: b.name, kind: b.kind }));
     } catch (e) { /* panel renders what it has; absence is honest */ }
     if (state.panelOpen) renderPanel();
+    renderStrip();
+  }
+
+  /* ---------------- feed strip (F1) ----------------
+     The regions strip at the top of the merged Feed panel: one chip per
+     region (pulse chip + name), ALL first, and a trailing door to the
+     full region view (picker list + draw tools). rehome.js owns the
+     host node (#ci-feed-regions); this module owns its content and
+     re-renders it on every list refresh / enter / exit, so the pulses
+     and the active state never go stale. */
+  function renderStrip() {
+    const host = $('ci-feed-regions'); if (!host) return;
+    const chip = r => '<button type="button" class="cff-chip' + (state.active && state.active.id === r.id ? ' active' : '') + '" data-strip-region="' + esc(r.id) + '" title="' + esc(r.name) + (r.pulse && r.pulse.topSignal ? ' — ' + esc(r.pulse.topSignal.title) : '') + '">' + pulseChip(r.pulse) + '<span class="cff-chip-name">' + esc(r.name) + '</span></button>';
+    let h = '<div class="cff-strip-row">' +
+      '<button type="button" class="cff-chip cff-all' + (state.active ? '' : ' active') + '" data-strip-all="1">ALL</button>' +
+      state.regions.map(chip).join('') +
+      '<button type="button" class="cff-chip cff-more" data-strip-more="1">✎ ALL REGIONS · DRAW</button></div>';
+    host.innerHTML = h;
+    const all = host.querySelector('[data-strip-all]');
+    if (all) all.onclick = () => { if (state.active) exit(); };
+    for (const el of host.querySelectorAll('[data-strip-region]')) el.onclick = () => enter(el.dataset.stripRegion);
+    const more = host.querySelector('[data-strip-more]');
+    if (more) more.onclick = () => {
+      if (window.CIFeedRegions) window.CIFeedRegions.showRegionView();
+      else togglePanel(true);
+    };
+  }
+  function regionEvent() {
+    document.dispatchEvent(new CustomEvent('ci:region', { detail: { active: state.active ? state.active.id : null } }));
   }
 
   /* ---------------- boards (street tier) ---------------- */
@@ -117,14 +158,14 @@
     h += '<p class="rc-rule">' + esc(rg.rule) + '</p>';
     h += '<div class="rc-pulse"><span class="rc-score ' + esc(p.band || 'none') + '">' + (p.score == null ? 'no signal' : p.score) + '</span>' +
       '<span class="rc-status">' + esc(p.band ? p.band.toUpperCase() : '') + (p.status ? '<br>worst posture: ' + esc(p.status) : '') + (p.asOf ? '<br>as of ' + esc(String(p.asOf).slice(0, 16).replace('T', ' ')) : '') + '</span></div>';
-    if (p.topSignal) h += '<div class="rc-sec">TOP SIGNAL</div><div class="rc-story" data-story="' + esc(p.topSignal.storyId || '') + '"><span class="rc-sscore">' + (p.topSignal.score != null ? Math.round(p.topSignal.score) : '') + '</span>' + esc(p.topSignal.title) + '</div>';
+    /* F1 dedupe (2027-01-01): the picture no longer repeats TOP SIGNAL
+       or TOP STORIES. The top signal rides the slim region header under
+       the strip (always visible while the region is active), and the
+       region's stories ARE the feed stream — entering the region
+       re-anchors it (renderFeed below). One home per fact. */
     if (page.countries && page.countries.length) {
       h += '<div class="rc-sec">COUNTRIES RANKED</div>' + page.countries.slice(0, 8).map(c =>
         '<div class="rc-country"><span class="rp-chip ' + esc(c.band || 'low') + '">' + c.score + '</span><span class="rc-cname">' + esc(c.name) + '</span><span class="rc-cstat">' + esc(c.status || '') + '</span></div>').join('');
-    }
-    if (page.topStories && page.topStories.length) {
-      h += '<div class="rc-sec">TOP STORIES</div>' + page.topStories.slice(0, 5).map(s =>
-        '<div class="rc-story" data-lat="' + (s.lat != null ? s.lat : '') + '" data-lon="' + (s.lon != null ? s.lon : '') + '"><span class="rc-sscore">' + (s.score != null ? Math.round(s.score) : '') + '</span>' + esc(s.title) + '</div>').join('');
     }
     if (page.chokepoints && page.chokepoints.length) {
       h += '<div class="rc-sec">CHOKEPOINTS INSIDE</div><div class="rc-chiprow">' + page.chokepoints.map(c => '<span class="rc-chip">' + esc(c.name) + '</span>').join('') + '</div>';
@@ -215,6 +256,7 @@
         else map.fitBounds(bb, { padding: 40, duration: 1000 });
       }
       if (state.panelOpen) renderPanel();
+      renderStrip(); regionEvent();
       /* WATCH JOURNAL (Debrief C): entering a region is a watch event —
          the mock's "Watch starts — Central Florida region opened". */
       if (window.CIWatch) CIWatch.log('region', {
@@ -229,6 +271,7 @@
     const col = $('region-col'); if (col) col.hidden = true;
     if (window.CIBoardTiles) window.CIBoardTiles.setRegionMode(false);
     if (window.__crucixBoardFeedScope) window.__crucixBoardFeedScope.refresh();
+    renderStrip(); regionEvent();
   }
 
   /* ---------------- custom regions: draw + name ---------------- */
@@ -340,7 +383,7 @@
   window.CIRegions = {
     enter, exit, createFromBbox, armDraw, refreshLists, togglePanel,
     feedActive: () => !!state.active,
-    renderFeed, renderChip,
+    renderFeed, renderChip, renderStrip,
     state,
   };
 })();

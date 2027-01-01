@@ -14,12 +14,13 @@
  * all, and the header carries one plain line saying so. Nothing here
  * spends the operator's tokens; the server only detects models.
  *
- * Phase 1: geolocate (EXIF GPS), metadata, stripper (on-device),
- * aicheck (C2PA), car (VIN), phone, ip, whois are live. Morse code
- * (2026-12-30, Signals group) is live and fully on-device. Receiver
- * (2026-12-30, Signals group) serves its curated HF directory from
- * /api/tools/receiver. Email / people / username / domain panes
- * state their phase plainly.
+ * All 20 registry tools are live (finish pass, 2027-01-01): the
+ * four lookup tools (email / people / username / domain) run real
+ * BASE engines, and the ENHANCED tier is wired end to end — when a
+ * model the user owns is detected, /api/tools/enhance asks THAT
+ * model to do the merge/reasoning work. Nothing here spends
+ * the operator's tokens; the server only ever calls the end user's own
+ * endpoint with the user's own key.
  * Removable: delete this file + tools.css + tools-strip.js + the
  * TOOLS button/link/script tags in board.html + src/routes-tools.js
  * + src/tools/. */
@@ -121,6 +122,7 @@
   }
 
   function openWs() {
+    if (!ws || !btnEl || S.open) return;
     S.open = true;
     ws.hidden = false;
     btnEl.classList.add('active');
@@ -130,6 +132,7 @@
     else { mainEl.innerHTML = '<div class="tools-pane"><p class="tools-busy">Loading tool capabilities…</p></div>'; }
   }
   function closeWs() {
+    if (!ws || !S.open) return;
     S.open = false;
     ws.hidden = true;
     btnEl.classList.remove('active');
@@ -183,8 +186,7 @@
       h += '<div class="tools-group">' + esc(g.toUpperCase()) + '</div>';
       byGroup[g].forEach(function (t) {
         var tags = '<span class="tools-tag">BASE</span>';
-        if (t.phase) tags += '<span class="tools-tag later">PHASE ' + t.phase + '</span>';
-        else if (t.enhancedNeeds && enhancedFor(t.id)) tags += '<span class="tools-tag ai">+ AI</span>';
+        if (t.enhancedNeeds && enhancedFor(t.id)) tags += '<span class="tools-tag ai">+ AI</span>';
         h += '<button type="button" class="tools-row' + (S.current === t.id ? ' sel' : '') + '" data-tool="' + t.id + '">' +
           '<span class="ic">' + icon(t.id) + '</span><span class="lbl">' + esc(DISPLAY[t.id] || t.label) + '</span>' + tags + '</button>';
       });
@@ -243,21 +245,24 @@
     var pane = mainEl.querySelector('#tools-pane');
     if (id === 'tak') { paneTak(pane); return; }
     if (id === 'packs') { panePacks(pane); return; }
-    if (t.phase) { panePhase(pane, t); return; }
     morseStop(); // a playing signal never follows the user to another pane
     if (window.CIToolsRedact) window.CIToolsRedact.unmount(); // revoke photo/export URLs, cancel a pending verify
     ({ geolocate: paneGeolocate, metadata: paneMetadata, stripper: paneStripper,
        aicheck: paneAicheck, car: paneCar, phone: panePhone, ip: paneIp,
        whois: paneWhois, morse: paneMorse, receiver: paneReceiver,
+       email: paneEmail, username: paneUsername, people: panePeople, domain: paneDomain,
        hash: function (pane) { window.CIHashPane(pane); },
        redact: paneRedact,
-       sun: function (p, tt) { window.CISunPane ? window.CISunPane(p, tt) : panePhase(p, tt); },
+       sun: function (p, tt) { window.CISunPane ? window.CISunPane(p, tt) : paneMissing(p, tt); },
        antenna: paneAntenna, band: paneBand,
-       grid: function (pane) { window.CIToolsGrid.pane(pane, { showOnMap: showOnMap, saveCase: saveCase }); } }[id] || panePhase)(pane, t);
+       grid: function (pane) { window.CIToolsGrid.pane(pane, { showOnMap: showOnMap, saveCase: saveCase }); } }[id] || paneMissing)(pane, t);
   }
   /* T9-C — TAK / Cursor-on-Target bridge as a Tools card (fix pass I1).
-     Endpoint + share checkboxes, exactly the picked card. No bridge is
-     connected in this build and the card says so; settings persist locally. */
+     Endpoint + share checkboxes, exactly the picked card. Settings
+     persist locally; the endpoint TEST below is real (the server
+     opens one TCP connection and reports whether anything answers).
+     Live position sharing needs a running TAK bridge service, which
+     is not part of this app — the card says exactly that. */
   function paneTak(pane) {
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem('ci-tak-v1') || '{}'); } catch (e) {}
@@ -272,27 +277,40 @@
         return '<label class="tm-check" style="display:flex;gap:6px;margin:4px 0"><input type="checkbox" data-tak-share="' + i + '"' + (on ? ' checked' : '') + '> SHARE — ' + n.toUpperCase() + '</label>';
       }).join('') + '</div>' +
       '<div style="margin-top:10px"><button type="button" class="tools-btn" id="tak-save">SAVE SETTINGS</button> ' +
-      '<button type="button" class="tools-btn" disabled title="No bridge transport in this build">CONNECT — NO TRANSPORT IN THIS BUILD</button></div>' +
+      '<button type="button" class="tools-btn" id="tak-test">TEST ENDPOINT</button></div>' +
       '<div class="tools-plainline" id="tak-msg"></div>';
     pane.querySelector('#tak-save').addEventListener('click', function () {
       var out = { endpoint: pane.querySelector('#tak-endpoint').value.trim() };
       pane.querySelectorAll('[data-tak-share]').forEach(function (c) { out['share' + c.getAttribute('data-tak-share')] = c.checked; });
       try { localStorage.setItem('ci-tak-v1', JSON.stringify(out)); } catch (e) {}
-      pane.querySelector('#tak-msg').textContent = 'Saved on this device. The bridge itself connects when a TAK transport is present.';
+      pane.querySelector('#tak-msg').textContent = 'Saved on this device. Live sharing itself needs a TAK bridge service connected to the endpoint — that service is not part of this app.';
+    });
+    pane.querySelector('#tak-test').addEventListener('click', function () {
+      var msg = pane.querySelector('#tak-msg');
+      var endpoint = pane.querySelector('#tak-endpoint').value.trim();
+      msg.textContent = 'Testing ' + (endpoint || '…') + ' — one connection attempt from the server.';
+      postJson('/api/tools/tak/test', { endpoint: endpoint }).then(function (j) {
+        msg.textContent = j.reachable
+          ? 'Reachable — something answered at ' + j.endpoint + ' in ' + j.ms + ' ms. That proves a server is listening there; it does not prove it speaks TAK or would accept this client.'
+          : 'Not reachable — ' + (j.reason || 'no answer') + ' at ' + j.endpoint + '. Check the address, the port, and any firewall on the server.';
+      }).catch(function (e) { msg.textContent = e.message; });
     });
   }
-  /* T7-A — Offline area packs manager (fix pass I1): stored list, available
-     areas with sizes, storage meter — the picked form. Downloads are not
-     wired in this build; GET stays disabled and says why. */
+  /* T7-A — Offline area packs manager (fix pass I1): stored list,
+     available areas, storage meter — the picked form. The pack
+     builder (map tiles + feed snapshot + camera index zipped per
+     area) does not exist in this app, so GET stays disabled and
+     says so in plain words; the areas carry no invented sizes. */
   function panePacks(pane) {
-    var AREAS = [['Provence, FR', 412], ['Bavaria, DE', 388], ['Snowdonia, GB', 204], ['Baltic Coast, PL', 356], ['Brecon Beacons, GB', 178]];
+    var AREAS = ['Provence, FR', 'Bavaria, DE', 'Snowdonia, GB', 'Baltic Coast, PL', 'Brecon Beacons, GB'];
     pane.innerHTML =
       '<div class="tools-plainline"><b>OFFLINE PACKS</b> · map + feed snapshot + camera index — downloaded once, works with no connection.</div>' +
       '<div class="tools-plainline">STORAGE — 0 MB of 10 GB on this device · no packs stored.</div>' +
       '<div style="height:8px;border:1px solid rgba(127,206,240,.3);border-radius:4px;margin:6px 0 12px"><div style="height:100%;width:0%;background:#35c4dc"></div></div>' +
+      '<div class="tools-plainline">Pack downloads are not available: the builder that assembles an area pack does not exist in this app yet, so there is nothing honest to hand you. The areas below are the planned launch set.</div>' +
       AREAS.map(function (a) {
-        return '<div class="tm-member"><div class="tm-member-main"><b>' + a[0] + '</b> <span class="tm-dim">' + a[1] + ' MB</span></div>' +
-          '<button type="button" class="tools-btn" disabled title="Pack downloads are not wired in this build">GET — NOT WIRED IN THIS BUILD</button></div>';
+        return '<div class="tm-member"><div class="tm-member-main"><b>' + a + '</b></div>' +
+          '<button type="button" class="tools-btn" disabled title="Pack downloads are not available — the pack builder does not exist in this app">GET — NOT AVAILABLE</button></div>';
       }).join('');
   }
   /* Delegating panes for the Dec 30 tool lanes (hash/redact/sun/
@@ -308,20 +326,18 @@
   }
   function paneBand(pane, t) {
     if (window.CIBandPane) { window.CIBandPane(pane, t); return; }
-    panePhase(pane, t);
+    paneMissing(pane, t);
   }
   function setElapsed(t0) {
     var el = document.getElementById('tools-elapsed');
     if (el && t0) el.textContent = 'TOOK ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + ' S';
   }
-  function panePhase(pane, t) {
-    pane.innerHTML = '<div class="tools-plainline"><b>' + esc(DISPLAY[t.id] || t.label) + ' is a Phase ' +
-      (t.phase || '—') + ' tool — not in this build yet.</b><br>' +
-      esc(t.note || 'Its BASE engine lands in a later phase; nothing here is a placeholder pretending to work.') +
-      (t.id === 'domain' ? '<br><br><button type="button" class="tools-btn" id="tools-goto-whois">OPEN WHOIS LOOKUP →</button>' : '') +
-      '</div>';
-    var b = pane.querySelector('#tools-goto-whois');
-    if (b) b.addEventListener('click', function () { select('whois'); });
+  /* Fallback for a pane whose module file failed to load — stated
+   * plainly, never faked. (Every registry tool has a real pane;
+   * this fires only when a script is missing from the page.) */
+  function paneMissing(pane, t) {
+    pane.innerHTML = '<div class="tools-plainline"><b>' + esc(DISPLAY[t.id] || t.label || t.id) + ' did not load.</b><br>' +
+      'Its pane module is missing from this page — reported honestly rather than faked. The rest of the workspace is unaffected.</div>';
   }
 
   /* ---------- shared helpers ---------- */
@@ -600,11 +616,31 @@
         '. Messaging apps strip location from most photos, so this is the common case, not a dead end — ' +
         'but the BASE tool will not guess a place from the scene.' +
         (r.takenAt ? '<br><br>What the file does give: capture time <b>' + esc(r.takenAt) + '</b>' + (r.offsetTime ? ' with offset ' + esc(r.offsetTime) : '') + (r.device && r.device.model ? ', device <b>' + esc([r.device.make, r.device.model].filter(Boolean).join(' ')) + '</b>' : '') + '.' : '') +
-        (enhancedFor('geolocate')
-          ? '<br><br>A vision model is connected — scene reasoning is the ENHANCED tier and lands in Phase 3; it is not wired in this build, so no AI answer is shown rather than a fake one.'
-          : '') +
         '</p>' +
+        (enhancedFor('geolocate')
+          ? '<div class="tools-enh" style="margin-top:12px"><div class="tools-plainline"><span class="tools-tag ai">ENHANCED</span> <b>Scene reasoning</b> — a vision model you connected can read the scene itself: signage, road markings, vegetation, architecture. Its answer is a reasoned set of leads, never a pin.</div>' +
+            '<div style="margin-top:8px"><button type="button" class="tools-btn primary" id="tg-enh">ASK YOUR MODEL ABOUT THE SCENE</button></div>' +
+            '<div id="tg-enh-out" style="margin-top:10px"></div></div>'
+          : '<p class="tools-note" style="margin-top:10px">Connect a vision model (Model Settings, a local model, or a paired agent) and this pane gains scene reasoning — the model reads the scene and argues for candidate areas from visible evidence. Without one, the file itself is the whole answer.</p>') +
         (r.note ? '<p class="tools-note">' + esc(r.note) + '</p>' : '');
+      var enhBtn = res.querySelector('#tg-enh');
+      if (enhBtn) enhBtn.addEventListener('click', function () {
+        var out = res.querySelector('#tg-enh-out');
+        out.innerHTML = '<p class="tools-busy">Your model is reading the scene…</p>';
+        enhBtn.disabled = true;
+        postJson('/api/tools/enhance', {
+          tool: 'geolocate', uploadId: st.uploadId,
+          text: 'Photo file "' + (st.filename || 'photo') + '"' + (st.dims ? ', ' + st.dims : '') + '. The file carries no embedded GPS.' +
+            (r.takenAt ? ' Capture time in file: ' + r.takenAt + (r.offsetTime ? ' (offset ' + r.offsetTime + ')' : '') + '.' : '') +
+            (r.device && r.device.model ? ' Device in file: ' + [r.device.make, r.device.model].filter(Boolean).join(' ') + '.' : ''),
+        }).then(function (j) {
+          out.innerHTML = '<div class="tools-eyebrow">ENHANCED · ' + esc(String(j.source || 'YOUR MODEL').toUpperCase()) + '</div>' +
+            '<div class="tools-answer">' + esc(j.text) + '</div>' +
+            '<p class="tools-note" style="margin-top:8px">The model\u2019s read of the scene — leads to check, not a location. Nothing was pinned from this.</p>';
+        }).catch(function (e) {
+          out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>';
+        }).then(function () { enhBtn.disabled = false; });
+      });
     }
   }
 
@@ -711,7 +747,7 @@
   function paneAicheck(pane) {
     var st = S.tools.aicheck || (S.tools.aicheck = {});
     pane.innerHTML = '<div id="ta-drop"></div><div id="ta-out">' +
-      '<p class="tools-note" style="margin-top:12px">BASE reads <b>Content Credentials (C2PA)</b>: a signed manifest some cameras and AI generators embed. ' +
+      '<p class="tools-note" style="margin-top:12px">BASE reads <b>Content Credentials (C2PA)</b> — a signed manifest some cameras and AI generators embed — plus the <b>deterministic signals in the file itself</b>: generation parameters and tool credits that image software writes into PNG and JPEG metadata. ' +
       'Signals are reported as signals — never a bare AI / REAL verdict.</p></div>';
     dropzone(pane.querySelector('#ta-drop'), { hint: 'Held in memory only, never written to disk.' }, function (file) {
       st.file = file; st.filename = file.name; st.uploadId = null;
@@ -730,11 +766,22 @@
       setElapsed(t0);
     }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; });
   }
+  function fileSignalsHtml(v) {
+    var fs = v.fileSignals;
+    if (!fs || !fs.signals || !fs.signals.length) return '';
+    var rows = fs.signals.map(function (s) {
+      return '<div class="row"><span class="ck">' + (s.weight === 'strong' ? '⚑' : '✓') + '</span><span class="txt"><b>' + esc(s.label) + '</b>' +
+        (s.detail ? ' — ' + esc(s.detail) : '') + '</span>' +
+        '<span class="tools-wchip ' + (s.weight === 'strong' ? 'strong' : 'support') + '">' + (s.weight === 'strong' ? 'STRONG' : 'SUPPORTING') + '</span></div>';
+    }).join('');
+    return '<div class="tools-eyebrow" style="margin-top:14px">FILE SIGNALS · READ FROM THE FILE ITSELF</div><div class="tools-evi">' + rows + '</div>';
+  }
   function renderAicheck(pane, st) {
     var out = pane.querySelector('#ta-out');
     var v = st.result;
     if (!v.present) {
       out.innerHTML = '<div class="tools-plainline" style="margin-top:14px"><b>No Content Credentials in this file.</b><br>' + esc(v.note) + '</div>' +
+        fileSignalsHtml(v) +
         '<p class="tools-note" style="margin-top:10px">' + esc(v.detectors ? v.detectors.note : '') + '</p>';
       return;
     }
@@ -758,6 +805,7 @@
     }).join('');
     out.innerHTML = kvRows(rows) +
       (assertions ? '<div class="tools-evi">' + assertions + '</div>' : '') +
+      fileSignalsHtml(v) +
       '<p class="tools-note" style="margin-top:10px">' + esc(v.note) + '</p>' +
       '<p class="tools-note">' + esc(v.detectors ? v.detectors.note : '') + '</p>';
   }
@@ -832,9 +880,9 @@
   function paneIp(pane) {
     var st = S.tools.ip || (S.tools.ip = {});
     pane.innerHTML =
-      '<div class="tools-form"><input class="tools-input" id="ti-ip" placeholder="IPv4 address — e.g. 8.8.8.8" value="' + esc(st.ip || '') + '">' +
+      '<div class="tools-form"><input class="tools-input" id="ti-ip" placeholder="IP address — e.g. 8.8.8.8 or 2001:4860:4860::8888" value="' + esc(st.ip || '') + '">' +
       '<button type="button" class="tools-btn primary" id="ti-go">LOOK UP</button></div>' +
-      '<p class="tools-note">Geolocation from the database bundled with the app — works offline. The result states its own precision.</p>' +
+      '<p class="tools-note">Geolocation from the database bundled with the app — works offline. The bundled database covers IPv4; IPv4-mapped, 6to4 and Teredo IPv6 addresses resolve through the IPv4 address inside them, and special IPv6 ranges are identified by the standard. The result states its own precision.</p>' +
       '<div id="ti-out"></div>';
     var go = function () {
       var val = pane.querySelector('#ti-ip').value.trim();
@@ -843,7 +891,7 @@
       out.innerHTML = '<p class="tools-busy">Looking up…</p>';
       postJson('/api/tools/ip', { ip: val }).then(function (j) {
         st.result = j;
-        if (!j.found) { out.innerHTML = '<div class="tools-plainline">' + esc(j.note || 'Not in the bundled database.') + '</div>'; return; }
+        if (!j.found) { out.innerHTML = '<div class="tools-plainline">' + (j.special ? '<b>' + esc(j.ip || val) + ' — ' + esc(j.special) + '.</b><br>' : '') + esc(j.note || 'Not in the bundled database.') + '</div>'; return; }
         out.innerHTML =
           (j.latitude != null ? '<div class="tools-inset" id="ti-inset"></div>' : '') +
           '<div class="tools-eyebrow">IP GEOLOCATION · ' + esc(String(j.precision || '').toUpperCase()) + ' PRECISION</div>' +
@@ -852,6 +900,7 @@
             ['Country', j.country ? j.country + (j.countryCode ? ' (' + j.countryCode + ')' : '') : null],
             ['Region', j.region], ['City', j.city],
             ['Coordinates', j.latitude != null ? fmtLatLon(j.latitude, j.longitude) : 'not in the bundled database'],
+            ['Resolved via', j.resolvedVia],
             ['Source', j.source],
           ]) + '<p class="tools-note" style="margin-top:10px">' + esc(j.note || '') + '</p>' +
           (j.latitude != null ? actionsHtml() : '');
@@ -892,6 +941,288 @@
     };
     pane.querySelector('#tw-go').addEventListener('click', go);
     pane.querySelector('#tw-dom').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  }
+
+  /* ---------- shared ENHANCED summary block ----------
+   * When the user's own model is connected, a lookup pane can ask
+   * it to merge the findings (the /api/tools/enhance call path).
+   * The button renders only when the capabilities payload says
+   * this tool's enhanced tier is live for a connected source. */
+  function enhanceBlockHtml(toolId) {
+    if (!enhancedFor(toolId)) return '';
+    return '<div style="margin-top:14px"><button type="button" class="tools-btn" data-enh="' + toolId + '">ENHANCED · SUMMARISE WITH YOUR MODEL</button>' +
+      '<div class="tools-enh-out" style="margin-top:10px"></div></div>';
+  }
+  function wireEnhance(container, toolId, getText) {
+    var btn = container.querySelector('[data-enh="' + toolId + '"]');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var out = container.querySelector('.tools-enh-out');
+      out.innerHTML = '<p class="tools-busy">Your model is reading the findings…</p>';
+      btn.disabled = true;
+      postJson('/api/tools/enhance', { tool: toolId, text: getText() }).then(function (j) {
+        out.innerHTML = '<div class="tools-eyebrow">ENHANCED · ' + esc(String(j.source || 'YOUR MODEL').toUpperCase()) + '</div>' +
+          '<div class="tools-answer">' + esc(j.text) + '</div>' +
+          '<p class="tools-note" style="margin-top:8px">Written by your model from the findings above — it adds no facts of its own; check anything that matters against the findings.</p>';
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; })
+        .then(function () { btn.disabled = false; });
+    });
+  }
+  function secTitle(txt) { return '<div class="tools-eyebrow" style="margin-top:16px">' + esc(txt) + '</div>'; }
+  function eviRow(txt, chip, chipCls) {
+    return '<div class="row"><span class="ck">✓</span><span class="txt">' + txt + '</span>' +
+      (chip ? '<span class="tools-wchip ' + (chipCls || 'support') + '">' + esc(chip) + '</span>' : '') + '</div>';
+  }
+
+  /* ---------- Email lookup ---------- */
+  function paneEmail(pane) {
+    var st = S.tools.email || (S.tools.email = {});
+    pane.innerHTML =
+      '<div class="tools-form"><input class="tools-input" id="te-addr" placeholder="Email address — e.g. someone@example.org" value="' + esc(st.addr || '') + '">' +
+      '<button type="button" class="tools-btn primary" id="te-go">LOOK UP</button></div>' +
+      '<p class="tools-note">Reads the address itself (provider, mail setup, disposable check), the public registries that publish it — Gravatar, GitHub, the PGP keyservers — and, with your own Have I Been Pwned key configured on the server, its breach history. Paste a message\u2019s headers below and the sender\u2019s path is traced hop by hop.</p>' +
+      '<label class="tools-lab" style="margin-top:12px">MESSAGE HEADERS (OPTIONAL)</label>' +
+      '<textarea class="tools-textarea" id="te-headers" placeholder="Paste the full headers of a message from this sender…" spellcheck="false">' + esc(st.headers || '') + '</textarea>' +
+      '<div id="te-out">' + (st.result ? '' : '') + '</div>';
+    var go = function () {
+      var addr = pane.querySelector('#te-addr').value.trim();
+      var headers = pane.querySelector('#te-headers').value;
+      st.addr = addr; st.headers = headers;
+      var out = pane.querySelector('#te-out');
+      out.innerHTML = '<p class="tools-busy">Asking the registries…</p>';
+      var t0 = Date.now();
+      postJson('/api/tools/email', { email: addr, headers: headers.trim() ? headers : undefined }).then(function (j) {
+        st.result = j; renderEmail(pane, st); setElapsed(t0);
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; });
+    };
+    pane.querySelector('#te-go').addEventListener('click', go);
+    pane.querySelector('#te-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    if (st.result) renderEmail(pane, st);
+  }
+  function renderEmail(pane, st) {
+    var out = pane.querySelector('#te-out');
+    var j = st.result;
+    var h = kvRows([
+      ['Address', j.address], ['Domain', j.domain], ['Provider', j.provider],
+      ['Disposable domain', j.disposable ? 'YES — this domain is a throwaway-mail service' : 'no'],
+      ['Receives mail', j.mail ? (j.mail.resolverError ? 'not read — the DNS resolver did not answer from this machine' : (j.mail.receivesMail ? 'yes — ' + j.mail.mx.length + ' mail server(s) published' : 'no MX records — the domain publishes no mail servers')) : null],
+      ['SPF', j.mail ? (j.mail.resolverError ? 'not read' : (j.mail.spf ? 'published' : 'not published')) : null],
+    ]);
+    var found = [];
+    if (j.gravatar && j.gravatar.found) {
+      var g = j.gravatar;
+      found.push(eviRow('<b>Gravatar profile</b>' + (g.displayName ? ' — ' + esc(g.displayName) : '') +
+        (g.location ? ' · ' + esc(g.location) : '') + (g.about ? '<br>' + esc(g.about) : '') +
+        (g.accounts && g.accounts.length ? '<br>Linked: ' + g.accounts.map(function (a) { return esc(a.service); }).join(' · ') : '') +
+        ' <a href="' + esc(g.profileUrl) + '" target="_blank" rel="noopener">open ↗</a>', 'PUBLISHED', 'strong'));
+    }
+    if (j.github && j.github.found) {
+      j.github.accounts.forEach(function (a) {
+        found.push(eviRow('<b>GitHub account</b> — @' + esc(a.login) + ' lists this address <a href="' + esc(a.url) + '" target="_blank" rel="noopener">open ↗</a>', 'POSSIBLE'));
+      });
+    }
+    if (j.pgp && j.pgp.found) {
+      found.push(eviRow('<b>PGP public key</b> published for this address on the OpenPGP keyserver network <a href="' + esc(j.pgp.searchUrl) + '" target="_blank" rel="noopener">open ↗</a>', 'PUBLISHED', 'strong'));
+    }
+    var regAnswered = [j.gravatar, j.github, j.pgp].filter(function (s) { return s && !s.error; }).length;
+    var regSilent = [['Gravatar', j.gravatar], ['GitHub', j.github], ['the PGP keyservers', j.pgp]].filter(function (x) { return x[1] && x[1].error; }).map(function (x) { return x[0]; });
+    h += secTitle('PUBLIC REGISTRIES') +
+      (found.length ? '<div class="tools-evi">' + found.join('') + '</div>'
+        : regAnswered === 0
+          ? '<div class="tools-plainline">The registries did not answer from this machine — the empty result means unreachable, not "nothing published". Run it again when the network is up.</div>'
+          : '<div class="tools-plainline">No public registry that answered publishes this address. Absence here is normal — most addresses publish nothing — and proves nothing either way.</div>') +
+      (regSilent.length && regAnswered > 0 ? '<p class="tools-note" style="margin-top:8px">Did not answer: ' + regSilent.join(' · ') + ' — their sections are unknown, not empty.</p>' : '');
+    var b = j.breaches || {};
+    h += secTitle('BREACH EXPOSURE · HAVE I BEEN PWNED');
+    if (b.status === 'not-configured') h += '<div class="tools-plainline">' + esc(b.note) + '</div>';
+    else if (b.status === 'error') h += '<div class="tools-plainline">' + esc(b.note) + '</div>';
+    else if (b.breaches && b.breaches.length) {
+      h += '<div class="tools-evi">' + b.breaches.map(function (x) {
+        return eviRow('<b>' + esc(x.name) + '</b>' + (x.date ? ' · ' + esc(x.date) : '') +
+          (x.accounts ? ' · ~' + Number(x.accounts).toLocaleString() + ' accounts' : '') +
+          (x.dataClasses && x.dataClasses.length ? '<br>Data taken: ' + esc(x.dataClasses.join(', ')) : ''), x.verified ? 'VERIFIED BREACH' : 'UNVERIFIED', x.verified ? 'strong' : 'support');
+      }).join('') + '</div>' + (b.note ? '<p class="tools-note" style="margin-top:8px">' + esc(b.note) + '</p>' : '');
+    } else h += '<div class="tools-plainline">' + esc(b.note || 'No breaches hold this address.') + '</div>';
+    if (j.headers) {
+      var hd = j.headers;
+      h += secTitle('HEADER TRACE') + kvRows([
+        ['From', hd.from], ['Return-Path', hd.returnPath], ['Subject', hd.subject],
+        ['Hops', String(hd.hops)], ['Originating address', hd.originatingIp],
+        ['SPF', hd.auth.spf], ['DKIM', hd.auth.dkim], ['DMARC', hd.auth.dmarc],
+      ]);
+      if (hd.chain && hd.chain.length) {
+        h += '<div class="tools-evi">' + hd.chain.map(function (hop, i) {
+          return eviRow('<b>Hop ' + (i + 1) + '</b> — from ' + esc(hop.from || '?') + (hop.ip ? ' [' + esc(hop.ip) + ']' : '') + (hop.by ? ' to ' + esc(hop.by) : '') + (hop.date ? '<br>' + esc(hop.date) : ''), i === 0 ? 'NEWEST' : (hop.ip === hd.originatingIp ? 'ORIGIN' : ''), hop.ip === hd.originatingIp ? 'strong' : 'support');
+        }).join('') + '</div>';
+      }
+      if (hd.flags && hd.flags.length) h += hd.flags.map(function (f) { return '<div class="tools-err" style="margin-top:8px">' + esc(f) + '</div>'; }).join('');
+      if (hd.originatingIp) h += '<div class="tools-actions"><button type="button" class="tools-btn" id="te-ipgo">LOOK UP THE ORIGINATING ADDRESS →</button></div>';
+      h += '<p class="tools-note" style="margin-top:8px">' + esc(hd.note) + '</p>';
+    }
+    h += '<p class="tools-note" style="margin-top:12px">' + esc(j.note || '') + '</p>';
+    h += enhanceBlockHtml('email');
+    out.innerHTML = h;
+    wireEnhance(out, 'email', function () { return out.innerText.slice(0, 12000); });
+    var ipBtn = out.querySelector('#te-ipgo');
+    if (ipBtn && j.headers && j.headers.originatingIp) ipBtn.addEventListener('click', function () {
+      var ipSt = S.tools.ip || (S.tools.ip = {});
+      ipSt.ip = j.headers.originatingIp;
+      select('ip');
+      setTimeout(function () { var b2 = document.querySelector('#ti-go'); if (b2) b2.click(); }, 60);
+    });
+  }
+
+  /* ---------- Username search ---------- */
+  function usernameResultsHtml(j) {
+    var found = j.results.filter(function (r) { return r.status === 'found'; });
+    var notFound = j.results.filter(function (r) { return r.status === 'not-found'; });
+    var unknown = j.results.filter(function (r) { return r.status === 'unknown'; });
+    var h = '<div class="tools-eyebrow">' + found.length + ' FOUND · ' + notFound.length + ' NOT THERE · ' + unknown.length + ' COULD NOT SAY — OF ' + j.checked + ' SITES CHECKED</div>';
+    if (found.length) {
+      h += '<div class="tools-evi">' + found.map(function (r) {
+        return eviRow('<b>' + esc(r.site) + '</b> — <a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.url) + '</a>', 'PROFILE EXISTS', 'strong');
+      }).join('') + '</div>';
+    } else h += '<div class="tools-plainline">No profile under this exact handle answered on any site that could be checked.</div>';
+    if (notFound.length) h += '<p class="tools-note" style="margin-top:10px">Not there: ' + notFound.map(function (r) { return esc(r.site); }).join(' · ') + '</p>';
+    if (unknown.length) h += '<p class="tools-note">Could not say (the site refused, timed out, or walled the check): ' + unknown.map(function (r) { return esc(r.site); }).join(' · ') + '</p>';
+    h += '<p class="tools-note" style="margin-top:8px">' + esc(j.note || '') + '</p>';
+    return h;
+  }
+  function paneUsername(pane) {
+    var st = S.tools.username || (S.tools.username = {});
+    pane.innerHTML =
+      '<div class="tools-form"><input class="tools-input" id="tu-name" placeholder="Username — e.g. torvalds" value="' + esc(st.name || '') + '">' +
+      '<button type="button" class="tools-btn primary" id="tu-go">SEARCH</button></div>' +
+      '<p class="tools-note">The handle is checked live against ' + 'the public-site table — each site is asked directly and its own answer decides: profile page, no profile, or an honest "could not say" when a site walls the check. A full sweep takes a little while; that is the sites answering, not the tool stalling.</p>' +
+      '<div id="tu-out"></div>';
+    var go = function () {
+      var val = pane.querySelector('#tu-name').value.trim();
+      st.name = val;
+      var out = pane.querySelector('#tu-out');
+      out.innerHTML = '<p class="tools-busy">Checking sites — each one is asked directly…</p>';
+      var t0 = Date.now();
+      postJson('/api/tools/username', { username: val }).then(function (j) {
+        st.result = j;
+        out.innerHTML = usernameResultsHtml(j) + enhanceBlockHtml('username');
+        wireEnhance(out, 'username', function () { return out.innerText.slice(0, 12000); });
+        setElapsed(t0);
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; });
+    };
+    pane.querySelector('#tu-go').addEventListener('click', go);
+    pane.querySelector('#tu-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    if (st.result) pane.querySelector('#tu-out').innerHTML = usernameResultsHtml(st.result);
+  }
+
+  /* ---------- People search ---------- */
+  function panePeople(pane) {
+    var st = S.tools.people || (S.tools.people = {});
+    pane.innerHTML =
+      '<div class="tools-form"><input class="tools-input" id="tppl-q" placeholder="Name — or a single username" value="' + esc(st.q || '') + '">' +
+      '<button type="button" class="tools-btn primary" id="tppl-go">SEARCH</button></div>' +
+      '<p class="tools-note">A <b>name</b> is searched across the public indexes (Wikidata, Wikipedia, GitHub) and every hit is a possible match to check. A single <b>username</b> is run through the full Username Search site table. Public records, address history and relatives are licensed broker data — this tool does not have them and does not pretend to.</p>' +
+      '<div id="tppl-out"></div>';
+    var go = function () {
+      var val = pane.querySelector('#tppl-q').value.trim();
+      st.q = val;
+      var out = pane.querySelector('#tppl-out');
+      out.innerHTML = '<p class="tools-busy">Searching the public indexes…</p>';
+      var t0 = Date.now();
+      postJson('/api/tools/people', { query: val }).then(function (j) {
+        st.result = j; renderPeople(pane, st); setElapsed(t0);
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; });
+    };
+    pane.querySelector('#tppl-go').addEventListener('click', go);
+    pane.querySelector('#tppl-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    if (st.result) renderPeople(pane, st);
+  }
+  function renderPeople(pane, st) {
+    var out = pane.querySelector('#tppl-out');
+    var j = st.result;
+    if (j.mode === 'username') {
+      out.innerHTML = '<div class="tools-eyebrow">USERNAME MODE — THE FULL SITE TABLE</div>' + usernameResultsHtml(j) +
+        '<p class="tools-note" style="margin-top:8px">' + esc(j.gapNote || '') + '</p>' + enhanceBlockHtml('people');
+      wireEnhance(out, 'people', function () { return out.innerText.slice(0, 12000); });
+      return;
+    }
+    var h = '';
+    if (j.matches && j.matches.length) {
+      h += '<div class="tools-evi">' + j.matches.map(function (m) {
+        return eviRow('<b>' + esc(m.label) + '</b> — ' + esc(m.kind) + (m.detail ? '<br>' + esc(m.detail) : '') +
+          (m.url ? ' <a href="' + esc(m.url) + '" target="_blank" rel="noopener">open ↗</a>' : ''), 'POSSIBLE');
+      }).join('') + '</div>';
+    } else h += '<div class="tools-plainline">' + esc(j.note || 'No public index carries this name.') + '</div>';
+    h += '<p class="tools-note" style="margin-top:10px">' + esc(j.gapNote || '') + '</p>';
+    h += enhanceBlockHtml('people');
+    out.innerHTML = h;
+    wireEnhance(out, 'people', function () { return out.innerText.slice(0, 12000); });
+  }
+
+  /* ---------- Domain recon ---------- */
+  function paneDomain(pane) {
+    var st = S.tools.domain || (S.tools.domain = {});
+    pane.innerHTML =
+      '<div class="tools-form"><input class="tools-input" id="td-dom" placeholder="Domain — e.g. example.com" value="' + esc(st.dom || '') + '">' +
+      '<button type="button" class="tools-btn primary" id="td-go">RUN RECON</button></div>' +
+      '<p class="tools-note"><b>Passive — no packets to the target.</b> DNS records from a public resolver, subdomains and certificates from the public certificate-transparency logs, hosting read from the addresses themselves. Exposed services come only from a passive scan index with your own key.</p>' +
+      '<div id="td-out"></div>';
+    var go = function () {
+      var val = pane.querySelector('#td-dom').value.trim();
+      st.dom = val;
+      var out = pane.querySelector('#td-out');
+      out.innerHTML = '<p class="tools-busy">Reading the public record…</p>';
+      var t0 = Date.now();
+      postJson('/api/tools/domain', { domain: val }).then(function (j) {
+        st.result = j; renderDomain(pane, st); setElapsed(t0);
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; });
+    };
+    pane.querySelector('#td-go').addEventListener('click', go);
+    pane.querySelector('#td-dom').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    if (st.result) renderDomain(pane, st);
+  }
+  function renderDomain(pane, st) {
+    var out = pane.querySelector('#td-out');
+    var j = st.result, r = j.records || {};
+    var recRows = ['A', 'AAAA', 'NS', 'MX', 'SOA', 'CAA'].map(function (t) {
+      return [t, (r[t] || []).join('  ·  ') || null];
+    });
+    recRows.push(['TXT', (r.TXT || []).length ? String(r.TXT.length) + ' record(s)' : null]);
+    var h = '<div class="tools-eyebrow">PASSIVE REPORT · NO PACKETS TO ' + esc(j.domain.toUpperCase()) + '</div>' +
+      (j.resolverError ? '<div class="tools-err" style="margin-top:10px">The public DNS resolver did not answer from this machine (' + esc(j.resolverError) + ') — the record sections below are empty because they could not be read, not because nothing is published. Run it again when the network is up.</div>' : '') +
+      kvRows([['Domain', j.domain], ['CDN / platform', j.cdn], ['DNS provider', j.dnsProvider],
+        ['Hosting', (j.hosting || []).map(function (x) { return x.ip + (x.country ? ' — ' + x.country + (x.city ? ' · ' + x.city : '') : ''); }).join('  ·  ') || null]]) +
+      secTitle('DNS RECORDS') + kvRows(recRows) +
+      secTitle('MAIL POSTURE') + kvRows([
+        ['Mail servers', (j.mail.mx || []).join('  ·  ') || 'none published'],
+        ['SPF', j.mail.spf || 'not published'],
+        ['DMARC', j.mail.dmarc || 'no record found'],
+        ['Read', j.mail.posture],
+      ]);
+    var c = j.certificates || {};
+    h += secTitle('CERTIFICATE TRANSPARENCY');
+    if (c.ok) {
+      h += kvRows([
+        ['Certificates logged', String(c.certCount)], ['Issuers', (c.issuers || []).join(' · ') || null],
+        ['First seen', c.earliest], ['Latest expiry', c.latestExpiry],
+        ['Subdomains found', String((c.subdomains || []).length)],
+      ]);
+      if (c.subdomains && c.subdomains.length) {
+        h += '<div class="tools-subs">' + c.subdomains.slice(0, 120).map(function (s) { return '<span class="tools-sub">' + esc(s) + '</span>'; }).join('') + '</div>' +
+          (c.subdomains.length > 120 ? '<p class="tools-note">Showing the first 120 of ' + c.subdomains.length + '.</p>' : '');
+      }
+    } else h += '<div class="tools-plainline">' + esc(c.error || 'Certificate transparency did not answer.') + '</div>';
+    h += secTitle('EXPOSED SERVICES · PASSIVE INDEX');
+    h += '<div class="tools-plainline">' + esc((j.shodan && j.shodan.note) || '') + '</div>';
+    h += '<div class="tools-actions"><button type="button" class="tools-btn" id="td-whois">REGISTRATION — OPEN WHOIS →</button></div>';
+    (j.notes || []).forEach(function (n) { h += '<p class="tools-note" style="margin-top:8px">' + esc(n) + '</p>'; });
+    h += enhanceBlockHtml('domain');
+    out.innerHTML = h;
+    wireEnhance(out, 'domain', function () { return out.innerText.slice(0, 12000); });
+    out.querySelector('#td-whois').addEventListener('click', function () {
+      var w = S.tools.whois || (S.tools.whois = {});
+      w.dom = j.domain;
+      select('whois');
+      setTimeout(function () { var b = document.querySelector('#tw-go'); if (b) b.click(); }, 60);
+    });
   }
 
   /* ---------- Morse code (Signals; fully on-device) ----------
@@ -1342,6 +1673,22 @@
       m.text = ch.marker; m.morse = '';
       select('morse');
     });
+    var ib = el.querySelector('#trz-ident');
+    if (ib) ib.addEventListener('click', function () {
+      var out = el.querySelector('#trz-ident-out');
+      out.innerHTML = '<p class="tools-busy">Your model is listening to the description…</p>';
+      ib.disabled = true;
+      postJson('/api/tools/enhance', {
+        tool: 'receiver',
+        text: 'Station: ' + ch.name + ' (' + ch.sub + '). Frequency: ' + (freq != null ? freq + ' kHz' : 'schedule pointer — no fixed frequency') +
+          '. Mode: ' + String(ch.mode || '').toUpperCase() + '. What a listener typically hears: ' + (ch.hear || '') +
+          (ch.encrypted ? ' The directory notes this traffic is encrypted.' : ''),
+      }).then(function (j) {
+        out.innerHTML = '<div class="tools-eyebrow">ENHANCED · ' + esc(String(j.source || 'YOUR MODEL').toUpperCase()) + '</div>' +
+          '<div class="tools-answer">' + esc(j.text) + '</div>';
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; })
+        .then(function () { ib.disabled = false; });
+    });
   }
   function trzBandStrip(st, ch, freq) {
     var dots = '';
@@ -1361,7 +1708,9 @@
   }
   function trzEnhancedHtml() {
     if (enhancedFor('receiver')) {
-      return '<div class="trz-enh"><span class="tools-tag ai">ENHANCED</span><span><b>Identify what you\u2019re hearing</b> — a model is connected, but the identify feature is not wired in this build. The directory and listening are complete without it; nothing is faked in its place.</span></div>';
+      return '<div class="trz-enh"><span class="tools-tag ai">ENHANCED</span><span><b>Identify what you\u2019re hearing</b> — your model reads this station\u2019s directory entry and explains it in plain language.</span>' +
+        '<div style="margin-top:8px"><button type="button" class="tools-btn" id="trz-ident">IDENTIFY THIS STATION</button></div>' +
+        '<div id="trz-ident-out" style="margin-top:8px"></div></div>';
     }
     return '<div class="trz-enh"><span class="tools-tag">ENHANCED · OFF</span><span><b>Identify what you\u2019re hearing</b> — with a model connected, this pane names the station and explains the format in plain language. No model is connected; the directory and listening work fully without it.</span></div>';
   }
@@ -1432,6 +1781,18 @@
       });
     }
   }
+
+  /* ---------- public handle ----------
+   * The rail opens the workspace DIRECTLY through this (finish
+   * pass, 2027-01-01): one click on TOOLS opens the whole panel —
+   * no intermediate door, no "open workspace" button (rehome.js
+   * wires the rail category to it). The legacy #tools-open-btn
+   * keeps its toggle behaviour for programmatic doors. */
+  window.CITools = {
+    open: openWs,
+    close: closeWs,
+    isOpen: function () { return S.open; },
+  };
 
   /* ---------- boot ---------- */
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);

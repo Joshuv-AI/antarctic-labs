@@ -235,6 +235,20 @@
       if (!e && /^\/api\/panels\/[^/?]+$/.test(pathAndQuery.split('?')[0]) && pathAndQuery.indexOf('?') >= 0) {
         e = m.canon[canonKey(pathAndQuery.split('?')[0])];
       }
+      /* Date-windowed Terminal reads (TT lane, 2027-01-01): the calendar
+         view asks for windows anchored on the VISITOR's today
+         (earnings/layer?from=..&to=.., journal/calendar?year=..&month=..),
+         which can never equal the capture-day key on any later visit.
+         Serve the captured payload for the path — it carries its own
+         window and dates, so the UI renders the capture window's real
+         data instead of a 404. */
+      if (!e && pathAndQuery.indexOf('?') >= 0) {
+        var dp = pathAndQuery.split('?')[0];
+        if (dp === '/api/terminal/earnings/layer' || dp === '/api/terminal/journal/calendar') {
+          var mk = Object.keys(m.entries || {}).filter(function (k) { return k.split('?')[0] === dp; }).sort()[0];
+          if (mk) e = m.canon[canonKey(mk)];
+        }
+      }
       if (!e) return null;
       if (e.file) return fetchText(BASE + 'api/' + e.file).then(function (t) { return textResponse(present(pathAndQuery, t)); });
       return Promise.all(e.parts.map(function (p) { return fetchText(BASE + 'api/' + p); }))
@@ -255,7 +269,15 @@
      ("BLOCKED — INSECURE STREAM (HTTP ON AN HTTPS PAGE)" in the TV and
      radio players; the camera card falls back to its snapshot with
      "FEED UNREACHABLE") — the shim never upgrades, proxies, or fakes a
-     stream that the source itself won't serve over HTTPS. */
+     CAMERA stream. For broadcast (radio/TV) that doctrine is superseded
+     by lane M2 (2027-01-01, ship S2): the app relays catalogued streams
+     through the project's own stream relay (window.CI_STREAM_PROXY_BASE
+     below — the hosted twin of production's /api/stream/* routes) when
+     the source itself won't serve a playable HTTPS/CORS route. The
+     relay only carries catalogued URLs, and health-dead streams are
+     labeled, never faked; the shim itself still proxies nothing — the
+     player chooses the relay route. */
+  window.CI_STREAM_PROXY_BASE = 'https://streams.antarctic-labs.com';
   function mediaUrl(u) {
     if (typeof u !== 'string') return u;
     var s = u.trim();
@@ -585,7 +607,33 @@
      whole file once through the normal fetch path, and every range is
      sliced out of that in-memory copy with a proper 206. One download
      per archive per page load; the map can no longer be held hostage
-     by the host's range behavior. */
+     by the host's range behavior.
+
+     R3 TILE HOST (2027-01-01, lane R3 map-speed; cut over in ship S2):
+     the whole-file staging above exists only because Pages answers
+     Range with 200 + full body. The archives also live on a range-true
+     host (R2 bucket antarctic-tiles + the al-tiles Worker at
+     tiles.antarctic-labs.com: 206 + Content-Range + stable ETag +
+     immutable caching, byte-proven in the lane's fetch-proof). A range
+     request is forwarded there FIRST and the genuine 206 returned
+     untouched — tiles arrive per-tile (~50 KB) instead of per-archive
+     (10–23 MB). Any failure (host down, non-206 answer) falls back to
+     the staging path, so the host can only speed the map up, never
+     break it. Cutover = this one constant; blank it to revert. */
+  var TILE_HOST = 'https://tiles.antarctic-labs.com';
+  function tileHostServe(target, range) {
+    if (!TILE_HOST) return null;
+    var base = String(target).split('/').pop();
+    if (!/\.pmtiles$/.test(base)) return null;
+    return realFetch(TILE_HOST + '/maps/' + base, {
+      method: 'GET',
+      headers: { 'Range': range },
+      cache: 'default'
+    }).then(function (r) {
+      if (r.status === 206 || r.status === 416) return r;
+      throw new Error('tile host HTTP ' + r.status);
+    });
+  }
   var archiveCache = {};
   function archiveBuffer(target) {
     if (!archiveCache[target]) {
@@ -609,19 +657,23 @@
     var m = /^bytes=(\d+)-(\d*)$/.exec(String(range).trim());
     if (!m) return null;
     var start = Number(m[1]);
-    return archiveBuffer(target).then(function (a) {
-      var total = a.buf.byteLength;
-      if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + total } });
-      var end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1);
-      var headers = {
-        'Content-Type': 'application/octet-stream',
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + total,
-        'Content-Length': String(end - start + 1),
-        'Accept-Ranges': 'bytes'
-      };
-      if (a.etag) headers['ETag'] = a.etag;
-      return new Response(a.buf.slice(start, end + 1), { status: 206, headers: headers });
-    }).catch(function () { return realFetch(input, init); });
+    var staged = function () {
+      return archiveBuffer(target).then(function (a) {
+        var total = a.buf.byteLength;
+        if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + total } });
+        var end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1);
+        var headers = {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': 'bytes ' + start + '-' + end + '/' + total,
+          'Content-Length': String(end - start + 1),
+          'Accept-Ranges': 'bytes'
+        };
+        if (a.etag) headers['ETag'] = a.etag;
+        return new Response(a.buf.slice(start, end + 1), { status: 206, headers: headers });
+      }).catch(function () { return realFetch(input, init); });
+    };
+    var hosted = tileHostServe(target, range);
+    return hosted ? hosted.catch(staged) : staged();
   }
 
   /* ---------------- fetch interception ---------------- */

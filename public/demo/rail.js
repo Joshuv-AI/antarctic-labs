@@ -4,7 +4,9 @@
  *
  * CONTRACT (WIRING-MAP §0, SHIP-PLAN §4 UI-1):
  *   CIRail.registerPanel(category, {open, close})
- *     - category: layers|feed|brief|media|regions|alerts|tools|team
+ *     - category: layers|feed|brief|media|alerts|tools|team
+ *       (REGIONS folded into FEED 2027-01-01, lane F1 — regions live at
+ *       the top of the Feed panel now; there is no regions category.)
  *     - open(slotEl) is called when the category opens; slotEl is the
  *       category's body slot inside the wide panel shell (#ci-slot-<cat>).
  *     - close() is called when it closes (another category, toggle, Esc).
@@ -27,10 +29,10 @@
 (function () {
   'use strict';
 
-  var CATEGORIES = ['layers', 'feed', 'brief', 'media', 'regions', 'alerts', 'tools', 'team'];
+  var CATEGORIES = ['layers', 'feed', 'brief', 'media', 'alerts', 'tools', 'team'];
   var TITLES = {
     layers: 'LAYERS', feed: 'FEED', brief: 'BRIEF', media: 'MEDIA',
-    regions: 'REGIONS', alerts: 'ALERTS', tools: 'TOOLS', team: 'TEAM',
+    alerts: 'ALERTS', tools: 'TOOLS', team: 'TEAM',
   };
 
   /* ---------------- Mo5 Esc stack ---------------- */
@@ -244,6 +246,9 @@
      and the 'ci:night-mode' event; map-side application is UI-3's. */
   var nightBtns = document.querySelectorAll('#ci-view-cluster [data-night-mode]');
   function setNight(mode, silent) {
+    /* RED mode removed (the operator, 2027-01-01): a browser that saved 'red'
+       before the removal falls back to DAY instead of re-skinning. */
+    if (mode === 'red') mode = 'day';
     document.documentElement.setAttribute('data-night-mode', mode);
     try { localStorage.setItem('ci-night-mode', mode); } catch (e) {}
     nightBtns.forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-night-mode') === mode); });

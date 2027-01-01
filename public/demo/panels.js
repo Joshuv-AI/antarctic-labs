@@ -21,6 +21,118 @@ window.CIHumanTime = function (v) {
   return d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
 
+/* ===== panels/detail-kit.js (D1 drill-ins, 2027-01-01) =====
+   Shared plumbing for the Brief panels' click-through detail views.
+   One rule everywhere: a detail view shows only what the payload
+   actually carries — a field with nothing behind it gets a plain
+   sentence saying so, never a dressed-up empty shell. Cross-panel
+   openers live on window.CIBriefDetail (groups/predictions register
+   theirs); section switching goes through the rehome tab bar when the
+   panel sits inside a sectionized slot (the board's BRIEF), and is a
+   graceful no-op in the TODAY stack where there are no sections. */
+window.CIBriefDetail = window.CIBriefDetail || {};
+window.CIPanelKit = (function () {
+  'use strict';
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function fmtDateTime(iso) { return window.CIHumanTime ? window.CIHumanTime(iso) : (iso || '—'); }
+  function hasBoardMap() { return !!window.__boardMap; }
+  function fly(lat, lon, zoom) {
+    var m = window.__boardMap;
+    if (!m || typeof lat !== 'number' || typeof lon !== 'number') return false;
+    if (window.CIFly) window.CIFly.to(m, { center: [lon, lat], zoom: zoom });
+    else m.flyTo({ center: [lon, lat], zoom: zoom });
+    return true;
+  }
+  function mapButton(lat, lon, zoom) {
+    if (!hasBoardMap() || typeof lat !== 'number' || typeof lon !== 'number') return null;
+    var b = el('button', 'pn-d-mapbtn', '◎ SHOW ON MAP');
+    b.type = 'button';
+    b.addEventListener('click', function () { fly(lat, lon, zoom); });
+    return b;
+  }
+  function activateSection(root, key) {
+    try {
+      var sec = root && root.closest ? root.closest('.rh-sec') : null;
+      var slot = sec ? sec.parentElement : null;
+      if (!slot) return false;
+      var tab = slot.querySelector(':scope > .rh-tabs .rh-tab[data-rh-sec="' + key + '"]');
+      if (tab) { tab.click(); return true; }
+    } catch (e) { /* not in a sectionized slot — cross-link stays a list */ }
+    return false;
+  }
+  /* Clears root and lays down the detail scaffold: back bar on top.
+     Returns the wrap to fill. */
+  function shell(root, backLabel, onBack) {
+    root.textContent = '';
+    var wrap = el('div', 'pn-d');
+    var bar = el('div', 'pn-d-bar');
+    var back = el('button', 'pn-d-back', '← ' + backLabel);
+    back.type = 'button';
+    back.addEventListener('click', onBack);
+    bar.appendChild(back);
+    wrap.appendChild(bar);
+    root.appendChild(wrap);
+    return wrap;
+  }
+  function sec(parent, head) {
+    var s = el('div', 'pn-d-sec');
+    if (head) s.appendChild(el('div', 'pn-d-sec-head', head));
+    parent.appendChild(s);
+    return s;
+  }
+  function line(parent, label, value) {
+    var d = el('div', 'pn-d-line');
+    d.appendChild(el('span', 'pn-d-label', label));
+    d.appendChild(el('span', 'pn-d-val', value));
+    parent.appendChild(d);
+    return d;
+  }
+  function note(parent, text) {
+    var n = el('div', 'pn-d-note', text);
+    parent.appendChild(n);
+    return n;
+  }
+  function sevDot(sev) {
+    var cls = { critical: 'sev-critical', high: 'sev-high', moderate: 'sev-medium', medium: 'sev-medium', low: 'sev-low' }[String(sev || '').toLowerCase()] || 'sev-none';
+    var d = el('span', 'dot ' + cls);
+    d.title = sev || '';
+    return d;
+  }
+  /* One event/report row: severity dot, title, and a mono meta line
+     (when · source · domain/score — only the parts that exist). */
+  function evRow(parent, e, metaBits) {
+    var row = el('div', 'pn-d-ev');
+    row.appendChild(sevDot(e.severity));
+    var body = el('div', 'pn-d-ev-body');
+    body.appendChild(el('div', 'pn-d-ev-title', e.title || '(untitled)'));
+    var bits = [];
+    if (e.time) bits.push(fmtDateTime(e.time));
+    if (e.source) bits.push(String(e.source));
+    (metaBits || []).forEach(function (b) { if (b) bits.push(b); });
+    if (bits.length) body.appendChild(el('div', 'pn-d-ev-meta', bits.join(' · ')));
+    row.appendChild(body);
+    parent.appendChild(row);
+    return row;
+  }
+  return {
+    el: el, fmtDate: fmtDate, fmtDateTime: fmtDateTime,
+    hasBoardMap: hasBoardMap, fly: fly, mapButton: mapButton,
+    activateSection: activateSection, shell: shell, sec: sec,
+    line: line, note: note, evRow: evRow,
+  };
+})();
+
 /* ===== panels/risk-overview.js ===== */
 // Strategic Risk Overview panel — frontend. Vanilla DOM, textContent for
 // every data value, classes prefixed pn-risk-, palette from public/style.css
@@ -98,7 +210,7 @@ window.CIHumanTime = function (v) {
     grid.appendChild(cell('Convergence', stats.convergence != null ? String(stats.convergence) : '—', 'connections'));
     grid.appendChild(cell('Top Country Instability',
       stats.topCountry ? stats.topCountry.country : '—',
-      stats.topCountry ? ('heat ' + stats.topCountry.heat) : 'no posture data'));
+      stats.topCountry ? ('instability score ' + (stats.topCountry.score != null ? stats.topCountry.score : stats.topCountry.heat)) : 'no posture data'));
     grid.appendChild(cell('Infra Events', stats.infraEvents != null ? String(stats.infraEvents) : '—',
       stats.infraBreakdown ? ('cyber ' + stats.infraBreakdown.cyber + ' · signals ' + stats.infraBreakdown.signals) : ''));
     grid.appendChild(cell('High Alerts', stats.highAlerts != null ? String(stats.highAlerts) : '—', 'above threshold'));
@@ -134,7 +246,7 @@ window.CIHumanTime = function (v) {
         var row = el('div', 'pn-risk-risk-row');
         row.appendChild(el('span', 'pn-risk-risk-country', r.country || ''));
         row.appendChild(el('span', 'pn-risk-risk-status', r.status || ''));
-        var heat = el('span', 'pn-risk-risk-heat ' + bandClass(r.band), String(r.heat != null ? r.heat : ''));
+        var heat = el('span', 'pn-risk-risk-heat ' + bandClass(r.band), String(r.score != null ? r.score : (r.heat != null ? r.heat : '')));
         row.appendChild(heat);
         list.appendChild(row);
       });
@@ -181,9 +293,17 @@ window.CIHumanTime = function (v) {
 // Country Instability panel — frontend. Ranked leaderboard from the posture
 // layer's published composite (see src/panels/instability.js for the formula).
 // Vanilla DOM; every data string goes through textContent.
+// D1 (2027-01-01): a row click opens the country's in-panel detail — the
+// score's actual drivers, the events behind the 24h count, the posture
+// assessment and what set it, posture-change history, and cross-links to
+// the same country in Groups / Predict. The merged country page remains
+// one tap further, as a button inside the detail (not in the demo, where
+// that page is not part of the snapshot).
 (function () {
   'use strict';
   window.CIPanels = window.CIPanels || {};
+  var K = window.CIPanelKit;
+  var lastRoot = null, lastPayload = null, crossCache = null;
 
   var TREND = {
     rising: { arrow: '▲', word: 'rising' },
@@ -209,115 +329,344 @@ window.CIHumanTime = function (v) {
     return 'as of ' + hh + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
   }
 
-  window.CIPanels['instability'] = {
-    title: 'Country Instability',
+  function renderList(root) {
+    var p = (lastPayload && lastPayload.body) ? lastPayload.body : (lastPayload || {});
+    root.textContent = '';
 
-    render: function (root, payload) {
-      var p = (payload && payload.body) ? payload.body : (payload || {});
-      root.textContent = '';
+    var wrap = el('div', 'pn-inst');
 
-      var wrap = el('div', 'pn-inst');
+    // Header: methodology (also the tooltip) + freshness.
+    var head = el('div', 'pn-inst-head');
+    var meth = el('div', 'pn-inst-method', p.methodology || '');
+    if (p.methodology) meth.title = p.methodology;
+    head.appendChild(meth);
+    var when = fmtTime(p.asOf);
+    if (when) head.appendChild(el('div', 'pn-inst-asof mono', when));
+    wrap.appendChild(head);
 
-      // Header: methodology (also the tooltip) + freshness.
-      var head = el('div', 'pn-inst-head');
-      var meth = el('div', 'pn-inst-method', p.methodology || '');
-      if (p.methodology) meth.title = p.methodology;
-      head.appendChild(meth);
-      var when = fmtTime(p.asOf);
-      if (when) head.appendChild(el('div', 'pn-inst-asof mono', when));
-      wrap.appendChild(head);
+    var countries = Array.isArray(p.countries) ? p.countries : [];
+    var total = typeof p.totalCountries === 'number' ? p.totalCountries : 0;
+    var reporting = typeof p.reporting === 'number' ? p.reporting : 0;
 
-      var countries = Array.isArray(p.countries) ? p.countries : [];
-      var total = typeof p.totalCountries === 'number' ? p.totalCountries : 0;
-      var reporting = typeof p.reporting === 'number' ? p.reporting : 0;
+    if (!countries.length) {
+      // Honest empty states — never a blank tile, never an invented row.
+      var empty = el('div', 'pn-inst-empty');
+      if (total > 0) {
+        empty.appendChild(el('div', 'pn-inst-empty-main',
+          total + ' countries tracked, none above threshold'));
+        empty.appendChild(el('div', 'pn-inst-empty-sub',
+          reporting > 0
+            ? reporting + (reporting === 1 ? ' country has' : ' countries have') +
+              ' reporting in the current window, all below the instability threshold.'
+            : 'No instability reporting in the current window.'));
+      } else {
+        empty.appendChild(el('div', 'pn-inst-empty-main', 'No posture data yet'));
+        empty.appendChild(el('div', 'pn-inst-empty-sub',
+          'Country postures have not been computed. Scores appear once the first sweep lands.'));
+      }
+      wrap.appendChild(empty);
+      root.appendChild(wrap);
+      return;
+    }
 
-      if (!countries.length) {
-        // Honest empty states — never a blank tile, never an invented row.
-        var empty = el('div', 'pn-inst-empty');
-        if (total > 0) {
-          empty.appendChild(el('div', 'pn-inst-empty-main',
-            total + ' countries tracked, none above threshold'));
-          empty.appendChild(el('div', 'pn-inst-empty-sub',
-            reporting > 0
-              ? reporting + (reporting === 1 ? ' country has' : ' countries have') +
-                ' reporting in the current window, all below the instability threshold.'
-              : 'No instability reporting in the current window.'));
-        } else {
-          empty.appendChild(el('div', 'pn-inst-empty-main', 'No posture data yet'));
-          empty.appendChild(el('div', 'pn-inst-empty-sub',
-            'Country postures have not been computed. Scores appear once the first sweep lands.'));
-        }
-        wrap.appendChild(empty);
-        root.appendChild(wrap);
-        return;
+    var meta = el('div', 'pn-inst-meta',
+      'Showing top ' + countries.length + ' of ' + reporting +
+      ' reporting · ' + total + ' tracked');
+    wrap.appendChild(meta);
+
+    var list = el('div', 'pn-inst-list');
+    countries.forEach(function (c, i) {
+      var row = el('div', 'pn-inst-row pn-inst-band-' + (c.band || 'low'));
+
+      var top = el('div', 'pn-inst-row-top');
+      top.appendChild(el('span', 'pn-inst-rank mono', String(i + 1)));
+      top.appendChild(el('span', 'pn-inst-country', String(c.country || '')));
+      if (c.stressFlag) {
+        var flag = el('span', 'pn-inst-stress', 'ECON STRESS');
+        flag.title = 'Economic stress flag (posture layer)';
+        top.appendChild(flag);
+      }
+      top.appendChild(el('span', 'pn-inst-score mono', String(c.score)));
+      row.appendChild(top);
+
+      var barTrack = el('div', 'pn-inst-bar-track');
+      var bar = el('div', 'pn-inst-bar');
+      bar.style.width = Math.max(0, Math.min(100, Number(c.score) || 0)) + '%';
+      barTrack.appendChild(bar);
+      row.appendChild(barTrack);
+
+      var sub = el('div', 'pn-inst-row-sub');
+      var tr = TREND[c.trend] || TREND.steady;
+      var trend = el('span', 'pn-inst-trend pn-inst-trend-' + (c.trend || 'steady'),
+        tr.arrow + ' ' + tr.word);
+      sub.appendChild(trend);
+      sub.appendChild(el('span', 'pn-inst-status',
+        String(c.status || '').replace(/-/g, ' ')));
+      var comp = (c.components || {});
+      sub.appendChild(el('span', 'pn-inst-comp mono',
+        'U:' + (comp.U || 0) + ' C:' + (comp.C || 0) +
+        ' S:' + (comp.S || 0) + ' I:' + (comp.I || 0)));
+      sub.appendChild(el('span', 'pn-inst-ev24 mono',
+        (c.events24h || 0) + ' ev/24h'));
+      // Internet-health line (IODA, feeds/internet.js): shown only when
+      // the state is not NORMAL — a calm panel stays quiet about healthy
+      // countries; UNKNOWN means the IODA catalog is past its freshness
+      // window, stated rather than hidden.
+      if (c.internet && c.internet.state && c.internet.state !== 'normal') {
+        var inet = el('span', 'pn-inst-inet pn-inst-inet-' + c.internet.state,
+          'INTERNET: ' + String(c.internet.state).replace(/-/g, ' ').toUpperCase());
+        inet.title = 'Internet health from IODA signals (BGP / active probing / telescope)' +
+          (c.internet.asOf ? ' · as of ' + c.internet.asOf : '');
+        sub.appendChild(inet);
+      }
+      row.appendChild(sub);
+
+      // D3: thin-basis disclosure line — present only when the server
+      // attached one (floor-driven or near-empty evidence base).
+      if (c.basisLine) row.appendChild(el('div', 'pn-inst-basis', c.basisLine));
+
+      // D1: the row opens this country's detail, in-panel.
+      if (c.country) {
+        row.classList.add('pn-clickable');
+        row.title = 'Open the full record for ' + c.country;
+        row.addEventListener('click', function () { renderDetail(root, c); });
       }
 
-      var meta = el('div', 'pn-inst-meta',
-        'Showing top ' + countries.length + ' of ' + reporting +
-        ' reporting · ' + total + ' tracked');
-      wrap.appendChild(meta);
+      list.appendChild(row);
+    });
+    wrap.appendChild(list);
+    root.appendChild(wrap);
+  }
 
-      var list = el('div', 'pn-inst-list');
-      countries.forEach(function (c, i) {
-        var row = el('div', 'pn-inst-row pn-inst-band-' + (c.band || 'low'));
+  function crossPayloads() {
+    if (crossCache) return crossCache;
+    crossCache = Promise.all([
+      fetch('/api/panels/groups').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('/api/panels/predictions').then(function (r) { return r.json(); }).catch(function () { return null; }),
+    ]).then(function (rs) { return { groups: rs[0], predictions: rs[1] }; });
+    return crossCache;
+  }
 
-        var top = el('div', 'pn-inst-row-top');
-        top.appendChild(el('span', 'pn-inst-rank mono', String(i + 1)));
-        top.appendChild(el('span', 'pn-inst-country', String(c.country || '')));
-        if (c.stressFlag) {
-          var flag = el('span', 'pn-inst-stress', 'ECON STRESS');
-          flag.title = 'Economic stress flag (posture layer)';
-          top.appendChild(flag);
-        }
-        top.appendChild(el('span', 'pn-inst-score mono', String(c.score)));
-        row.appendChild(top);
+  function renderDetail(root, c) {
+    var det = c.detail || null;
+    var wrap = K.shell(root, 'INSTABILITY', function () { renderList(root); });
 
-        var barTrack = el('div', 'pn-inst-bar-track');
-        var bar = el('div', 'pn-inst-bar');
-        bar.style.width = Math.max(0, Math.min(100, Number(c.score) || 0)) + '%';
-        barTrack.appendChild(bar);
-        row.appendChild(barTrack);
+    var titleRow = K.el('div', 'pn-d-titlerow');
+    titleRow.appendChild(K.el('span', 'pn-d-title', String(c.country || '—')));
+    titleRow.appendChild(K.el('span', 'pn-inst-score mono', String(c.score)));
+    titleRow.appendChild(K.el('span', 'pn-inst-status',
+      String(c.status || '').replace(/-/g, ' ') + ' · ' + (c.band || '')));
+    wrap.appendChild(titleRow);
+    var tr = TREND[c.trend] || TREND.steady;
+    K.note(wrap, 'Trend ' + tr.arrow + ' ' + tr.word + ' · ' + (c.events24h || 0) + ' events in the last 24h');
+    var mb = K.mapButton(c.lat, c.lon, 5);
+    if (mb) wrap.appendChild(mb);
 
-        var sub = el('div', 'pn-inst-row-sub');
-        var tr = TREND[c.trend] || TREND.steady;
-        var trend = el('span', 'pn-inst-trend pn-inst-trend-' + (c.trend || 'steady'),
-          tr.arrow + ' ' + tr.word);
-        sub.appendChild(trend);
-        sub.appendChild(el('span', 'pn-inst-status',
-          String(c.status || '').replace(/-/g, ' ')));
-        var comp = (c.components || {});
-        sub.appendChild(el('span', 'pn-inst-comp mono',
-          'U:' + (comp.U || 0) + ' C:' + (comp.C || 0) +
-          ' S:' + (comp.S || 0) + ' I:' + (comp.I || 0)));
-        sub.appendChild(el('span', 'pn-inst-ev24 mono',
-          (c.events24h || 0) + ' ev/24h'));
-        // Internet-health line (IODA, feeds/internet.js): shown only when
-        // the state is not NORMAL — a calm panel stays quiet about healthy
-        // countries; UNKNOWN means the IODA catalog is past its freshness
-        // window, stated rather than hidden.
-        if (c.internet && c.internet.state && c.internet.state !== 'normal') {
-          var inet = el('span', 'pn-inst-inet pn-inst-inet-' + c.internet.state,
-            'INTERNET: ' + String(c.internet.state).replace(/-/g, ' ').toUpperCase());
-          inet.title = 'Internet health from IODA signals (BGP / active probing / telescope)' +
-            (c.internet.asOf ? ' · as of ' + c.internet.asOf : '');
-          sub.appendChild(inet);
-        }
-        row.appendChild(sub);
+    if (!det) {
+      K.note(wrap, 'The deeper record for ' + (c.country || 'this country') + ' is not carried in this panel snapshot — the score line above is all this build holds. The drivers, event list and posture reasoning appear once the panel data includes them.');
+      countryPageButton(wrap, c);
+      return;
+    }
 
-        // MERGED COUNTRY PAGE (finalize pkg #2 item 3): every leaderboard
-        // row opens the one merged CI+Terminal page for that country.
-        if (c.country) {
-          row.style.cursor = 'pointer';
-          row.title = 'Open the merged country page for ' + c.country;
-          row.addEventListener('click', function () {
-            location.href = '/country.html?c=' + encodeURIComponent(c.country) + '&sys=ci';
-          });
-        }
+    // WHY THIS SCORE — the actual drivers, from the posture object's own
+    // points, run through the published formula server-side.
+    var sWhy = K.sec(wrap, 'WHY THIS SCORE');
+    var maxContrib = 0;
+    (det.drivers || []).forEach(function (d) { if (d.contribution > maxContrib) maxContrib = d.contribution; });
+    (det.drivers || []).forEach(function (d) {
+      var rowEl = K.el('div', 'pn-d-driver');
+      var top = K.el('div', 'pn-d-driver-top');
+      top.appendChild(K.el('span', 'pn-d-driver-name', d.label));
+      top.appendChild(K.el('span', 'pn-d-driver-val mono',
+        d.raw + ' ' + (d.unit || '') + ' · ≈' + d.contribution + ' pts'));
+      rowEl.appendChild(top);
+      var track = K.el('div', 'pn-d-track');
+      var fill = K.el('div', 'pn-d-fill');
+      fill.style.width = (maxContrib > 0 ? Math.round(100 * d.contribution / maxContrib) : 0) + '%';
+      track.appendChild(fill);
+      rowEl.appendChild(track);
+      sWhy.appendChild(rowEl);
+    });
+    K.line(sWhy, 'Computed from signals', det.rawScore + ' / 100');
+    if (det.floor) {
+      K.line(sWhy, 'Posture floor — ' + String(det.floor.status || '').replace(/-/g, ' '),
+        det.floor.value + (det.floor.applied ? ' · THE FLOOR SETS THIS SCORE' : ' · below the computed score, not binding'));
+    }
+    K.line(sWhy, 'Final score', String(c.score));
+    K.note(sWhy, 'Driver points are leave-one-out: how far the computed score would fall without that one signal. Noisy-OR shares overlap, so they do not sum to the total.');
 
-        list.appendChild(row);
+    // POSTURE — the assessment and what set it, in the layer's own words.
+    var po = det.posture || {};
+    var sPo = K.sec(wrap, 'POSTURE');
+    K.line(sPo, 'Assessed', String(po.status || '').replace(/-/g, ' '));
+    if (po.computedStatus && po.computedStatus !== po.status) {
+      K.line(sPo, 'Computed', String(po.computedStatus).replace(/-/g, ' ') + ' — display overridden');
+    }
+    if (po.override) {
+      K.line(sPo, 'Override', String(po.override.status || '').replace(/-/g, ' ') +
+        (po.override.reason ? ' — ' + po.override.reason : ''));
+    }
+    if (po.rule) K.line(sPo, 'What set it', po.rule);
+    if (po.since) K.line(sPo, 'In place since', K.fmtDate(po.since));
+    if (po.stress) {
+      K.line(sPo, 'Economic stress', po.stress.flag
+        ? String(po.stress.level || 'flagged') + ' (' + po.stress.points + ' pts)'
+        : 'none flagged');
+    }
+    if (po.counts) {
+      K.line(sPo, 'Reporting volume', po.counts.events7d + ' events / 7d · ' +
+        po.counts.forceMovements + ' force movements · ' + po.counts.statements +
+        ' official statements · ' + po.counts.militaryPrep + ' military-prep indicators');
+    }
+
+    // EVENTS — the list behind the 24h count.
+    var sEv = K.sec(wrap, 'EVENTS — LAST 24 HOURS');
+    var evList = det.events24hList || [];
+    if (evList.length) {
+      evList.forEach(function (e) { K.evRow(sEv, e, [e.domain]); });
+      if ((c.events24h || 0) > evList.length) {
+        K.note(sEv, 'Showing the latest ' + evList.length + ' held in the live event window; the posture count of ' + c.events24h + ' covers the full 24 hours across all feeds.');
+      }
+    } else {
+      K.note(sEv, 'No events for ' + (c.country || 'this country') + ' in the live event window for the last 24 hours' +
+        ((c.events24h || 0) > 0 ? ' — the posture count of ' + c.events24h + ' was computed over the full feed set, which the window no longer holds in full.' : '.'));
+    }
+
+    // TOP EVIDENCE — what the posture layer itself cites.
+    var ev = det.evidence || {};
+    var sTop = K.sec(wrap, 'TOP EVIDENCE — 7 DAYS');
+    function evLines(items, domainWord) {
+      (items || []).forEach(function (e) {
+        K.evRow(sTop, e, [
+          typeof e.score === 'number' ? 'score ' + e.score : null,
+          e.grades ? 'graded ' + e.grades : null,
+          e.corroborators ? e.corroborators + ' corroborator' + (e.corroborators === 1 ? '' : 's') : null,
+          domainWord || e.domain,
+        ]);
       });
-      wrap.appendChild(list);
-      root.appendChild(wrap);
+    }
+    if ((ev.events || []).length) evLines(ev.events);
+    else K.note(sTop, 'The posture layer cites no top evidence for this country in the current window.');
+    if ((ev.forceMovements || []).length) {
+      sTop.appendChild(K.el('div', 'pn-d-minihead', 'FORCE MOVEMENTS'));
+      evLines(ev.forceMovements, 'signals');
+    }
+    if ((ev.statements || []).length) {
+      sTop.appendChild(K.el('div', 'pn-d-minihead', 'OFFICIAL STATEMENTS'));
+      evLines(ev.statements, 'signals');
+    }
+
+    // HISTORY — posture changes from the retained change log. (No score
+    // series is stored anywhere in the system; the changes are the trend
+    // record that exists, and the detail says exactly that.)
+    var sHist = K.sec(wrap, 'RECENT POSTURE CHANGES');
+    if ((det.history || []).length) {
+      det.history.forEach(function (hst) {
+        var rowEl = K.el('div', 'pn-d-ev');
+        var body = K.el('div', 'pn-d-ev-body');
+        body.appendChild(K.el('div', 'pn-d-ev-title',
+          String(hst.from || '').replace(/-/g, ' ') + ' → ' + String(hst.to || '').replace(/-/g, ' ')));
+        var bits = [];
+        if (hst.ts) bits.push(K.fmtDateTime(hst.ts));
+        if (hst.reason) bits.push(hst.reason);
+        else if (hst.rule) bits.push(hst.rule);
+        if (bits.length) body.appendChild(K.el('div', 'pn-d-ev-meta', bits.join(' · ')));
+        rowEl.appendChild(body);
+        sHist.appendChild(rowEl);
+      });
+      K.note(sHist, 'The trend arrow on the leaderboard is the 24h pace against the prior daily rate. No per-country score series is stored — this change log is the history the system keeps.');
+    } else {
+      K.note(sHist, 'No posture changes for ' + (c.country || 'this country') + ' in the retained change log, and no score series is stored — the trend arrow (24h pace vs the prior daily rate) is the only trend record.');
+    }
+
+    // STORIES naming / located in this country.
+    if ((det.stories || []).length) {
+      var sSt = K.sec(wrap, 'STORY THREADS');
+      det.stories.forEach(function (s) {
+        K.evRow(sSt, { title: s.title, time: s.lastSeen, severity: null },
+          [s.updates ? s.updates + ' updates' : null]);
+      });
+    }
+
+    // CROSS-LINKS — the same country in the Brief's other sections, from
+    // those panels' own payloads. Sections render only when they have
+    // something real to point at.
+    var sX = K.sec(wrap, 'ALSO IN THIS BRIEF');
+    var xNote = K.note(sX, 'Checking the Groups and Predict sections for ' + (c.country || 'this country') + '…');
+    crossPayloads().then(function (xp) {
+      var built = 0;
+      sX.textContent = '';
+      sX.appendChild(K.el('div', 'pn-d-sec-head', 'ALSO IN THIS BRIEF'));
+      var gp = xp.groups && ((xp.groups.body) || xp.groups);
+      var gCountry = gp && Array.isArray(gp.countries)
+        ? gp.countries.find(function (x) { return x.country === c.country; }) : null;
+      if (gCountry) {
+        var reported = (gCountry.groups || []).filter(function (g) { return g.presence === 'reported'; });
+        reported.forEach(function (g) {
+          var xr = K.el('div', 'pn-d-xlink');
+          xr.appendChild(K.el('span', 'pn-d-xlink-main', 'GROUPS · ' + g.name));
+          xr.appendChild(K.el('span', 'pn-d-xlink-sub', g.reports30d + ' reports / 30d'));
+          xr.title = 'Open ' + g.name + ' in the Groups section';
+          xr.addEventListener('click', function () {
+            K.activateSection(root, 'groups');
+            if (window.CIBriefDetail.openGroup) window.CIBriefDetail.openGroup(c.country, g.id);
+          });
+          sX.appendChild(xr);
+          built++;
+        });
+        var refOnly = (gCountry.groups || []).length - reported.length;
+        if (refOnly > 0) K.note(sX, refOnly + ' further group' + (refOnly === 1 ? ' is' : 's are') + ' listed for ' + c.country + ' by reference only — see the Groups section.');
+      }
+      var pp = xp.predictions && ((xp.predictions.body) || xp.predictions);
+      if (pp) {
+        var calls = (pp.systemCalls || []).filter(function (s) { return s.place === c.country; });
+        calls.forEach(function (s) {
+          var xr = K.el('div', 'pn-d-xlink');
+          xr.appendChild(K.el('span', 'pn-d-xlink-main', 'PREDICT · ' + (s.thread || 'System call')));
+          xr.appendChild(K.el('span', 'pn-d-xlink-sub',
+            (typeof s.prob === 'number' ? Math.round(s.prob * 100) + '% · ' : '') + (s.claim || '')));
+          xr.title = 'Open this system call in the Predict section';
+          xr.addEventListener('click', function () {
+            K.activateSection(root, 'predictions');
+            if (window.CIBriefDetail.openPrediction) window.CIBriefDetail.openPrediction(s.forecastId);
+          });
+          sX.appendChild(xr);
+          built++;
+        });
+        var mkts = (pp.cards || []).filter(function (cd) {
+          return (cd.relevance || []).indexOf(c.country) >= 0;
+        });
+        mkts.slice(0, 3).forEach(function (cd) {
+          K.line(sX, 'Tracked market · ' + (cd.platform || ''), cd.question || '');
+        });
+        if (mkts.length) built++;
+      }
+      if (!built) {
+        K.note(sX, 'Nothing else in this Brief names ' + (c.country || 'this country') + ' — no groups reported there in the last 30 days and no system calls placed on it.');
+      }
+    });
+
+    countryPageButton(wrap, c);
+  }
+
+  function countryPageButton(wrap, c) {
+    // The merged country page is a production surface; the demo snapshot
+    // does not carry it, so the door is only drawn where it can work.
+    if (!c.country) return;
+    if (/\/demo\//.test(window.location.pathname)) return;
+    var b = K.el('button', 'pn-d-mapbtn', 'OPEN FULL COUNTRY PAGE →');
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      location.href = '/country.html?c=' + encodeURIComponent(c.country) + '&sys=ci';
+    });
+    wrap.appendChild(b);
+  }
+
+  window.CIPanels['instability'] = {
+    title: 'Country Instability',
+    render: function (root, payload) {
+      lastRoot = root; lastPayload = payload;
+      renderList(root);
     },
   };
 })();
@@ -365,11 +714,30 @@ window.CIHumanTime = function (v) {
     } catch (e) { return null; }
   }
 
+  // D1 drill-in state (2027-01-01): the live render registers its body +
+  // opener here so CIBriefDetail.openGroup can drive it from another
+  // panel (the Instability detail's cross-links).
+  var liveBody = null, liveOpen = null;
+  if (window.CIBriefDetail) {
+    window.CIBriefDetail.openGroup = function (countryName, groupId) {
+      if (!liveBody || !liveOpen) return;
+      var countries = Array.isArray(liveBody.countries) ? liveBody.countries : [];
+      for (var i = 0; i < countries.length; i++) {
+        if (countries[i].country !== countryName) continue;
+        var gs = countries[i].groups || [];
+        for (var j = 0; j < gs.length; j++) {
+          if (gs[j].id === groupId) { liveOpen(countries[i], gs[j]); return; }
+        }
+      }
+    };
+  }
+
   window.CIPanels['groups'] = {
     title: 'Groups Reported by Region',
 
     render: function (root, payload) {
       var p = (payload && payload.body) ? payload.body : (payload || {});
+      liveBody = p;
       root.textContent = '';
 
       var wrap = el('div', 'pn-grp');
@@ -528,9 +896,109 @@ window.CIHumanTime = function (v) {
             row.appendChild(srow);
           });
 
+          // D1: a reported group opens its own record — the individual
+          // reports behind the counts. Reference-only rows stay rows:
+          // there is no report record behind them to open.
+          if (g.presence === 'reported') {
+            row.classList.add('pn-clickable');
+            row.title = 'Open the reports for ' + (g.name || 'this group');
+            row.addEventListener('click', function (e) {
+              if (e.target.closest && e.target.closest('a,button,select')) return;
+              renderGroupDetail(c, g);
+            });
+          }
+
           section.appendChild(row);
         });
       }
+
+      // D1 group detail — everything the payload holds for one group in
+      // one country: presence, the recent reports themselves, threads,
+      // admin areas, and the same group on file in other countries.
+      function renderGroupDetail(c, g) {
+        var K = window.CIPanelKit;
+        var wrap = K.shell(section, 'GROUPS — ' + String(c.country || '').toUpperCase(),
+          function () { renderCountry(c); });
+
+        var titleRow = K.el('div', 'pn-d-titlerow');
+        titleRow.appendChild(K.el('span', 'pn-d-title', String(g.name || '—')));
+        titleRow.appendChild(K.el('span', 'pn-grp-type', String(g.type || '')));
+        (g.designations || []).forEach(function (d) {
+          titleRow.appendChild(K.el('span', 'pn-grp-desig', String(d)));
+        });
+        wrap.appendChild(titleRow);
+        if (g.description) K.note(wrap, String(g.description));
+
+        var sPres = K.sec(wrap, 'PRESENCE — ' + String(c.country || '').toUpperCase());
+        K.line(sPres, 'Reports, last 30 days', String(g.reports30d != null ? g.reports30d : '—'));
+        K.line(sPres, 'Reports, last 7 days', String(g.reports7d != null ? g.reports7d : '—'));
+        K.line(sPres, 'Latest report', g.lastReported ? (fmtDate(g.lastReported) || '—') : '—');
+        if (g.adminAreas && g.adminAreas.length) {
+          K.line(sPres, 'Admin areas named', g.adminAreas.join(', '));
+        }
+
+        var sRep = K.sec(wrap, 'RECENT REPORTS');
+        var recent = Array.isArray(g.recentReports) ? g.recentReports : null;
+        if (recent && recent.length) {
+          recent.forEach(function (r) {
+            K.evRow(sRep, { title: r.title, time: r.at, severity: null }, [r.source]);
+          });
+          if (typeof g.reports30d === 'number' && g.reports30d > recent.length) {
+            K.note(sRep, 'Showing the ' + recent.length + ' most recent of ' + g.reports30d + ' reports in the 30-day window.');
+          }
+        } else if (recent) {
+          K.note(sRep, 'No individual report lines are held for this group in the current window.');
+        } else {
+          K.note(sRep, g.reports30d + ' reports counted in the last 30 days — the individual report lines are not carried in this panel snapshot.');
+        }
+
+        if ((g.stories || []).length) {
+          var sTh = K.sec(wrap, 'STORY THREADS');
+          g.stories.forEach(function (s) {
+            var srow = el('div', 'pn-grp-story');
+            srow.appendChild(el('span', 'pn-grp-story-tag', 'THREAD'));
+            var a = document.createElement('a');
+            a.className = 'pn-grp-story-link';
+            a.href = '/api/stories/' + encodeURIComponent(s.id);
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = String(s.title || s.id);
+            srow.appendChild(a);
+            if (s.updates) srow.appendChild(el('span', 'pn-grp-story-meta mono', s.updates + ' upd'));
+            sTh.appendChild(srow);
+          });
+        }
+
+        var others = [];
+        (p.countries || []).forEach(function (oc) {
+          if (oc.country === c.country) return;
+          (oc.groups || []).forEach(function (og) {
+            if (og.id === g.id) others.push({ country: oc.country, obj: oc, g: og });
+          });
+        });
+        if (others.length) {
+          var sOth = K.sec(wrap, 'ALSO ON FILE IN');
+          others.forEach(function (o) {
+            var xr = K.el('div', 'pn-d-xlink');
+            xr.appendChild(K.el('span', 'pn-d-xlink-main', o.country));
+            xr.appendChild(K.el('span', 'pn-d-xlink-sub',
+              o.g.presence === 'reported' ? o.g.reports30d + ' reports / 30d' : 'reference only'));
+            xr.title = 'Open ' + (g.name || 'this group') + ' in ' + o.country;
+            xr.addEventListener('click', function () {
+              sel.value = o.country;
+              renderCountry(o.obj);
+              if (o.g.presence === 'reported') renderGroupDetail(o.obj, o.g);
+            });
+            sOth.appendChild(xr);
+          });
+        }
+      }
+
+      liveOpen = function (countryObj, groupObj) {
+        sel.value = countryObj.country;
+        renderCountry(countryObj);
+        renderGroupDetail(countryObj, groupObj);
+      };
 
       renderCountry(selected);
       sel.addEventListener('change', function () {
@@ -540,6 +1008,7 @@ window.CIHumanTime = function (v) {
         }
         if (c) renderCountry(c);
       });
+      lastSection = section; lastSel = sel;
 
       // Honesty footnotes: methodology + the named thin spots.
       if (p.methodology) {
@@ -749,7 +1218,6 @@ window.CIPanels['regions'] = {
       var root = el('div', 'pn-soc');
 
       var head = el('div', 'pn-soc-head');
-      head.appendChild(el('div', 'pn-soc-method', body.methodology || ''));
       var t = body.totals || {};
       var platBits = Object.keys(body.byPlatform || {}).map(function (k) {
         var p = body.byPlatform[k];
@@ -761,14 +1229,42 @@ window.CIPanels['regions'] = {
       if (body.corroboratedCount) {
         head.appendChild(el('div', 'pn-soc-removed mono', body.corroboratedCount + ' ITEM(S) CORROBORATED BY WIRE COVERAGE'));
       }
+      // D2: a failed platform stays named in the header even when other
+      // platforms produced items — a dead source must not hide behind a
+      // healthy section. (Unconfigured platforms are named in the empty
+      // state below; with items present their 0/0 stat bit suffices.)
+      var bpHead = body.byPlatform || {};
+      Object.keys(bpHead).forEach(function (k) {
+        var p = bpHead[k];
+        if (p.status === 'error') head.appendChild(el('div', 'pn-soc-down', (p.label || k).toUpperCase() + ' UNREACHABLE' + (p.note ? ' — ' + p.note : '')));
+      });
       root.appendChild(head);
 
       var items = Array.isArray(body.items) ? body.items : [];
       if (!items.length) {
-        var empty = el('div', 'pn-soc-empty',
-          'Nothing on the curated social intake has cleared the bar yet. The bar is deliberate: raw timelines never render here. ' +
-          'If the sources themselves are unreachable, the freshness badge above says so — an empty tile is an honest state, not a silent failure.');
-        root.appendChild(empty);
+        // Honest empty state, per source: a platform whose pull failed is
+        // named with its error; a platform that answered but passed nothing
+        // is a bar outcome, not an outage. Never dress either as the other.
+        var bp = body.byPlatform || {};
+        var down = Object.keys(bp).filter(function (k) { return bp[k].status === 'error'; });
+        for (var d = 0; d < down.length; d++) {
+          var dp = bp[down[d]];
+          root.appendChild(el('div', 'pn-soc-down', (dp.label || down[d]).toUpperCase() + ' UNREACHABLE' + (dp.note ? ' — ' + dp.note : '')));
+        }
+        // D3: an unconfigured platform (empty curated list) is named as
+        // such — "nothing pulled yet" falsely implied a working intake
+        // with a quiet window when nothing was configured to pull at all.
+        var unconf = Object.keys(bp).filter(function (k) { return bp[k].status === 'unconfigured'; });
+        for (var u2 = 0; u2 < unconf.length; u2++) {
+          var up = bp[unconf[u2]];
+          root.appendChild(el('div', 'pn-soc-down', (up.label || unconf[u2]).toUpperCase() + ' NOT CONFIGURED' + (up.note ? ' — ' + up.note : '')));
+        }
+        var emptyMsg = (t.pulled || 0) > 0
+          ? (t.pulled + ' pulled in the current window — none cleared the bar. The bar is deliberate: raw timelines never render here.')
+          : (unconf.length && unconf.length === Object.keys(bp).length)
+            ? 'No social sources are configured — the curated intake list is empty, so nothing is pulled. This is a configuration state, not a quiet news window.'
+            : 'Nothing pulled in the current window yet.';
+        root.appendChild(el('div', 'pn-soc-empty', emptyMsg));
       } else {
         for (var i = 0; i < items.length; i++) root.appendChild(itemRow(items[i]));
       }
@@ -786,6 +1282,7 @@ window.CIPanels['regions'] = {
         }
         root.appendChild(sec);
       }
+      if (body.methodology) root.appendChild(el('div', 'pn-soc-method pn-soc-foot', body.methodology));
       elHost.appendChild(root);
     },
   };
@@ -797,133 +1294,253 @@ window.CIPanels['regions'] = {
 // the rest compact rows. REAL-OR-ABSENT: a crossings number renders only
 // when the payload carries a real crossings object; everywhere else the
 // coverage note is shown instead. All data text goes through textContent.
-window.CIPanels = window.CIPanels || {};
-window.CIPanels['chokepoints'] = {
-  title: 'Supply Chain — Chokepoints',
-  render(el, payload) {
-    const body = (payload && payload.body) || payload || {};
+// D1 (2027-01-01): every card and row opens an in-panel detail view —
+// the records behind its counts (warnings / disruptions / archive
+// incidents as actual lists), the score's own arithmetic, this strait's
+// own coverage statement, and a show-on-map flight. Back returns here.
+(function () {
+  'use strict';
+  window.CIPanels = window.CIPanels || {};
+  var K = window.CIPanelKit;
+  var lastRoot = null, lastPayload = null;
+
+  function chip(c) {
+    const s = document.createElement('span');
+    s.className = 'pn-choke-chip band-' + (c.band || 'normal');
+    s.textContent = String(c.disruptionScore != null ? c.disruptionScore : '—') + ' · ' + (c.band || 'normal');
+    return s;
+  }
+  function warTag(c) {
+    if (!c.warZone) return null;
+    const t = document.createElement('span');
+    t.className = 'pn-choke-war';
+    t.textContent = 'WAR ZONE';
+    if (c.warZoneBasis) t.title = c.warZoneBasis;
+    return t;
+  }
+  function line(label, value) {
+    const d = document.createElement('div');
+    d.className = 'pn-choke-line';
+    const l = document.createElement('span');
+    l.className = 'pn-choke-label';
+    l.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'pn-choke-val';
+    v.textContent = value;
+    d.appendChild(l); d.appendChild(v);
+    return d;
+  }
+  function crossingsText(c) {
+    if (c.crossings) {
+      const parts = Object.keys(c.crossings.byClass || {}).sort().map(k => k + ' ' + c.crossings.byClass[k]).join(' · ');
+      return c.crossings.inViewNow + ' vessels in view now' + (parts ? ' (' + parts + ')' : '') + ' — ' + (c.crossings.basis || 'live AIS');
+    }
+    // D3: the full coverage explanation is stated ONCE in the panel header;
+    // cards/rows carry the short label only (was: the full sentence repeated
+    // on all 13 cards).
+    return c.coverageShort || 'No live AIS coverage here';
+  }
+  function incidentsText(c) {
+    // D3: the count is reported events from the archive, NOT vessel
+    // crossings — the basis rides with the number so the two can't be
+    // confused (the server also ships the long-form incidentsBasis).
+    if (typeof c.incidents7d === 'number') return c.incidents7d + ' reported events in last 7d' + (c.incidentsBasisShort && /neighbor-country/.test(c.incidentsBasisShort) ? ' (neighbor-country match)' : '');
+    if (typeof c.incidentsWindow === 'number') return c.incidentsWindow + ' in current window (archive unavailable)';
+    return '—';
+  }
+  function openable(node, c) {
+    node.classList.add('pn-clickable');
+    node.title = 'Open the full record for ' + (c.name || c.id || 'this chokepoint');
+    node.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('a,button')) return; // CrossTile chips keep their own tap
+      if (lastRoot) renderDetail(lastRoot, c);
+    });
+    return node;
+  }
+  function expandedCard(c) {
+    const card = document.createElement('div');
+    card.className = 'pn-choke-card band-' + (c.band || 'normal');
+    const top = document.createElement('div');
+    top.className = 'pn-choke-top';
+    const name = document.createElement('span');
+    name.className = 'pn-choke-name';
+    name.textContent = c.name || c.id || '—';
+    top.appendChild(name);
+    const wt = warTag(c); if (wt) top.appendChild(wt);
+    top.appendChild(chip(c));
+    card.appendChild(top);
+    card.appendChild(line('Warnings / disruptions', (c.warnings || 0) + ' warnings · ' + (c.disruptions || 0) + ' disruptions'));
+    card.appendChild(line('Incidents', incidentsText(c)));
+    card.appendChild(line('Crossings', crossingsText(c)));
+    if (c.warZone && c.warZoneBasis) card.appendChild(line('War basis', c.warZoneBasis));
+    if (c.topEvent && c.topEvent.title) {
+      const te = document.createElement('div');
+      te.className = 'pn-choke-top-event';
+      te.textContent = 'Top event: ' + c.topEvent.title + (typeof c.topEvent.score === 'number' ? ' (' + c.topEvent.score + ')' : '');
+      card.appendChild(te);
+    }
+    if (c.note) {
+      const n = document.createElement('div');
+      n.className = 'pn-choke-note';
+      n.textContent = c.note;
+      card.appendChild(n);
+    }
+    const xt = document.createElement('div');
+    card.appendChild(xt);
+    if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
+    return openable(card, c);
+  }
+  function compactRow(c) {
+    const row = document.createElement('div');
+    row.className = 'pn-choke-row band-' + (c.band || 'normal');
+    const name = document.createElement('span');
+    name.className = 'pn-choke-name';
+    name.textContent = c.name || c.id || '—';
+    row.appendChild(name);
+    const wt = warTag(c); if (wt) row.appendChild(wt);
+    const meta = document.createElement('span');
+    meta.className = 'pn-choke-rowmeta';
+    meta.textContent = (c.warnings || 0) + ' warn · ' + (c.disruptions || 0) + ' disr · ' + incidentsText(c) + ' · ' + crossingsText(c);
+    row.appendChild(meta);
+    row.appendChild(chip(c));
+    if (c.topEvent && c.topEvent.title) {
+      const te = document.createElement('div');
+      te.className = 'pn-choke-top-event';
+      te.textContent = c.topEvent.title;
+      row.appendChild(te);
+    }
+    const xt = document.createElement('div');
+    row.appendChild(xt);
+    if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
+    return openable(row, c);
+  }
+
+  function renderList(root) {
+    const body = (lastPayload && lastPayload.body) || lastPayload || {};
     const list = Array.isArray(body.chokepoints) ? body.chokepoints : [];
-    el.textContent = '';
+    root.textContent = '';
 
     const head = document.createElement('div');
     head.className = 'pn-choke-head';
     const covered = typeof body.coveredCount === 'number' ? body.coveredCount : list.filter(c => c.crossings).length;
     const total = typeof body.total === 'number' ? body.total : list.length;
     head.textContent = covered + ' of ' + total + ' chokepoints have live AIS coverage — crossings shown only where a real vessel layer covers the water.';
-    el.appendChild(head);
+    root.appendChild(head);
 
     if (body.asOf) {
       const asof = document.createElement('div');
       asof.className = 'pn-choke-asof mono';
       asof.textContent = 'as of ' + window.CIHumanTime(body.asOf);
-      el.appendChild(asof);
+      root.appendChild(asof);
     }
 
-    list.forEach((c, idx) => { el.appendChild(idx < 5 ? expandedCard(c) : compactRow(c)); });
+    list.forEach((c, idx) => { root.appendChild(idx < 5 ? expandedCard(c) : compactRow(c)); });
     if (!list.length) {
       const empty = document.createElement('div');
       empty.className = 'pn-choke-empty';
       empty.textContent = 'No chokepoint data in this payload.';
-      el.appendChild(empty);
+      root.appendChild(empty);
+    }
+  }
+
+  function evList(secEl, items, emptyText, metaFn) {
+    if (!items || !items.length) { K.note(secEl, emptyText); return; }
+    items.forEach(function (e) { K.evRow(secEl, e, metaFn ? metaFn(e) : null); });
+  }
+
+  function renderDetail(root, c) {
+    const det = c.detail || null;
+    const wrap = K.shell(root, 'CHOKEPOINTS', function () { renderList(root); });
+
+    const titleRow = K.el('div', 'pn-d-titlerow');
+    titleRow.appendChild(K.el('span', 'pn-d-title', c.name || c.id || '—'));
+    const wt = warTag(c); if (wt) titleRow.appendChild(wt);
+    titleRow.appendChild(chip(c));
+    wrap.appendChild(titleRow);
+    const mb = K.mapButton(c.lat, c.lon, 7);
+    if (mb) wrap.appendChild(mb);
+    if (c.note) K.note(wrap, c.note);
+
+    // The score's own arithmetic — the published definition, applied.
+    const sScore = K.sec(wrap, 'DISRUPTION SCORE — HOW IT ADDS UP');
+    if (det && det.scoreParts) {
+      const sp = det.scoreParts;
+      K.line(sScore, 'Warnings — ' + (c.warnings || 0) + ' × 12 (cap 36)', String(sp.warnings));
+      K.line(sScore, 'Disruptions — ' + (c.disruptions || 0) + ' × 10 (cap 30)', String(sp.disruptions));
+      const incN = typeof c.incidents7d === 'number' ? c.incidents7d : c.incidentsWindow;
+      K.line(sScore, 'Incidents — ' + (incN != null ? incN : '—') + ' × 2 (cap 20)', String(sp.incidents));
+      K.line(sScore, 'War zone', sp.warZone ? '+20' : '0');
+      K.line(sScore, 'Total', String(c.disruptionScore != null ? c.disruptionScore : '—') + ' · ' + (c.band || 'normal'));
+    } else {
+      K.note(sScore, 'The score breakdown is not carried in this panel snapshot — the total above is all this build holds for ' + (c.name || 'this strait') + '.');
+    }
+    if (c.warZone && c.warZoneBasis) K.line(sScore, 'War basis', c.warZoneBasis);
+
+    // Crossings — this strait's own coverage statement, never the generic one.
+    const sCross = K.sec(wrap, 'CROSSINGS');
+    if (c.crossings) {
+      K.line(sCross, 'Vessels in view now', String(c.crossings.inViewNow));
+      Object.keys(c.crossings.byClass || {}).sort().forEach(function (k) {
+        K.line(sCross, '· ' + k, String(c.crossings.byClass[k]));
+      });
+      K.line(sCross, 'Source', c.crossings.basis || 'live AIS');
+      K.note(sCross, 'No transit series is stored for any strait — the vessel layer is a live snapshot, so vessels in view now is the only crossings unit this system can honestly publish. A 24-hour transit count is not published rather than estimated.');
+    } else {
+      K.note(sCross, c.coverageNote || 'No live AIS coverage for this water.');
+      K.note(sCross, 'Warnings, disruptions and incidents below come from event reporting around the strait — they do not depend on AIS coverage.');
     }
 
-    function chip(c) {
-      const s = document.createElement('span');
-      s.className = 'pn-choke-chip band-' + (c.band || 'normal');
-      s.textContent = String(c.disruptionScore != null ? c.disruptionScore : '—') + ' · ' + (c.band || 'normal');
-      return s;
-    }
-    function warTag(c) {
-      if (!c.warZone) return null;
-      const t = document.createElement('span');
-      t.className = 'pn-choke-war';
-      t.textContent = 'WAR ZONE';
-      if (c.warZoneBasis) t.title = c.warZoneBasis;
-      return t;
-    }
-    function line(label, value) {
-      const d = document.createElement('div');
-      d.className = 'pn-choke-line';
-      const l = document.createElement('span');
-      l.className = 'pn-choke-label';
-      l.textContent = label;
-      const v = document.createElement('span');
-      v.className = 'pn-choke-val';
-      v.textContent = value;
-      d.appendChild(l); d.appendChild(v);
-      return d;
-    }
-    function crossingsText(c) {
-      if (c.crossings) {
-        const parts = Object.keys(c.crossings.byClass || {}).sort().map(k => k + ' ' + c.crossings.byClass[k]).join(' · ');
-        return c.crossings.inViewNow + ' vessels in view now' + (parts ? ' (' + parts + ')' : '') + ' — ' + (c.crossings.basis || 'live AIS');
+    const radius = c.radiusKm != null ? c.radiusKm : '—';
+    const sWarn = K.sec(wrap, 'WARNINGS — HIGH SEVERITY WITHIN ' + radius + ' KM');
+    if (det) evList(sWarn, det.warningsList, 'No high or critical events within ' + radius + ' km of ' + (c.name || 'the strait') + ' in the current window.', function (e) { return [e.domain, typeof e.score === 'number' ? 'score ' + e.score : null]; });
+    else K.note(sWarn, (c.warnings || 0) + ' warning(s) counted — the individual records are not carried in this panel snapshot.');
+
+    const sDisr = K.sec(wrap, 'DISRUPTIONS — SHIPPING-RELEVANT');
+    if (det) evList(sDisr, det.disruptionsList, 'No shipping-relevant disruptions in radius in the current window — no force/movement reporting and nothing matching the shipping terms (blockade, seizure, piracy, port closure…) near this strait.', function (e) { return [e.domain]; });
+    else K.note(sDisr, (c.disruptions || 0) + ' disruption(s) counted — the individual records are not carried in this panel snapshot.');
+
+    const sInc = K.sec(wrap, 'INCIDENTS — LAST 7 DAYS');
+    if (det && det.incidentsList) {
+      if (c.incidentsBasis) K.note(sInc, 'Basis: ' + c.incidentsBasis + '.');
+      if (det.incidentsList.length) {
+        det.incidentsList.forEach(function (e) {
+          K.evRow(sInc, { title: e.title, time: e.time, severity: null },
+            [e.country, e.basis === 'geo' ? 'in radius' : 'neighbour-country match']);
+        });
+        const incTotal = typeof c.incidents7d === 'number' ? c.incidents7d : null;
+        if (incTotal != null && incTotal > det.incidentsList.length) {
+          K.note(sInc, 'Showing the ' + det.incidentsList.length + ' most recent of ' + incTotal + ' incidents in the 7-day window.');
+        }
+      } else {
+        K.note(sInc, 'No archive incidents matched this strait in the last 7 days.');
       }
-      return c.coverageNote || 'No live AIS coverage';
+    } else if (det) {
+      K.note(sInc, c.incidentsBasis || 'The event archive is unavailable, so no 7-day incident list exists for this strait.');
+    } else {
+      K.note(sInc, incidentsText(c) + ' — the incident list is not carried in this panel snapshot.');
     }
-    function incidentsText(c) {
-      if (typeof c.incidents7d === 'number') return c.incidents7d + ' in last 7d';
-      if (typeof c.incidentsWindow === 'number') return c.incidentsWindow + ' in current window (archive unavailable)';
-      return '—';
+
+    const sRel = K.sec(wrap, 'ALSO IN RADIUS');
+    if (det) evList(sRel, det.relatedList, 'No other reporting inside the watch circle in the current window.', function (e) { return [e.domain]; });
+    else if (c.topEvent && c.topEvent.title) K.note(sRel, 'Top event: ' + c.topEvent.title + (typeof c.topEvent.score === 'number' ? ' (' + c.topEvent.score + ')' : ''));
+    else K.note(sRel, 'Related reporting is not carried in this panel snapshot.');
+
+    if (det && det.neighborsDetail && det.neighborsDetail.length) {
+      const sNb = K.sec(wrap, 'NEIGHBOURS — ASSESSED POSTURE');
+      det.neighborsDetail.forEach(function (nb) {
+        K.line(sNb, nb.name, nb.status ? String(nb.status).replace(/-/g, ' ') : 'no posture on file');
+      });
     }
-    function expandedCard(c) {
-      const card = document.createElement('div');
-      card.className = 'pn-choke-card band-' + (c.band || 'normal');
-      const top = document.createElement('div');
-      top.className = 'pn-choke-top';
-      const name = document.createElement('span');
-      name.className = 'pn-choke-name';
-      name.textContent = c.name || c.id || '—';
-      top.appendChild(name);
-      const wt = warTag(c); if (wt) top.appendChild(wt);
-      top.appendChild(chip(c));
-      card.appendChild(top);
-      card.appendChild(line('Warnings / disruptions', (c.warnings || 0) + ' warnings · ' + (c.disruptions || 0) + ' disruptions'));
-      card.appendChild(line('Incidents', incidentsText(c)));
-      card.appendChild(line('Crossings', crossingsText(c)));
-      if (c.warZone && c.warZoneBasis) card.appendChild(line('War basis', c.warZoneBasis));
-      if (c.topEvent && c.topEvent.title) {
-        const te = document.createElement('div');
-        te.className = 'pn-choke-top-event';
-        te.textContent = 'Top event: ' + c.topEvent.title + (typeof c.topEvent.score === 'number' ? ' (' + c.topEvent.score + ')' : '');
-        card.appendChild(te);
-      }
-      if (c.note) {
-        const n = document.createElement('div');
-        n.className = 'pn-choke-note';
-        n.textContent = c.note;
-        card.appendChild(n);
-      }
-      const xt = document.createElement('div');
-      card.appendChild(xt);
-      if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
-      return card;
-    }
-    function compactRow(c) {
-      const row = document.createElement('div');
-      row.className = 'pn-choke-row band-' + (c.band || 'normal');
-      const name = document.createElement('span');
-      name.className = 'pn-choke-name';
-      name.textContent = c.name || c.id || '—';
-      row.appendChild(name);
-      const wt = warTag(c); if (wt) row.appendChild(wt);
-      const meta = document.createElement('span');
-      meta.className = 'pn-choke-rowmeta';
-      meta.textContent = (c.warnings || 0) + ' warn · ' + (c.disruptions || 0) + ' disr · ' + incidentsText(c) + ' · ' + crossingsText(c);
-      row.appendChild(meta);
-      row.appendChild(chip(c));
-      if (c.topEvent && c.topEvent.title) {
-        const te = document.createElement('div');
-        te.className = 'pn-choke-top-event';
-        te.textContent = c.topEvent.title;
-        row.appendChild(te);
-      }
-      const xt = document.createElement('div');
-      row.appendChild(xt);
-      if (window.CrossTile) CrossTile.mountMarkets(xt, { name: c.name, lat: c.lat, lon: c.lon });
-      return row;
-    }
-  },
-};
+  }
+
+  window.CIPanels['chokepoints'] = {
+    title: 'Supply Chain — Chokepoints',
+    render: function (el, payload) {
+      lastRoot = el; lastPayload = payload;
+      renderList(el);
+    },
+  };
+})();
 
 /* ===== panels/predictions.js ===== */
 // Predictions panel — frontend. WM-style compact cards.
@@ -943,6 +1560,10 @@ window.CIPanels['chokepoints'] = {
     const d = new Date(iso); if(isNaN(d)) return '—';
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
+
+  // D1 drill-in state (2027-01-01).
+  var K = window.CIPanelKit;
+  var lastRoot = null, lastPayload = null;
 
   function renderCard(c){
     const card = el('div', 'pn-pred-card');
@@ -979,7 +1600,7 @@ window.CIPanels['chokepoints'] = {
         claim.addEventListener('click', () => claim.classList.toggle('pn-pred-open'));
         call.appendChild(claim);
       }
-      if(c.ourCall.probabilityBasis) call.appendChild(el('div', 'pn-pred-basis', c.ourCall.probabilityBasis));
+      if(c.ourCall.basisLine) call.appendChild(el('div', 'pn-pred-basis', c.ourCall.basisLine));
       if(c.ourCall.horizonText) call.appendChild(el('div', 'pn-pred-horizon', 'Horizon: ' + c.ourCall.horizonText));
       card.appendChild(call);
     } else {
@@ -1001,6 +1622,17 @@ window.CIPanels['chokepoints'] = {
     card.appendChild(ref);
 
     if(c.relevance && c.relevance.length) card.appendChild(el('div', 'pn-pred-rel', c.relevance.join(' · ')));
+
+    // D1: a card carrying a system call opens the full call record. The
+    // claim keeps its own expand toggle (guarded below).
+    if (c.ourCall && c.ourCall.forecastId) {
+      card.classList.add('pn-clickable');
+      card.title = 'Open the full call record';
+      card.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.pn-pred-claim,a,button')) return;
+        renderCallDetail(lastRoot, c.ourCall, c);
+      });
+    }
     return card;
   }
 
@@ -1032,36 +1664,128 @@ window.CIPanels['chokepoints'] = {
       claim.addEventListener('click', () => claim.classList.toggle('pn-pred-open'));
       call.appendChild(claim);
     }
-    if(s.probabilityBasis) call.appendChild(el('div', 'pn-pred-basis', s.probabilityBasis));
+    if(s.basisLine) call.appendChild(el('div', 'pn-pred-basis', s.basisLine));
     if(s.horizonText) call.appendChild(el('div', 'pn-pred-horizon', 'Horizon: ' + s.horizonText));
     card.appendChild(call);
+    // D1: the standalone call opens its full record too.
+    if (s.forecastId) {
+      card.classList.add('pn-clickable');
+      card.title = 'Open the full call record';
+      card.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.pn-pred-claim,a,button')) return;
+        renderCallDetail(lastRoot, s, null);
+      });
+    }
     return card;
+  }
+
+  function renderList(elm) {
+    const body = (lastPayload && lastPayload.body) || lastPayload || {};
+    const sysCalls = body.systemCalls || [];
+    elm.textContent = '';
+    const head = el('div', 'pn-pred-summary');
+    head.appendChild(el('span', 'pn-pred-sum-main', sysCalls.length + ' system calls'));
+    head.appendChild(el('span', 'pn-pred-sum-sub', ' · ' + (body.matched != null ? body.matched : 0) + ' matched to markets / ' + (body.tracked != null ? body.tracked : 0) + ' tracked markets · ' +
+      (body.polyCount || 0) + ' Polymarket · ' + (body.kalshiCount || 0) + ' Kalshi'));
+    elm.appendChild(head);
+    for(const n of body.notes || []) elm.appendChild(el('div', 'pn-pred-note', n));
+    if(sysCalls.length){
+      elm.appendChild(el('div', 'pn-pred-sect', 'SYSTEM CALLS — our probabilities'));
+      const sysList = el('div', 'pn-pred-list');
+      for(const s of sysCalls) sysList.appendChild(renderSystemCall(s));
+      elm.appendChild(sysList);
+    }
+    if((body.cards || []).length) elm.appendChild(el('div', 'pn-pred-sect', 'TRACKED MARKETS — platform odds are a labeled reference'));
+    const list = el('div', 'pn-pred-list');
+    for(const c of body.cards || []) list.appendChild(renderCard(c));
+    if(!(body.cards || []).length) list.appendChild(el('div', 'pn-pred-note', 'No relevant open markets returned by either platform — platform odds unavailable from this host.'));
+    elm.appendChild(list);
+  }
+
+  // D1: the full call record — everything the forecast engine stored for
+  // this call. Fields an older snapshot doesn't carry fall back to the
+  // card-level fields; a section with nothing behind it says so plainly.
+  function renderCallDetail(root, call, marketCard) {
+    if (!root || !call) return;
+    const wrap = K.shell(root, 'PREDICT', function () { renderList(root); });
+
+    const titleRow = K.el('div', 'pn-d-titlerow');
+    titleRow.appendChild(K.el('span', 'pn-d-title', 'SYSTEM CALL'));
+    if (typeof call.prob === 'number') {
+      titleRow.appendChild(K.el('span', 'pn-pred-call-prob', Math.round(call.prob * 100) + '%'));
+    }
+    if (call.side) titleRow.appendChild(K.el('span', 'pn-pred-side pn-pred-side-' + String(call.side).toLowerCase(), call.side));
+    wrap.appendChild(titleRow);
+    if (call.thread) K.line(wrap, 'Thread', call.thread);
+    if (call.place) K.line(wrap, 'Place', call.place);
+    if (call.tracker) K.line(wrap, 'Tracker', call.tracker);
+
+    const sClaim = K.sec(wrap, 'THE CALL');
+    K.note(sClaim, call.claimFull || call.claim || '—');
+    if (call.confidencePhrase) K.line(sClaim, 'Confidence', call.confidencePhrase);
+    if (call.rationale) K.line(sClaim, 'Why', call.rationale);
+    if (call.probabilityBasis) K.line(sClaim, 'Probability basis', call.probabilityBasis);
+
+    const sWin = K.sec(wrap, 'WINDOW');
+    if (call.horizonText || call.horizon) K.line(sWin, 'Horizon', call.horizonText || call.horizon);
+    if (call.dueAt) K.line(sWin, 'Due', K.fmtDate(call.dueAt));
+    if (call.issuedIso) K.line(sWin, 'Issued', K.fmtDateTime(call.issuedIso));
+    if (call.status) K.line(sWin, 'Status', call.status);
+    if (call.grade) {
+      K.line(sWin, 'Grade', call.grade.outcome + (call.grade.gradedIso ? ' · graded ' + K.fmtDate(call.grade.gradedIso) : ''));
+    } else if (call.status) {
+      K.note(sWin, 'Not graded yet — grading happens against the falsifier once the horizon closes.');
+    }
+
+    const sFal = K.sec(wrap, 'WHAT WOULD PROVE IT WRONG');
+    if (call.falsifier) K.note(sFal, call.falsifier);
+    else K.note(sFal, 'No falsifier is recorded for this call in this snapshot.');
+
+    const sEv = K.sec(wrap, 'EVIDENCE BEHIND THE CALL');
+    if ((call.evidence || []).length) {
+      call.evidence.forEach(function (e) { K.note(sEv, '— ' + e); });
+    } else {
+      K.note(sEv, 'The evidence list behind this call is not carried in this panel snapshot.');
+    }
+    if ((call.frameworks || []).length) {
+      K.line(sEv, 'Frameworks applied', call.frameworks.join(' · '));
+    }
+
+    if (marketCard) {
+      const sMkt = K.sec(wrap, 'MARKET REFERENCE — ' + String(marketCard.platform || '').toUpperCase());
+      K.note(sMkt, marketCard.question || '');
+      K.line(sMkt, 'Volume', fmtVol(marketCard.volume) + ' · closes ' + fmtDate(marketCard.closes));
+      if (marketCard.lean) K.line(sMkt, 'Lean', marketCard.lean);
+      if (marketCard.relevance && marketCard.relevance.length) {
+        K.line(sMkt, 'Relevant to', marketCard.relevance.join(' · '));
+      }
+    }
+  }
+
+  if (window.CIBriefDetail) {
+    window.CIBriefDetail.openPrediction = function (forecastId) {
+      if (!lastRoot || !lastPayload) return;
+      const body = (lastPayload && lastPayload.body) || lastPayload || {};
+      const calls = Array.isArray(body.systemCalls) ? body.systemCalls : [];
+      for (var i = 0; i < calls.length; i++) {
+        if (calls[i].forecastId === forecastId) { renderCallDetail(lastRoot, calls[i], null); return; }
+      }
+      const cards = Array.isArray(body.cards) ? body.cards : [];
+      for (var j = 0; j < cards.length; j++) {
+        if (cards[j].ourCall && cards[j].ourCall.forecastId === forecastId) {
+          renderCallDetail(lastRoot, cards[j].ourCall, cards[j]);
+          return;
+        }
+      }
+    };
   }
 
   window.CIPanels = window.CIPanels || {};
   window.CIPanels['predictions'] = {
     title: 'Predictions',
     render(elm, payload){
-      elm.textContent = '';
-      const body = (payload && payload.body) || payload || {};
-      const sysCalls = body.systemCalls || [];
-      const head = el('div', 'pn-pred-summary');
-      head.appendChild(el('span', 'pn-pred-sum-main', sysCalls.length + ' system calls'));
-      head.appendChild(el('span', 'pn-pred-sum-sub', ' · ' + (body.matched != null ? body.matched : 0) + ' matched to markets / ' + (body.tracked != null ? body.tracked : 0) + ' tracked markets · ' +
-        (body.polyCount || 0) + ' Polymarket · ' + (body.kalshiCount || 0) + ' Kalshi'));
-      elm.appendChild(head);
-      for(const n of body.notes || []) elm.appendChild(el('div', 'pn-pred-note', n));
-      if(sysCalls.length){
-        elm.appendChild(el('div', 'pn-pred-sect', 'SYSTEM CALLS — our probabilities'));
-        const sysList = el('div', 'pn-pred-list');
-        for(const s of sysCalls) sysList.appendChild(renderSystemCall(s));
-        elm.appendChild(sysList);
-      }
-      if((body.cards || []).length) elm.appendChild(el('div', 'pn-pred-sect', 'TRACKED MARKETS — platform odds are a labeled reference'));
-      const list = el('div', 'pn-pred-list');
-      for(const c of body.cards || []) list.appendChild(renderCard(c));
-      if(!(body.cards || []).length) list.appendChild(el('div', 'pn-pred-note', 'No relevant open markets returned by either platform — platform odds unavailable from this host.'));
-      elm.appendChild(list);
+      lastRoot = elm; lastPayload = payload;
+      renderList(elm);
     },
   };
 })();
@@ -1194,7 +1918,7 @@ window.CIPanels['livenews'] = {
     // appears only if the catalog answers with channels; a failed fetch
     // leaves the panel exactly as it was (no fake row).
     if (window.CIBroadcast && typeof fetch === 'function') {
-fetch('/api/tv?news=1&limit=40').then(r => (r.ok ? r.json() : null)).then(d => {
+fetch('/api/tv?news=1&limit=160').then(r => (r.ok ? r.json() : null)).then(d => {
         /* This row is the WORLDWIDE news catalog (news-first, then name) —
            it is not scoped to the board's country, and it used to sit
            unlabeled under the country-scoped WATCH HERE block so its
@@ -1203,11 +1927,12 @@ fetch('/api/tv?news=1&limit=40').then(r => (r.ok ? r.json() : null)).then(d => {
            catalog entries (e.g. "24 Horas" x3) are collapsed by name. */
         const seenNames = new Set();
         const chans = ((d && d.records) || []).filter(ch => {
+          if (ch.play === 'dead') return false; // M2: a chip is a play control — health-dead channels never become chips
           const k = String(ch.name || ch.id || '').trim().toLowerCase();
           if (!k || seenNames.has(k)) return false;
           seenNames.add(k);
           return true;
-        }).slice(0, 10);
+        }).slice(0, 16);
         if (!chans.length) return;
         const row = document.createElement('div');
         row.className = 'ln-watch-row';
@@ -1215,7 +1940,7 @@ fetch('/api/tv?news=1&limit=40').then(r => (r.ok ? r.json() : null)).then(d => {
         lab.className = 'pn-live-status-note';
         lab.textContent = 'WATCH LIVE \u2014 WORLDWIDE NEWS (TV CATALOG):';
         row.appendChild(lab);
-        chans.slice(0, 8).forEach(ch => {
+        chans.forEach(ch => {
           const chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'ln-watch-chip';
@@ -1257,8 +1982,8 @@ window.CIPanels['energy'] = {
       const s = document.createElement('div'); s.className = 'pn-nrg-sec';
       const head = document.createElement('div'); head.className = 'pn-nrg-sec-head';
       const t = document.createElement('span'); t.className = 'pn-nrg-sec-title'; t.textContent = sec.title;
-      const st = document.createElement('span'); st.className = 'pn-nrg-sec-state ' + (sec.state === 'live' ? 'is-live' : 'is-gated');
-      st.textContent = sec.state === 'live' ? 'LIVE' : 'GATED';
+      const st = document.createElement('span'); st.className = 'pn-nrg-sec-state ' + (sec.state === 'live' ? 'is-live' : sec.state === 'stale' ? 'is-stale' : 'is-gated');
+      st.textContent = sec.state === 'live' ? 'LIVE' : sec.state === 'stale' ? 'STALE' : sec.state === 'error' ? 'UNAVAILABLE' : 'GATED';
       head.appendChild(t); head.appendChild(st); s.appendChild(head);
       if (sec.state === 'gated') {
         const g = document.createElement('div'); g.className = 'pn-nrg-gated';
