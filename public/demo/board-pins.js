@@ -73,15 +73,86 @@
   function markerEl(p) {
     var el = document.createElement('div');
     el.className = 'pin-marker';
-    el.innerHTML = '<div class="pin-chip" style="background:' + p.color + '">' + glyphSvg(p.icon, p.color) + '</div>' +
-      '<div class="pin-label">' + esc(p.name) + '</div>';
+    /* N9-C (R-C, 2027-01-01): user pins render in the ring + letter
+       language — FRIEND ring (the operator's own), kind letter from
+       the pin's icon, "KIND · FRIEND" caption; the pin's name rides
+       under the caption as before. board-markers.js owns the language;
+       the teardrop chip below is the fallback if it failed to load. */
+    if (window.CIMarkers) {
+      var spec = CIMarkers.kindForPin(p.icon);
+      el.innerHTML = CIMarkers.ringHtml(spec, 26, true) + '<div class="pin-label">' + esc(p.name) + '</div>';
+    } else {
+      el.innerHTML = '<div class="pin-chip" style="background:' + p.color + '">' + glyphSvg(p.icon, p.color) + '</div>' +
+        '<div class="pin-label">' + esc(p.name) + '</div>';
+    }
     el.title = p.name;
     el.addEventListener('click', function (ev) {
       ev.stopPropagation();
       if (markupActive() || S.pinMode) return;
+      if (el._dialFired) { el._dialFired = false; return; }
       openCard(p.id);
     });
+    /* N8-C (R-C, 2027-01-01): HOLD a pin → the wedge ring with the
+       marker's own actions (EDIT · DELETE · GO · SHARE · VIEWSHED ·
+       MEASURE), centre naming the marker kind. The marker-hold path is
+       separable from the point-hold path: DOM markers never reach the
+       canvas listener the dial's point gesture rides, so the hold is
+       timed here on the element itself. */
+    var holdTimer = null;
+    el.addEventListener('pointerdown', function (ev) {
+      if (markupActive() || S.pinMode) return;
+      var x = ev.clientX, y = ev.clientY;
+      el._hx = x; el._hy = y;
+      holdTimer = setTimeout(function () {
+        holdTimer = null;
+        el._dialFired = true;
+        if (window.CIMapDial && CIMapDial.openMarker) {
+          var spec2 = window.CIMarkers ? CIMarkers.kindForPin(p.icon) : { kind: 'MARKER' };
+          CIMapDial.openMarker({ lat: p.lat, lng: p.lon }, { x: x, y: y },
+            { kind: spec2.kind, caption: spec2.kind + ' · FRIEND' },
+            function (action) { markerDialAction(action, p); });
+        }
+      }, 550);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+      el.addEventListener(t, function () { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } });
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (holdTimer && Math.hypot(ev.clientX - (el._hx || 0), ev.clientY - (el._hy || 0)) > 10) { clearTimeout(holdTimer); holdTimer = null; }
+    });
     return el;
+  }
+  /* N8-C actions for a held user pin — real APIs only. */
+  function markerDialAction(action, p) {
+    switch (action) {
+      case 'edit': openCard(p.id); break;
+      case 'delete': removePin(p.id); break;
+      case 'go':
+        if (map) map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 14), duration: 700 });
+        break;
+      case 'share': {
+        var text = p.name + ' — ' + Math.abs(p.lat).toFixed(5) + '° ' + (p.lat >= 0 ? 'N' : 'S') + ', ' +
+          Math.abs(p.lon).toFixed(5) + '° ' + (p.lon >= 0 ? 'E' : 'W');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+          if (window.CIWatch) CIWatch.log('pin', { title: 'Pin shared (copied) — ' + p.name, lat: p.lat, lon: p.lon });
+        } else openCard(p.id);
+        break;
+      }
+      case 'viewshed': if (window.CIViewshed) CIViewshed.openAt(p.lat, p.lon); break;
+      case 'measure':
+        if (window.BoardMeasure) { BoardMeasure.setActive(true); BoardMeasure.add(p.lon, p.lat); }
+        break;
+    }
+  }
+  /* Programmatic delete (the pin card's DELETE rides the same path). */
+  function removePin(id) {
+    var p = S.pins.find(function (x) { return x.id === id; });
+    if (!p) return Promise.resolve(false);
+    if (p._unsaved) { S.pins = S.pins.filter(function (x) { return x.id !== id; }); render(); refreshLayer(); if (S.edit && S.edit.id === id) closeCard(); return Promise.resolve(true); }
+    return post({ removePin: { id: id }, reason: 'pin deleted' }).then(function (j) {
+      applyState(j); render(); refreshLayer(); if (S.edit && S.edit.id === id) closeCard(); return true;
+    }).catch(function () { return false; });
   }
   function render() {
     if (!map) return;
@@ -418,6 +489,7 @@
 
   window.BoardPins = {
     addAt: addAt,
+    removePin: removePin,
     openCard: openCard,
     closeCard: closeCard,
     setPinMode: setPinMode,

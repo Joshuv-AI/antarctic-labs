@@ -1052,19 +1052,18 @@ window.CIPanels['regions'] = {
       empty.textContent = 'No regional stories in the current store.';
       root.appendChild(empty); el.appendChild(root); return;
     }
-    /* T6-C (fix pass I1): conflict lives as a SECTION on region surfaces
-       only — no board layer. Counts ride the same payload when the source
-       carries them; otherwise the section states its basis honestly. */
+    /* T6-C (restoration R-F, 2027-01-01): the CONFLICT section itself
+       lives on the region detail (Feed → REGION section, regions.js
+       renderColumn, fed by page.conflict). This panel — Regional News —
+       keeps at most the pick's one-line pointer, never the stats. */
     const conflictSec = document.createElement('section'); conflictSec.className = 'pn-reg-section pn-conflict';
     const ch = document.createElement('div'); ch.className = 'pn-reg-head';
     const cn = document.createElement('span'); cn.className = 'pn-reg-name'; cn.textContent = 'CONFLICT'; ch.appendChild(cn);
-    const cc = (body && body.conflict) || null;
     const ccount = document.createElement('span'); ccount.className = 'pn-reg-count';
-    ccount.textContent = cc && cc.events24h != null ? String(cc.events24h) + ' events / 24 h' : 'region pages only';
+    ccount.textContent = 'region pages only';
     ch.appendChild(ccount); conflictSec.appendChild(ch);
     const cbody = document.createElement('div'); cbody.className = 'pn-conflict-body';
-    cbody.textContent = cc ? ('Air alerts: ' + (cc.airAlerts != null ? cc.airAlerts : '—') + ' · reports are unverified until a second source carries them. Source: GDELT + public feeds, updated hourly.')
-                           : 'Conflict events fold the GDELT, air-alert and infrastructure feeds this system already carries — no separate board layer. Counts appear here when the region payload carries them.';
+    cbody.textContent = 'Conflict stats, event lists and the pulse note live on each region\u2019s page \u2014 open a region in the REGION section above. No board layer.';
     conflictSec.appendChild(cbody); root.appendChild(conflictSec);
 
     function chip(text, cls, title) {

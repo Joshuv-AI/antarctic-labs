@@ -170,11 +170,14 @@
        verified country, verified open water (geometry loaded, no
        country under the center), and not-yet-determined (geometry or
        catalog unreachable). Only the second may say "no country". */
-    const tvBit = c.country ? ', channels for ' + esc(c.country)
-      : c.countryState === 'water' ? ', no country under the view center for TV'
-      : ', TV country not yet determined for this view';
-    const note = 'Counts are for the current view: catalog cameras inside it, stations within ' + c.km + ' km of its center' +
-      tvBit + (c.stops != null ? ', ' + fmtN(c.stops) + ' transit stops' : '') + '.';
+    /* HonestStates A (R-B, ledger #20): one inline line — the three TV
+       country states stay distinct (verified country / verified open
+       water / not yet determined), stated in the same single line. */
+    const tvBit = c.country ? ' \u00b7 TV for ' + esc(c.country)
+      : c.countryState === 'water' ? ' \u00b7 TV: no country under the view center'
+      : ' \u00b7 TV country not yet determined';
+    const note = 'Counts for this view: cameras inside it \u00b7 radio within ' + c.km + ' km of center' +
+      tvBit + (c.stops != null ? ' \u00b7 ' + fmtN(c.stops) + ' transit stops' : '') + '.';
     el.innerHTML = rows.join('') + '<div class="cost-note">' + note + '</div>';
   }
   async function refreshMedia() {

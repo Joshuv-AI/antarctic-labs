@@ -74,12 +74,36 @@
 
   function feedHtml(feed, big) {
     var nofeed = feed.state === 'none';
-    return '<div class="dc-feed" data-feed="' + esc(feed.id) + '">' +
+    if (!big) {
+      return '<div class="dc-feed" data-feed="' + esc(feed.id) + '">' +
+        '<div class="dc-feed-media"></div>' +
+        (nofeed ? '<div class="dc-feed-nofeed"><div class="t">NO LIVE FEED</div><div class="s">' + esc(feed.note || '') + '</div></div>' : '') +
+        '<canvas class="dc-feed-overlay" width="16" height="9"></canvas>' +
+        '<span class="dc-feed-chip">SIM FEED</span></div>';
+    }
+    /* DD2-A video-hero form (restore RD, 2027-01-01): the feed owns the
+       panel — large stage, crosshair + gimbal chrome, CAM 1 / CAM 2
+       THERMAL switch. In SIM state the stage carries the SIM SOURCE
+       state in the hero's form, never a small dashed box. The thermal
+       switch is present but states its own absence honestly. */
+    return '<div class="dc-feed dc-hero" data-feed="' + esc(feed.id) + '">' +
       '<div class="dc-feed-media"></div>' +
-      (nofeed ? '<div class="dc-feed-nofeed"><div class="t">NO LIVE FEED</div><div class="s">' + esc(feed.note || '') +
+      (nofeed ? '<div class="dc-feed-nofeed"><div class="t">SIM SOURCE — NO LIVE FEED</div><div class="s">' + esc(feed.note || '') +
         '<br>Detection overlay is reserved over this stage — no detection model is installed in this build.</div></div>' : '') +
       '<canvas class="dc-feed-overlay" width="16" height="9"></canvas>' +
-      '<span class="dc-feed-chip">SIM FEED</span></div>';
+      '<span class="dc-crosshair" aria-hidden="true"></span>' +
+      '<span class="dc-feed-chip">SIM SOURCE</span>' +
+      '<span class="dc-hero-rec">● REC · SIM</span>' +
+      '<span class="dc-hero-gimbal">GIMBAL — NO SOURCE</span>' +
+      '<span class="dc-camswitch"><span class="on">CAM 1</span><span title="No thermal source in this build">CAM 2 · THERMAL — NONE</span></span></div>';
+  }
+  /* DD2-A flight strip: the sortie's own numbers, read from the
+     aircraft record — dashes where the aircraft reports nothing. */
+  function flightStripHtml(a) {
+    var leg = a.mission && a.mission.total ? ('LEG ' + ((a.mission.current || 0) + 1) + ' / ' + a.mission.total) : 'LEG —';
+    var pts = a.trackPoints != null ? a.trackPoints : ((a.track || []).length || '—');
+    return '<div class="dc-flightstrip"><span>' + leg + '</span><span>TRACK ' + pts + ' PTS</span><span>MODE ' +
+      esc(a.mode || '—') + '</span><span>' + (a.armed ? 'ARMED · SIM' : 'NOT ARMED') + '</span></div>';
   }
 
   /* ---------- shell ---------- */
@@ -191,8 +215,12 @@
 
   /* ---------- shared bits ---------- */
   function stChip(a) {
+    /* Maintenance is a REGISTER record (operator-set) — it is true
+       whether or not the bridge is up, and DD1-A's register shows it
+       as the aircraft's status word (DR-3 MILAN). It therefore outranks
+       the connection state; connection still shows in the counts. */
+    if (a && regOf(a.id).maintenance) return '<span class="dc-st warn">MAINTENANCE</span>';
     if (!a || !a.connected) return '<span class="dc-st off">OFFLINE</span>';
-    if (regOf(a.id).maintenance) return '<span class="dc-st warn">MAINTENANCE</span>';
     if (a.armed) return '<span class="dc-st bad">ARMED · SIM</span>';
     return '<span class="dc-st ok">READY · SIM</span>';
   }
@@ -221,7 +249,7 @@
   }
   function renderStrip() {
     var n = (S.fleet || []).filter(function (a) { return a.connected; }).length;
-    $('dc-simchip').textContent = 'SIM FLEET · ARDUPILOT SITL · ' + n + ' OF ' + (S.fleet || []).length + ' CONNECTED';
+    $('dc-simchip').textContent = 'SIM FLEET · PX4 + ARDUPILOT SITL · ' + n + ' OF ' + (S.fleet || []).length + ' CONNECTED';
     var anyCtrl = Object.keys(S.control).some(function (k) { return S.control[k]; });
     var pill = $('dc-ctrlpill');
     pill.classList.toggle('live', anyCtrl);
@@ -268,14 +296,14 @@
     var a = sel();
     if (!a) { R.innerHTML = '<div class="dc-p-head">AIRCRAFT</div>' +
       '<div class="dc-honest">NO AIRCRAFT CONNECTED — connect an aircraft, select one from the register, or register a simulator aircraft to fly it here.</div>' +
-      '<div class="dc-feed-nofeed" style="position:relative;inset:auto;min-height:120px;border:1px dashed var(--hair);border-radius:10px;margin-top:10px"><div style="font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--faint)">VIDEO FEED</div><div style="font-size:12px;color:var(--dim)">No feed — nothing is connected.</div></div>' +
+      '<div style="margin-top:10px">' + feedHtml({ id: 'main', state: 'none', note: 'No feed — nothing is connected.' }, true) + '</div>' +
       '<div class="dc-statgrid" style="margin-top:10px"><div class="dc-sg"><div class="sv">—</div><div class="sl">ALT AGL</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">GROUND SPEED</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">HEADING</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">GPS SATS</div></div></div>' +
       '<div class="dc-fld"><span class="fl">MODE</span><span class="fv">—</span><span class="fs">MAVLINK</span></div>' +
       '<div class="dc-fld"><span class="fl">BATTERY</span><span class="fv">—</span><span class="fs">NO AIRCRAFT</span></div>'; return; }
     var reg = regOf(a.id);
     var feed = (a.feeds && a.feeds[0]) || { id: 'main', state: 'none', note: 'No feed record' };
     var h2 = '<div class="dc-p-head">' + esc(a.id) + ' · ' + esc(a.name) + ' <span class="dc-st sim">SIM</span> ' + stChip(a) + '</div>' +
-      '<div style="margin-top:10px">' + feedHtml(feed) + '</div>' +
+      '<div style="margin-top:10px">' + feedHtml(feed, true) + flightStripHtml(a) + '</div>' +
       '<div class="dc-statgrid">' +
       '<div class="dc-sg"><div class="sv">' + (a.position ? a.position.altRel.toFixed(0) : '—') + '<small> m</small></div><div class="sl">ALT AGL</div></div>' +
       '<div class="dc-sg"><div class="sv">' + (a.velocity ? Math.hypot(a.velocity.vx, a.velocity.vy).toFixed(1) : '—') + '<small> m/s</small></div><div class="sl">GROUND SPEED</div></div>' +
@@ -437,7 +465,7 @@
       { lat: home.lat + dLat / 2, lon: home.lon + dLon / 2 },
       { lat: home.lat + dLat / 2, lon: home.lon - dLon / 2 }
     ];
-    return { aircraft: a.id, alt: alt, items: pts.map(function (p) { return { lat: +p.lat.toFixed(7), lon: +p.lon.toFixed(7), alt: alt, action: 'waypoint' }; }),
+    return { aircraft: a.id, alt: alt, size: size, items: pts.map(function (p) { return { lat: +p.lat.toFixed(7), lon: +p.lon.toFixed(7), alt: alt, action: 'waypoint' }; }),
       mapped_area_refs: [] };
   }
   function renderMissions() {
@@ -458,7 +486,14 @@
       '<div style="margin-top:11px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<button class="dc-btn ghost" id="dc-gen">GENERATE BLOCK</button>' +
       '<button class="dc-btn" id="dc-upload"' + (plan ? '' : ' disabled') + '>UPLOAD TO ' + esc(a.id) + '</button></div>' +
-      (plan ? '<div class="dc-micro" style="margin:12px 0 4px">PLANNED LEGS — NOT ON THE AIRCRAFT UNTIL UPLOADED</div>' +
+      (plan ? '<div class="dc-micro" style="margin:12px 0 4px">PLAN — DD3-B CARD</div>' +
+        '<div class="dc-fld"><span class="fl">BLOCK</span><span class="fv">' + (plan.size || 240) + ' m square · ' +
+          (plan.items.length) + ' corner legs</span><span class="fs">PLAN</span></div>' +
+        '<div class="dc-fld"><span class="fl">ALTITUDE</span><span class="fv">' + plan.alt + ' m AGL</span><span class="fs">PLAN</span></div>' +
+        '<div class="dc-fld"><span class="fl">GSD (PLANNED)</span><span class="fv">≈ ' + (plan.alt * 0.03).toFixed(1) +
+          ' cm/px <span class="dim">— plan figure from the stated camera assumption (1-inch 20 MP class, ~8.8 mm); the aircraft confirms nothing about it</span></span><span class="fs">PLAN</span></div>' +
+        '<div class="dc-fld"><span class="fl">LEGS</span><span class="fv">' + plan.items.length + ' waypoints · lawnmower block, corners first</span><span class="fs">PLAN</span></div>' +
+        '<div class="dc-micro" style="margin:12px 0 4px">PLANNED LEGS — NOT ON THE AIRCRAFT UNTIL UPLOADED</div>' +
         plan.items.map(function (p, i) {
           return '<div class="dc-fld"><span class="fl">LEG ' + (i + 1) + '</span><span class="fv">' + p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) +
             ' <span class="dim">@ ' + p.alt + ' m</span></span></div>';
@@ -488,8 +523,21 @@
     var reasons = a.blockReasons || [];
     var canStart = reasons.length === 0;
     var staged = S.staged[a.id];
+    /* DD3-B checklist rows (restore RD): the pick's named checks —
+       airspace / failsafe / fence / wind / pad — each in its honest
+       state from the aircraft's own readback. A check with no source
+       in this build says so; it never shows green on nothing. */
+    var fp = (a.failsafes && a.failsafes.params) || {};
+    var fsRead = !!(a.failsafes && a.failsafes.readbackComplete);
+    var checklist =
+      chk('AIRSPACE — ' + (a.connected ? 'verdict lives on the AIRSPACE tab (basis: this aircraft)' : 'NO VERDICT — NO AIRCRAFT CONNECTED'), a.connected, !a.connected) +
+      chk('FAILSAFE READBACK — ' + (fsRead ? 'read back from the aircraft' : 'NOT READ BACK FROM THE AIRCRAFT'), fsRead, false) +
+      chk('FENCE — ' + (fp.FENCE_ENABLE != null ? failWords(a).fence : 'NOT READ BACK'), fp.FENCE_ENABLE != null, fp.FENCE_ENABLE == null) +
+      chk('WIND — NO WIND SOURCE IN THIS BUILD — check is unmade, not passed', false, true) +
+      chk('PAD / HOME — ' + (a.home || a.position ? 'home position reported by the aircraft' : 'NO HOME POSITION REPORTED'), !!(a.home || a.position), false);
     R.innerHTML = '<div class="dc-p-head">EXECUTION — ' + esc(a.id) + ' <span class="dc-st sim">SIM</span></div>' +
-      '<div class="dc-micro" style="margin:10px 0 4px">PRE-FLIGHT — SERVER-CHECKED AGAINST LIVE STATE</div>' +
+      '<div class="dc-micro" style="margin:10px 0 4px">PRE-FLIGHT CHECKLIST — DD3-B</div>' + checklist +
+      '<div class="dc-micro" style="margin:10px 0 4px">BLOCK REASONS — SERVER-CHECKED AGAINST LIVE STATE</div>' +
       (canStart
         ? chk('All pre-flight checks pass — mission verified on the aircraft, failsafes read back, control granted', true)
         : reasons.map(function (r) { return chk(r, false); }).join('')) +
@@ -562,15 +610,37 @@
       '<div style="font-size:12px;color:var(--dim);line-height:1.6">No authorisation requests exist yet — simulator aircraft need none. When a real operation needs one, the console hands off to the official channel and records the outcome here. It never grants.</div>';
   }
 
-  /* ---------- PAYLOAD (DD5-B mosaic + C right rail) ---------- */
+  /* ---------- PAYLOAD (DD5-B+C, un-swapped restore RD 2027-01-01) ----------
+     Pick layout: LEFT = live feed + capture filmstrip; RIGHT =
+     assembling orthomosaic with TRUE COLOUR / VEGETATION INDEX toggle
+     + stitch progress + output row. DD5-C folds in on the right rail
+     under the mosaic: thermal second feed + gimbal/camera controls.
+     The mosaic still fills ONLY from the aircraft's real flown track;
+     the toggle restyles the same real cells, it invents no coverage. */
+  function filmstripHtml(a) {
+    var track = a.track || [];
+    if (!track.length) {
+      return '<div class="dc-filmstrip"><span class="dc-film-empty">FILMSTRIP — NO FRAMES CAPTURED (no flown track)</span></div>';
+    }
+    var cells = '';
+    var step = Math.max(1, Math.floor(track.length / 12));
+    for (var i = 0; i < track.length && i / step < 12; i += step) {
+      var p = track[i];
+      cells += '<span class="dc-film-cell" title="' + (p.lat != null ? p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) : '') + '">F' + (Math.floor(i / step) + 1) + '</span>';
+    }
+    return '<div class="dc-micro" style="margin:10px 0 4px">FILMSTRIP — CAPTURED ALONG THE FLOWN TRACK</div><div class="dc-filmstrip">' + cells + '</div>';
+  }
   function renderPayload() {
     var L = $('dc-left'), R = $('dc-right'), a = sel();
+    var view = S.payloadView || 'colour';
     if (!a) { var g0 = ''; for (var gi = 0; gi < 140; gi++) g0 += '<i></i>';
-      L.innerHTML = '<div class="dc-p-head">PAYLOAD — COVERAGE</div>' +
-      '<div class="dc-honest">NO AIRCRAFT CONNECTED — the coverage mosaic fills only where an aircraft has actually flown. Connect or register an aircraft to start a mosaic.</div>' +
+      L.innerHTML = '<div class="dc-p-head">PAYLOAD — FEED</div>' +
+      '<div class="dc-honest">NO AIRCRAFT CONNECTED — the feed and filmstrip fill only from an aircraft that has actually flown. Connect or register an aircraft to start.</div>' +
+      '<div class="dc-filmstrip"><span class="dc-film-empty">FILMSTRIP — NO FRAMES CAPTURED</span></div>';
+      R.innerHTML = '<div class="dc-p-head">PAYLOAD — ORTHOMOSAIC · ASSEMBLING</div>' +
       '<div class="dc-statgrid"><div class="dc-sg"><div class="sv">0.00<small> ha</small></div><div class="sl">COVERED — FLOWN ONLY</div></div><div class="dc-sg"><div class="sv">0</div><div class="sl">TRACK POINTS</div></div><div class="dc-sg"><div class="sv">0</div><div class="sl">CELLS · 25 M</div></div></div>' +
-      '<div class="dc-mosaic" style="grid-template-columns:repeat(14,1fr);margin-top:10px">' + g0 + '</div>';
-      R.innerHTML = '<div class="dc-p-head">PAYLOAD — FEEDS</div><div class="dc-fld"><span class="fl">MAIN FEED</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div><div class="dc-fld"><span class="fl">THERMAL</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div>'; return; }
+      '<div class="dc-mosaic" style="grid-template-columns:repeat(14,1fr);margin-top:10px">' + g0 + '</div>' +
+      '<div class="dc-fld"><span class="fl">MAIN FEED</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div><div class="dc-fld"><span class="fl">THERMAL</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div>'; return; }
     var cov = a.coverage || { cells: [], covered: 0, cellM: 25 };
     var cellM = cov.cellM || 25, cols = 14, rows = 10, grid = '';
     var covered = {};
@@ -578,23 +648,32 @@
       var gx = c.cx + Math.floor(cols / 2), gy = Math.floor(rows / 2) - c.cy;
       if (gx >= 0 && gx < cols && gy >= 0 && gy < rows) covered[gy * cols + gx] = 1;
     });
-    for (var i = 0; i < cols * rows; i++) grid += '<i class="' + (covered[i] ? 'cov' : '') + '"></i>';
+    var coveredInGrid = Object.keys(covered).length;
+    for (var i = 0; i < cols * rows; i++) grid += '<i class="' + (covered[i] ? ('cov' + (view === 'veg' ? ' veg' : '')) : '') + '"></i>';
     var areaHa = cov.covered * cellM * cellM / 10000;
+    var pct = Math.round(100 * coveredInGrid / (cols * rows));
     var feed = (a.feeds && a.feeds[0]) || { id: 'main', state: 'none', note: '' };
-    L.innerHTML = '<div class="dc-p-head">PAYLOAD — COVERAGE <span class="sub">' + esc(a.id) + ' · SIM</span></div>' +
+    L.innerHTML = '<div class="dc-p-head">PAYLOAD — FEED <span class="sub">' + esc(a.id) + ' · SIM</span></div>' +
+      '<div style="margin-top:10px">' + feedHtml(feed, true) + '</div>' + filmstripHtml(a) +
+      '<div class="dc-honest blue">The feed stage is the SIM source in hero form. The filmstrip fills only along ground this aircraft has actually flown — unflown ground captures nothing.</div>';
+    var models = (S.manifest && S.manifest.models) || [];
+    R.innerHTML = '<div class="dc-p-head">PAYLOAD — ORTHOMOSAIC · ASSEMBLING</div>' +
+      '<div class="dc-viewtoggle" role="group" aria-label="Mosaic view">' +
+      '<button data-view="colour" class="' + (view === 'colour' ? 'on' : '') + '">TRUE COLOUR</button>' +
+      '<button data-view="veg" class="' + (view === 'veg' ? 'on' : '') + '">VEGETATION INDEX</button></div>' +
       '<div class="dc-statgrid"><div class="dc-sg"><div class="sv">' + areaHa.toFixed(2) + '<small> ha</small></div><div class="sl">COVERED — FLOWN ONLY</div></div>' +
-      '<div class="dc-sg"><div class="sv">' + (a.trackPoints || 0) + '</div><div class="sl">TRACK POINTS</div></div>' +
+      '<div class="dc-sg"><div class="sv">' + (a.trackPoints || (a.track || []).length || 0) + '</div><div class="sl">TRACK POINTS</div></div>' +
       '<div class="dc-sg"><div class="sv">' + cov.covered + '</div><div class="sl">CELLS · ' + cellM + ' M</div></div></div>' +
       '<div class="dc-mosaic" style="grid-template-columns:repeat(' + cols + ',1fr);margin-top:10px">' + grid + '</div>' +
-      '<div class="dc-honest blue">The mosaic fills only where this aircraft has actually flown (its real track, ' + cellM + ' m cells). Planned-but-unflown ground stays empty — coverage is never painted ahead of flight.</div>' +
-      '<div class="dc-micro" style="margin:12px 0 5px">MAIN FEED — DETECTION SEAM RESERVED</div>' + feedHtml(feed);
-    var models = (S.manifest && S.manifest.models) || [];
-    R.innerHTML = '<div class="dc-p-head">PAYLOAD RAIL — ' + esc(a.id) + '</div>' +
-      '<div class="dc-micro" style="margin:8px 0 5px">THERMAL — SECOND FEED</div>' +
+      '<div class="dc-progress"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="dc-fld"><span class="fl">STITCH</span><span class="fv">' + pct + '% of the displayed grid window covered</span><span class="fs">' + (view === 'veg' ? 'VEGETATION INDEX' : 'TRUE COLOUR') + '</span></div>' +
+      '<div class="dc-fld"><span class="fl">OUTPUT</span><span class="fv">' + areaHa.toFixed(2) + ' ha orthomosaic · ' + cov.covered + ' cells</span><span class="fs">FLOWN ONLY</span></div>' +
+      '<div class="dc-honest blue">The mosaic fills only where this aircraft has actually flown (its real track, ' + cellM + ' m cells). Planned-but-unflown ground stays empty — coverage is never painted ahead of flight. The view toggle restyles the same real cells; it adds no coverage.</div>' +
+      '<div class="dc-micro" style="margin:12px 0 5px">THERMAL — SECOND FEED (DD5-C)</div>' +
       '<div class="dc-feed"><div class="dc-feed-nofeed"><div class="t">NO THERMAL SOURCE</div><div class="s">No thermal feed exists for simulator aircraft in this build. The slot is real; the feed is not invented.</div></div>' +
       '<canvas class="dc-feed-overlay" width="16" height="9"></canvas><span class="dc-feed-chip">SIM FEED</span></div>' +
-      '<div class="dc-micro" style="margin:12px 0 4px">GIMBAL / CAMERA CONTROLS</div>' +
-      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No gimbal source in this build — controls stay absent rather than decorative. When a gimbal reports over MAVLink, its controls mount here and ride this rail .</div>' +
+      '<div class="dc-micro" style="margin:12px 0 4px">GIMBAL / CAMERA CONTROLS (DD5-C)</div>' +
+      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No gimbal source in this build — controls stay absent rather than decorative. When a gimbal reports over MAVLink, its controls mount here and ride this rail.</div>' +
       '<div class="dc-micro" style="margin:12px 0 4px">FLAG QUEUE — DETECTION (LYNX SEAM)</div>' +
       '<div class="dc-honest">NO FLAGS — detection is NOT INSTALLED in this build (simulator only). Model manifest: ' +
       (models.length ? models.length + ' model(s) listed' : 'no model listed') +
@@ -605,6 +684,9 @@
         (a.frameClock.position ? a.frameClock.position.lat.toFixed(5) + ', ' + a.frameClock.position.lon.toFixed(5) : '—') + ' · AGL ' +
         (a.frameClock.altRel != null ? a.frameClock.altRel.toFixed(1) + ' m' : '—') + ' · gimbal —</span>' : 'no telemetry stamp yet') +
       '</span><span class="fs">JOIN KEY</span></div>';
+    Array.prototype.forEach.call(R.querySelectorAll('[data-view]'), function (b) {
+      b.addEventListener('click', function () { S.payloadView = b.dataset.view; render(); });
+    });
     var stage = L.querySelector('.dc-feed');
     if (stage) { S.feedView = new FeedView(stage, feed, a); S.feedView.syncOverlay(); }
   }

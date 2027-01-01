@@ -29,6 +29,7 @@
 
   var DISPLAY = {
     tak: 'TAK Bridge', packs: 'Offline Packs',
+    photo: 'Photo Workspace', lookup: 'Lookup',
     geolocate: 'Photo Geolocation', metadata: 'Image Metadata',
     stripper: 'Metadata Stripper', aicheck: 'AI Image Check',
     car: 'Car Lookup', email: 'Email Lookup', people: 'People Search',
@@ -40,6 +41,8 @@
     band: 'Band Conditions', grid: 'Grid Converter',
   };
   var ICONS = {
+    photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+    lookup: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     geolocate: '<path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
     metadata: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
     stripper: '<path d="M5 15l8.6-8.6a2.12 2.12 0 0 1 3 0l2.3 2.3a2.12 2.12 0 0 1 0 3L13.5 17H8.2L5 15z"/><path d="M10 21h11"/>',
@@ -71,7 +74,7 @@
   }
 
   var S = {
-    open: false, caps: null, capsLoading: false, current: 'geolocate',
+    open: false, caps: null, capsLoading: false, current: 'photo',
     tools: {},           // per-tool pane state
     cases: [],           // saved results, this session
     photos: 0,           // photos handled this session
@@ -181,10 +184,31 @@
       if (!byGroup[t.group]) { byGroup[t.group] = []; groups.push(t.group); }
       byGroup[t.group].push(t);
     });
+    /* Consolidations (the operator's picks, 2027-01-01 — Photo B + Lookup A):
+       the four photo panes merge into ONE Photo Workspace row and the
+       six lookup panes into ONE Lookup row. The member panes retire
+       from the rail; their engines and pane functions stay in this
+       file and the workspaces drive them. */
+    var PHOTO_MERGED = ['geolocate', 'metadata', 'stripper', 'redact'];
+    var LOOKUP_MERGED = ['email', 'people', 'phone', 'username', 'domain', 'whois', 'ip'];
+    var photoRowDone = false, lookupRowDone = false;
+    function mergedRow(id, label, tag) {
+      return '<button type="button" class="tools-row' + (S.current === id ? ' sel' : '') + '" data-tool="' + id + '">' +
+        '<span class="ic">' + icon(id) + '</span><span class="lbl">' + label + '</span>' +
+        '<span class="tools-tag">' + tag + '</span></button>';
+    }
     var h = '';
     groups.forEach(function (g) {
       h += '<div class="tools-group">' + esc(g.toUpperCase()) + '</div>';
       byGroup[g].forEach(function (t) {
+        if (PHOTO_MERGED.indexOf(t.id) >= 0) {
+          if (!photoRowDone) { photoRowDone = true; h += mergedRow('photo', 'Photo Workspace', '4 IN 1'); }
+          return;
+        }
+        if (LOOKUP_MERGED.indexOf(t.id) >= 0) {
+          if (!lookupRowDone) { lookupRowDone = true; h += mergedRow('lookup', 'Lookup', '6 IN 1'); }
+          return;
+        }
         var tags = '<span class="tools-tag">BASE</span>';
         if (t.enhancedNeeds && enhancedFor(t.id)) tags += '<span class="tools-tag ai">+ AI</span>';
         h += '<button type="button" class="tools-row' + (S.current === t.id ? ' sel' : '') + '" data-tool="' + t.id + '">' +
@@ -236,8 +260,13 @@
       b.classList.toggle('sel', b.getAttribute('data-tool') === id);
     });
     var t = toolDef(id);
-    var chips = '<span class="tools-chip">BASE · ' + (t.offline === 'full' ? 'ON DEVICE' : t.offline === 'partial' ? 'PARTLY ON DEVICE' : 'NETWORK') + '</span>';
-    if (t.enhancedNeeds && enhancedFor(id)) chips += '<span class="tools-chip ai">ENHANCED AVAILABLE</span>';
+    var chips;
+    if (id === 'photo') chips = '<span class="tools-chip">4 TOOLS · ONE PANE</span><span class="tools-chip ok">ON DEVICE</span>';
+    else if (id === 'lookup') chips = '<span class="tools-chip">6 LOOKUPS · ONE PANE</span>';
+    else {
+      chips = '<span class="tools-chip">BASE · ' + (t.offline === 'full' ? 'ON DEVICE' : t.offline === 'partial' ? 'PARTLY ON DEVICE' : 'NETWORK') + '</span>';
+      if (t.enhancedNeeds && enhancedFor(id)) chips += '<span class="tools-chip ai">ENHANCED AVAILABLE</span>';
+    }
     mainEl.innerHTML =
       '<div class="tools-pane-head"><h2>' + esc(DISPLAY[id] || t.label || id) + '</h2>' + chips +
       '<span class="tools-elapsed" id="tools-elapsed"></span></div>' +
@@ -245,6 +274,8 @@
     var pane = mainEl.querySelector('#tools-pane');
     if (id === 'tak') { paneTak(pane); return; }
     if (id === 'packs') { panePacks(pane); return; }
+    if (id === 'photo') { panePhotoWs(pane); return; }
+    if (id === 'lookup') { paneLookupWs(pane); return; }
     morseStop(); // a playing signal never follows the user to another pane
     if (window.CIToolsRedact) window.CIToolsRedact.unmount(); // revoke photo/export URLs, cancel a pending verify
     ({ geolocate: paneGeolocate, metadata: paneMetadata, stripper: paneStripper,
@@ -266,21 +297,35 @@
   function paneTak(pane) {
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem('ci-tak-v1') || '{}'); } catch (e) {}
+    /* T9-C form (restored, fidelity lane R-E): live-state rows on the
+       left (ENDPOINT / STATUS / FEEDS OUT / FEEDS IN / LAST MSG), the
+       pick's three-share set on the right. No bridge service runs in
+       this app, so the honest state is NOT CONNECTED with real zeros
+       and a dash — the rows exist in the pick's form and say so. */
+    var SHARES = ['Export my tracks + markers', 'Import partner tracks', 'Import partner chat'];
+    var SHARE_DEFAULTS = [true, true, false];
     pane.innerHTML =
-      '<div class="tools-plainline"><b>TAK BRIDGE — NOT CONNECTED.</b><br>' +
-      'Cursor-on-Target bridge · open standard — your tracks out, their tracks in · nothing else leaves the machine. <span class="tools-chip">PRO</span></div>' +
-      '<label class="tools-lab">ENDPOINT</label>' +
-      '<input class="tools-in" id="tak-endpoint" type="text" placeholder="tak.example.org:8089" value="' + esc(saved.endpoint || '') + '">' +
-      '<div class="tools-checks">' +
-      ['Team positions', 'Markers & markup', 'Reports', 'Camera index'].map(function (n, i) {
-        var on = saved['share' + i] !== false;
-        return '<label class="tm-check" style="display:flex;gap:6px;margin:4px 0"><input type="checkbox" data-tak-share="' + i + '"' + (on ? ' checked' : '') + '> SHARE — ' + n.toUpperCase() + '</label>';
-      }).join('') + '</div>' +
-      '<div style="margin-top:10px"><button type="button" class="tools-btn" id="tak-save">SAVE SETTINGS</button> ' +
+      '<div class="tools-plainline"><b>TAK BRIDGE</b> · TOOL · CURSOR-ON-TARGET <span class="tools-chip">PRO</span><br>' +
+      'Cursor-on-Target bridge · open standard — your tracks out, their tracks in · nothing else leaves the machine.</div>' +
+      '<div class="ttak-grid">' +
+        '<div class="tools-kv ttak-kv">' +
+          '<div class="row"><span class="k">ENDPOINT</span><span class="v"><input class="tools-input ttak-in" id="tak-endpoint" type="text" placeholder="tak.example.org:8089" value="' + esc(saved.endpoint || '') + '"></span></div>' +
+          '<div class="row"><span class="k">STATUS</span><span class="v">NOT CONNECTED</span></div>' +
+          '<div class="row"><span class="k">FEEDS OUT</span><span class="v">0</span></div>' +
+          '<div class="row"><span class="k">FEEDS IN</span><span class="v">0</span></div>' +
+          '<div class="row"><span class="k">LAST MSG</span><span class="v">—</span></div>' +
+        '</div>' +
+        '<div class="ttak-share"><div class="tools-eyebrow" style="margin-top:0">SHARE</div>' +
+        SHARES.map(function (n, i) {
+          var on = (saved.shareVersion === 2 && saved['share' + i] !== undefined) ? !!saved['share' + i] : SHARE_DEFAULTS[i];
+          return '<label class="ttak-check"><input type="checkbox" data-tak-share="' + i + '"' + (on ? ' checked' : '') + '> ' + n + '</label>';
+        }).join('') + '</div>' +
+      '</div>' +
+      '<div style="margin-top:12px"><button type="button" class="tools-btn" id="tak-save">SAVE SETTINGS</button> ' +
       '<button type="button" class="tools-btn" id="tak-test">TEST ENDPOINT</button></div>' +
-      '<div class="tools-plainline" id="tak-msg"></div>';
+      '<div class="tools-plainline" id="tak-msg" style="margin-top:12px"></div>';
     pane.querySelector('#tak-save').addEventListener('click', function () {
-      var out = { endpoint: pane.querySelector('#tak-endpoint').value.trim() };
+      var out = { endpoint: pane.querySelector('#tak-endpoint').value.trim(), shareVersion: 2 };
       pane.querySelectorAll('[data-tak-share]').forEach(function (c) { out['share' + c.getAttribute('data-tak-share')] = c.checked; });
       try { localStorage.setItem('ci-tak-v1', JSON.stringify(out)); } catch (e) {}
       pane.querySelector('#tak-msg').textContent = 'Saved on this device. Live sharing itself needs a TAK bridge service connected to the endpoint — that service is not part of this app.';
@@ -303,15 +348,35 @@
      says so in plain words; the areas carry no invented sizes. */
   function panePacks(pane) {
     var AREAS = ['Provence, FR', 'Bavaria, DE', 'Snowdonia, GB', 'Baltic Coast, PL', 'Brecon Beacons, GB'];
+    /* T7-A form (restored, fidelity lane R-E): STORED section first,
+       AVAILABLE · BY AREA list, storage meter at the foot — the pick's
+       layout. Sizes are NOT invented: no size is shown for any area
+       because the pack builder that would assemble (and therefore
+       size) a pack does not exist in this app — each row says so
+       plainly and GET stays disabled until that builder exists. */
     pane.innerHTML =
-      '<div class="tools-plainline"><b>OFFLINE PACKS</b> · map + feed snapshot + camera index — downloaded once, works with no connection.</div>' +
-      '<div class="tools-plainline">STORAGE — 0 MB of 10 GB on this device · no packs stored.</div>' +
-      '<div style="height:8px;border:1px solid rgba(127,206,240,.3);border-radius:4px;margin:6px 0 12px"><div style="height:100%;width:0%;background:#35c4dc"></div></div>' +
-      '<div class="tools-plainline">Pack downloads are not available: the builder that assembles an area pack does not exist in this app yet, so there is nothing honest to hand you. The areas below are the planned launch set.</div>' +
+      '<div class="tools-eyebrow" style="margin-top:2px">STORED</div>' +
+      '<div class="tools-plainline">No packs stored on this machine. Packs a builder hands over will land here with their real size and state (READY / UPDATE).</div>' +
+      '<div class="tools-eyebrow">AVAILABLE · BY AREA</div>' +
       AREAS.map(function (a) {
-        return '<div class="tm-member"><div class="tm-member-main"><b>' + a + '</b></div>' +
-          '<button type="button" class="tools-btn" disabled title="Pack downloads are not available — the pack builder does not exist in this app">GET — NOT AVAILABLE</button></div>';
-      }).join('');
+        return '<div class="tpack-row"><div class="tpack-main"><b>' + a + '</b>' +
+          '<div class="tpack-sub">Size not computed — the pack builder does not exist in this app yet · map + snapshot when it does</div></div>' +
+          '<button type="button" class="tools-btn tpack-get" disabled title="Pack downloads are not available — the pack builder does not exist in this app">GET</button></div>';
+      }).join('') +
+      '<div class="tools-eyebrow">STORAGE · OFFLINE PACKS</div>' +
+      '<div class="tpack-meter"><div style="height:100%;width:0%;background:#35c4dc"></div></div>' +
+      '<div class="tpack-storageline">0 MB OF 10 GB · 0 PACKS STORED ON THIS MACHINE</div>' +
+      '<p class="tools-note" style="margin-top:12px">OFFLINE PACKS · MAP + FEED SNAPSHOT + CAMERA INDEX<br>Downloaded once · works with no connection — once the pack builder exists. Until then there is nothing honest to hand you, so GET stays disabled rather than faking a download.</p>';
+  }
+  /* Route a cross-link into the Lookup workspace (Lookup A): set the
+     chip type, then either re-render the open Lookup pane or open the
+     workspace on it. The separate lookup panes no longer exist as
+     destinations — every lookup door lands in the one workspace. */
+  function gotoLookup(type) {
+    var lk = S.tools.lookup || (S.tools.lookup = {});
+    lk.type = type;
+    if (S.current === 'lookup') { var p = document.getElementById('tools-pane'); if (p) paneLookupWs(p); }
+    else select('lookup');
   }
   /* Delegating panes for the Dec 30 tool lanes (hash/redact/sun/
    * antenna/band/grid) — each pane module ships as its own file and
@@ -1067,8 +1132,8 @@
     if (ipBtn && j.headers && j.headers.originatingIp) ipBtn.addEventListener('click', function () {
       var ipSt = S.tools.ip || (S.tools.ip = {});
       ipSt.ip = j.headers.originatingIp;
-      select('ip');
-      setTimeout(function () { var b2 = document.querySelector('#ti-go'); if (b2) b2.click(); }, 60);
+      gotoLookup('ip');
+      setTimeout(function () { var b2 = document.querySelector('#ti-go'); if (b2) b2.click(); }, 80);
     });
   }
 
@@ -1220,9 +1285,606 @@
     out.querySelector('#td-whois').addEventListener('click', function () {
       var w = S.tools.whois || (S.tools.whois = {});
       w.dom = j.domain;
-      select('whois');
-      setTimeout(function () { var b = document.querySelector('#tw-go'); if (b) b.click(); }, 60);
+      gotoLookup('domainwhois');
+      setTimeout(function () { var b = document.querySelector('#tw-go'); if (b) b.click(); }, 80);
     });
+  }
+
+  /* ---------- Photo workspace (Photo B — the operator's pick, 2027-01-01) ----------
+   * ONE pane replacing the four separate photo panes (Geolocation,
+   * Metadata, Stripper, Redaction). Stepper across the top —
+   * 1 Inspect → 2 Clean → 3 Redact → 4 Export — one stage on screen
+   * at a time; finished stages collapse to green summary strips that
+   * keep their key facts. SHARED state throughout: the file dropped
+   * at Inspect is the same file Clean strips (CIToolsStrip), Redact
+   * marks up (CIRedact core — boxes on the canvas, per-box BLUR /
+   * BLACK OUT, the same verify-by-re-read release gate the Redaction
+   * pane uses), and Export downloads — the processed bytes, never
+   * the original unless no stage processed it, and then it says so.
+   * Skip doors per stage: a user who only wants the GPS read stops
+   * after Inspect. Nothing is final until Export. */
+  var PW_STAGES = ['INSPECT', 'CLEAN', 'REDACT', 'EXPORT'];
+  var PW_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  function freshPhotoWs() {
+    return {
+      stage: 1, file: null, filename: '', uploadId: null, meta: null, readErr: null,
+      previewUrl: null, dims: null, gpsState: null,
+      workBytes: null, workKind: null,
+      cleaned: null, cleanSkipped: false, cleanErr: null,
+      boxes: [], sel: -1, drawMode: false,
+      redact: null, redactBlob: null, redactName: '', redactVerify: null, verifyTimer: 0, redactSkipped: false,
+      exportUrl: null,
+    };
+  }
+  function pwStageDone(st, n) {
+    if (n === 1) return !!(st.file && (st.meta || st.readErr));
+    if (n === 2) return !!(st.cleaned || st.cleanSkipped);
+    if (n === 3) return !!((st.redactBlob && st.redactVerify && st.redactVerify.ok) || st.redactSkipped);
+    return false;
+  }
+  function pwStripText(st, n) {
+    if (n === 1) {
+      var r = st.meta;
+      if (!r) return '<b>INSPECT</b> — read attempted; the read did not complete';
+      var dev = r.device ? [r.device.make, r.device.model].filter(Boolean).join(' ') : '';
+      return '<b>INSPECT ✓</b> — ' + (r.gps
+        ? 'GPS found: ' + fmtLatLon(r.gps.latitude, r.gps.longitude) + (r.gps.accuracyM ? ' · ±' + Math.round(r.gps.accuracyM) + ' m' : '')
+        : 'No GPS in file') +
+        ' · ' + r.fieldsFound + ' metadata fields' + (dev ? ' · ' + esc(dev) : '');
+    }
+    if (n === 2) {
+      if (st.cleanSkipped) return '<b>CLEAN — SKIPPED</b> — file unchanged';
+      var c = st.cleaned;
+      return '<b>CLEAN ✓</b> — ' + (c.removed.length ? esc(c.removed.join(' · ')) + ' stripped' : 'nothing was embedded') +
+        ' · re-scan ' + (c.verified ? 'verified clean' : 'found remainders: ' + esc((c.remaining || []).join(' · '))) +
+        ' · ' + c.sizeBefore.toLocaleString() + ' → ' + c.sizeAfter.toLocaleString() + ' bytes';
+    }
+    if (st.redactSkipped) return '<b>REDACT — SKIPPED</b> — no boxes drawn';
+    return '<b>REDACT ✓</b> — ' + st.boxes.length + ' box' + (st.boxes.length === 1 ? '' : 'es') + ' baked in · re-read verified in the export itself';
+  }
+  function panePhotoWs(pane) {
+    var st = S.tools.photo || (S.tools.photo = freshPhotoWs());
+    renderPhotoWs(pane, st);
+  }
+  function renderPhotoWs(pane, st) {
+    destroyInset();
+    var steps = PW_STAGES.map(function (label, i) {
+      var n = i + 1;
+      var cls = n === st.stage ? 'now' : (pwStageDone(st, n) ? 'done' : '');
+      return '<button type="button" class="tpw-step ' + cls + '" data-stage="' + n + '"' + (!st.file && n > 1 ? ' disabled' : '') + '>' +
+        '<span class="n">' + (pwStageDone(st, n) && n !== st.stage ? '✓' : n) + '</span>' + n + ' · ' + label + '</button>';
+    }).join('');
+    var strips = '';
+    for (var n = 1; n <= 3; n++) {
+      if (n !== st.stage && pwStageDone(st, n)) strips += '<div class="tpw-ds' + ((n === 2 && st.cleanSkipped) || (n === 3 && st.redactSkipped) ? ' skipped' : '') + '">' + pwStripText(st, n) + '</div>';
+    }
+    pane.innerHTML =
+      '<div class="tpw-steps">' + steps + '</div>' +
+      (strips ? '<div class="tpw-done-strip">' + strips + '</div>' : '') +
+      '<div id="tpw-body"></div>' +
+      '<div class="tpw-foot" id="tpw-foot"></div>' +
+      '<p class="tools-note" style="margin-top:10px">One stage on screen at a time. Finished stages stay one click back — nothing is final until Export. Skip any stage: a GPS read alone is a complete job.</p>';
+    pane.querySelectorAll('[data-stage]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var target = Number(b.getAttribute('data-stage'));
+        if (target !== st.stage) { st.stage = target; renderPhotoWs(pane, st); }
+      });
+    });
+    var body = pane.querySelector('#tpw-body');
+    if (st.stage === 1) pwStageInspect(pane, st, body);
+    else if (st.stage === 2) pwStageClean(pane, st, body);
+    else if (st.stage === 3) pwStageRedact(pane, st, body);
+    else pwStageExport(pane, st, body);
+    pwRenderFoot(pane, st);
+  }
+  function pwRenderFoot(pane, st) {
+    var foot = pane.querySelector('#tpw-foot');
+    if (!foot) return;
+    var back = st.stage > 1 ? '<button type="button" class="tools-btn" id="tpw-back">← BACK TO ' + PW_STAGES[st.stage - 2] + '</button>' : '';
+    var right = '';
+    if (st.stage === 1) {
+      right = '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.file && (st.meta || st.readErr) ? '' : ' disabled') + '>CONTINUE TO CLEAN →</button>';
+    } else if (st.stage === 2) {
+      right = (st.cleaned ? '' : '<button type="button" class="tools-btn" id="tpw-skip">SKIP CLEAN</button>') +
+        '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.cleaned || st.cleanSkipped ? '' : ' disabled') + '>CONTINUE TO REDACT →</button>';
+    } else if (st.stage === 3) {
+      right = (st.redactBlob ? '' : '<button type="button" class="tools-btn" id="tpw-skip">SKIP REDACT</button>') +
+        '<button type="button" class="tools-btn primary" id="tpw-next"' + ((st.redactBlob && st.redactVerify && st.redactVerify.ok) || st.redactSkipped ? '' : ' disabled') + '>CONTINUE TO EXPORT →</button>';
+    } else {
+      right = '<button type="button" class="tools-btn" id="tpw-done">DONE — CLOSE</button>';
+    }
+    foot.innerHTML = back + '<span class="sp"></span>' + right;
+    var b = foot.querySelector('#tpw-back');
+    if (b) b.addEventListener('click', function () { st.stage--; renderPhotoWs(pane, st); });
+    var nx = foot.querySelector('#tpw-next');
+    if (nx) nx.addEventListener('click', function () { st.stage++; renderPhotoWs(pane, st); });
+    var sk = foot.querySelector('#tpw-skip');
+    if (sk) sk.addEventListener('click', function () {
+      if (st.stage === 2) st.cleanSkipped = true;
+      if (st.stage === 3) st.redactSkipped = true;
+      st.stage++; renderPhotoWs(pane, st);
+    });
+    var dn = foot.querySelector('#tpw-done');
+    if (dn) dn.addEventListener('click', closeWs);
+  }
+
+  /* ----- Stage 1 · Inspect (Geolocation + Metadata, one read) ----- */
+  function pwLoadFile(pane, st, file) {
+    var keepStage = st.stage;
+    var fresh = freshPhotoWs();
+    Object.keys(fresh).forEach(function (k) { st[k] = fresh[k]; });
+    st.stage = keepStage;
+    st.file = file; st.filename = file.name;
+    st.previewUrl = /^image\//.test(file.type) ? URL.createObjectURL(file) : null;
+    var img = new Image();
+    img.onload = function () { st.dims = img.naturalWidth + ' × ' + img.naturalHeight; pwRenderPhotoCard(pane, st); };
+    img.onerror = function () { st.dims = null; pwRenderPhotoCard(pane, st); };
+    if (st.previewUrl) img.src = st.previewUrl;
+    file.arrayBuffer().then(function (ab) {
+      st.workBytes = new Uint8Array(ab);
+      st.workKind = window.CIToolsStrip ? CIToolsStrip.sniff(st.workBytes) : null;
+    }).catch(function () {});
+    renderPhotoWs(pane, st);
+    var t0 = Date.now();
+    uploadFile(file).then(function (up) {
+      st.uploadId = up.id;
+      return postJson('/api/tools/metadata', { uploadId: up.id });
+    }).then(function (j) {
+      S.photos++;
+      st.meta = j.result;
+      if (j.result.dimensions) st.dims = j.result.dimensions.width + ' × ' + j.result.dimensions.height;
+      st.gpsState = j.result.gps ? 'has' : 'none';
+      if (st.stage === 1) { renderPhotoWs(pane, st); }
+      setElapsed(t0);
+    }).catch(function (e) {
+      st.readErr = e.message;
+      if (st.stage === 1) renderPhotoWs(pane, st);
+    });
+  }
+  function pwRenderPhotoCard(pane, st) {
+    var card = pane.querySelector('#tpw-photo');
+    if (!card) return;
+    card.innerHTML =
+      (st.previewUrl ? '<img alt="photo under analysis" src="' + st.previewUrl + '">' : '<div class="ph-empty">Preview unavailable for this format — the file still reads.</div>') +
+      '<span class="fn">' + esc(st.filename || 'photo') + '</span>' +
+      (st.dims ? '<span class="dm">' + esc(st.dims) + '</span>' : '') +
+      (st.gpsState === 'has' ? '<span class="gpsflag has">GPS IN FILE</span>'
+        : st.gpsState === 'none' ? '<span class="gpsflag none">NO GPS IN FILE</span>' : '');
+  }
+  function pwMetaRows(st) {
+    var r = st.meta;
+    return [
+      ['File', st.filename],
+      ['GPS', r.gps ? fmtLatLon(r.gps.latitude, r.gps.longitude) + (r.gps.accuracyM ? ' · ±' + Math.round(r.gps.accuracyM) + ' m (file-stated)' : '') : 'none in file'],
+      ['Altitude', r.gps && r.gps.altitudeM != null ? r.gps.altitudeM + ' m' : null],
+      ['Captured', r.takenAt ? r.takenAt + (r.offsetTime ? ' (offset ' + r.offsetTime + ')' : '') : null],
+      ['Device', [r.device.make, r.device.model].filter(Boolean).join(' ') || null],
+      ['Software', r.device.software],
+      ['Lens', r.device.lens],
+      ['Dimensions', r.dimensions ? r.dimensions.width + ' × ' + r.dimensions.height : null],
+      ['Content Credentials', r.c2pa && r.c2pa.present ? 'present — open AI Image Check for the full read' : 'none embedded'],
+      ['Fields read', String(r.fieldsFound)],
+    ];
+  }
+  function pwStageInspect(pane, st, body) {
+    if (!st.file) {
+      body.innerHTML = '<div id="tpw-drop"></div>' +
+        '<p class="tools-note" style="margin-top:12px">Drop the photo once — <b>the same file</b> flows through Clean, Redact and Export. Inspect reads what the file itself carries: embedded GPS first, then every metadata field. When a file carries no location, this stage says so plainly — it never invents one.</p>';
+      dropzone(body.querySelector('#tpw-drop'), { hint: 'Read on this device first — the base tool never needs the photo uploaded anywhere else.' }, function (file) { pwLoadFile(pane, st, file); });
+      return;
+    }
+    body.innerHTML =
+      '<div class="tools-cols"><div class="tools-col-photo">' +
+        '<div class="tools-photo" id="tpw-photo"></div>' +
+        '<div id="tpw-drop"></div>' +
+        '<div class="tools-counts"><div class="row"><span>Photos this session</span><span class="n">' + S.photos + '</span></div>' +
+        '<div class="row"><span>Saved results</span><span class="n">' + S.cases.length + '</span></div></div>' +
+      '</div><div class="tools-col-result" id="tpw-result"></div></div>';
+    pwRenderPhotoCard(pane, st);
+    dropzone(body.querySelector('#tpw-drop'), { hint: 'Drop a different photo to start over — it replaces the file in every stage.' }, function (file) { pwLoadFile(pane, st, file); });
+    var res = body.querySelector('#tpw-result');
+    if (st.readErr) { res.innerHTML = '<div class="tools-err">' + esc(st.readErr) + '</div>'; return; }
+    if (!st.meta) { res.innerHTML = '<p class="tools-busy">Reading the file…</p>'; return; }
+    var r = st.meta;
+    var h = '';
+    if (r.gps) {
+      var radiusM = r.gps.accuracyM ? Math.round(r.gps.accuracyM) : null;
+      h += '<div class="tools-inset" id="tpw-inset"></div>' +
+        '<div class="tools-eyebrow">FROM THE FILE ITSELF · EMBEDDED GPS</div>' +
+        '<div class="tools-verdict">Pinned by the photo\u2019s own GPS</div>' +
+        '<div class="tools-coords">' + esc(fmtLatLon(r.gps.latitude, r.gps.longitude)) +
+          (radiusM ? '<span class="tools-chip ok">±' + radiusM + ' M · FILE-STATED</span>' : '<span class="tools-chip warn">NO ACCURACY FIGURE IN FILE</span>') + '</div>' +
+        '<div class="tools-evi">' +
+          '<div class="row"><span class="ck">✓</span><span class="txt">GPS coordinates embedded in the file itself' +
+            (radiusM ? ' — the camera stated its own accuracy as ±' + radiusM + ' m' : ' — the file states no accuracy figure, so no radius is claimed') +
+            '</span><span class="tools-wchip strong">STRONG</span></div>' +
+          (r.device && r.device.model ? '<div class="row"><span class="ck">✓</span><span class="txt">Captured on ' + esc([r.device.make, r.device.model].filter(Boolean).join(' ')) + '</span><span class="tools-wchip support">SUPPORTING</span></div>' : '') +
+          (r.takenAt ? '<div class="row"><span class="ck">✓</span><span class="txt">Capture time in file: ' + esc(r.takenAt) + (r.offsetTime ? ' (offset ' + esc(r.offsetTime) + ')' : '') + '</span><span class="tools-wchip support">SUPPORTING</span></div>' : '') +
+        '</div>' + actionsHtml();
+    } else {
+      h += '<div class="tools-eyebrow">BASE RESULT</div>' +
+        '<div class="tools-verdict">No location data in the file</div>' +
+        '<p class="tools-note" style="margin-top:10px">This photo carries <b>no embedded GPS</b> — ' + r.fieldsFound + ' other metadata field' + (r.fieldsFound === 1 ? '' : 's') + ' were read (below). Messaging apps strip location from most photos, so this is the common case, not a dead end — but the BASE tool will not guess a place from the scene.</p>' +
+        (enhancedFor('geolocate')
+          ? '<div style="margin-top:12px"><div class="tools-plainline"><span class="tools-tag ai">ENHANCED</span> <b>Scene reasoning</b> — a vision model you connected can read the scene itself. Its answer is a reasoned set of leads, never a pin.</div>' +
+            '<div style="margin-top:8px"><button type="button" class="tools-btn primary" id="tpw-enh">ASK YOUR MODEL ABOUT THE SCENE</button></div><div id="tpw-enh-out" style="margin-top:10px"></div></div>'
+          : '<p class="tools-note" style="margin-top:10px">Connect a vision model and this stage gains scene reasoning. Without one, the file itself is the whole answer.</p>');
+    }
+    h += secTitle('EVERYTHING IN THE FILE · IMAGE METADATA') + kvRows(pwMetaRows(st)) +
+      (r.note ? '<p class="tools-note" style="margin-top:10px">' + esc(r.note) + '</p>' : '');
+    res.innerHTML = h;
+    if (r.gps) {
+      mountInset(res.querySelector('#tpw-inset'), r.gps.latitude, r.gps.longitude, radiusM);
+      coordActions(res, { tool: 'photo', label: (st.filename || 'Photo') + ' — file GPS', lat: r.gps.latitude, lon: r.gps.longitude, radiusM: radiusM || 0 });
+    }
+    var enhBtn = res.querySelector('#tpw-enh');
+    if (enhBtn) enhBtn.addEventListener('click', function () {
+      var out = res.querySelector('#tpw-enh-out');
+      out.innerHTML = '<p class="tools-busy">Your model is reading the scene…</p>';
+      enhBtn.disabled = true;
+      postJson('/api/tools/enhance', {
+        tool: 'geolocate', uploadId: st.uploadId,
+        text: 'Photo file "' + (st.filename || 'photo') + '"' + (st.dims ? ', ' + st.dims : '') + '. The file carries no embedded GPS.' +
+          (r.takenAt ? ' Capture time in file: ' + r.takenAt + (r.offsetTime ? ' (offset ' + r.offsetTime + ')' : '') + '.' : '') +
+          (r.device && r.device.model ? ' Device in file: ' + [r.device.make, r.device.model].filter(Boolean).join(' ') + '.' : ''),
+      }).then(function (j) {
+        out.innerHTML = '<div class="tools-eyebrow">ENHANCED · ' + esc(String(j.source || 'YOUR MODEL').toUpperCase()) + '</div>' +
+          '<div class="tools-answer">' + esc(j.text) + '</div>' +
+          '<p class="tools-note" style="margin-top:8px">The model\u2019s read of the scene — leads to check, not a location. Nothing was pinned from this.</p>';
+      }).catch(function (e) { out.innerHTML = '<div class="tools-err">' + esc(e.message) + '</div>'; })
+        .then(function () { enhBtn.disabled = false; });
+    });
+  }
+
+  /* ----- Stage 2 · Clean (the Stripper's engine, on the shared file) ----- */
+  function pwStageClean(pane, st, body) {
+    if (st.cleaned) {
+      var c = st.cleaned;
+      var url = URL.createObjectURL(new Blob([st.workBytes], { type: PW_MIME[st.workKind] || 'application/octet-stream' }));
+      body.innerHTML =
+        '<div class="tools-eyebrow" style="margin-top:2px">STAGE 2 · CLEAN — DONE, ON THIS DEVICE</div>' +
+        '<div class="tools-photo" style="max-width:420px"><img alt="cleaned photo" src="' + url + '"><span class="fn">' + esc(st.filename) + '</span></div>' +
+        '<div style="margin-top:12px">' + (c.verified ? '<span class="tools-chip ok">VERIFIED CLEAN ✓</span>' : '<span class="tools-chip warn">RE-SCAN FOUND REMAINDERS</span>') + '</div>' +
+        '<div class="tools-kv"><div class="row"><span class="k">Removed</span><span class="v">' + esc(c.removed.length ? c.removed.join(' · ') : 'nothing was embedded') + '</span></div>' +
+        '<div class="row"><span class="k">Size</span><span class="v">' + c.sizeBefore.toLocaleString() + ' → ' + c.sizeAfter.toLocaleString() + ' bytes</span></div>' +
+        '<div class="row"><span class="k">Re-scan</span><span class="v">' + (c.verified ? 'the cleaned file was re-scanned after rebuild and carries none of the metadata classes the scanner knows' : 'remainders: ' + esc((c.remaining || []).join(' · '))) + '</span></div></div>' +
+        '<p class="tools-note" style="margin-top:10px">These cleaned bytes are what Redact marks up and Export hands over — the original upload is no longer in the chain.</p>';
+      return;
+    }
+    body.innerHTML =
+      '<p class="tools-note">Runs <b>entirely on this device</b> — the file is rebuilt from only the parts needed to draw the picture, then re-scanned to prove the metadata is gone. The photo is never uploaded. JPEG · PNG · WebP · GIF (HEIC/AVIF are reported honestly — this build cannot safely rebuild them).</p>' +
+      (st.cleanErr ? '<div class="tools-err" style="margin-top:12px">' + esc(st.cleanErr) + '</div>' : '') +
+      '<div style="margin-top:14px"><button type="button" class="tools-btn primary" id="tpw-strip-go">STRIP METADATA FROM THIS PHOTO</button></div>' +
+      '<p class="tools-note" style="margin-top:10px">Or take the SKIP CLEAN door below — the file then flows on exactly as inspected.</p>';
+    body.querySelector('#tpw-strip-go').addEventListener('click', function () {
+      if (!st.workBytes) { st.cleanErr = 'The file bytes are still loading — try again in a moment.'; renderPhotoWs(pane, st); return; }
+      var r = window.CIToolsStrip ? CIToolsStrip.strip(st.workBytes) : { ok: false, error: 'stripper core did not load' };
+      if (!r.ok) { st.cleanErr = r.error || 'This file could not be stripped.'; renderPhotoWs(pane, st); return; }
+      st.cleaned = { removed: r.removed, verified: r.verified, remaining: r.remaining, sizeBefore: r.sizeBefore, sizeAfter: r.sizeAfter };
+      st.workBytes = r.out; st.workKind = r.kind;
+      st.redact = null; st.redactBlob = null; st.redactVerify = null; // redact source changed — decode again at that stage
+      S.photos++;
+      renderPhotoWs(pane, st);
+    });
+  }
+
+  /* ----- Stage 3 · Redact (the Redaction engine, on the shared file) ----- */
+  function pwRedactKind(st) { return st.workKind === 'png' ? 'png' : 'jpeg'; }
+  function pwStageRedact(pane, st, body) {
+    body.innerHTML =
+      '<div class="tools-eyebrow" style="margin-top:2px">STAGE 3 · REDACT — DRAG BOXES OVER WHAT MUST NOT TRAVEL</div>' +
+      '<p class="tools-note">Runs <b>entirely on this device</b>. Treatments are <b>baked into the pixels</b> — no layers, nothing a recipient can peel back. You draw every box: this build has no face or plate detection, and won\u2019t pretend to. The export is released only after it is re-read and verified — regions obscured, metadata re-scanned.</p>' +
+      '<div id="tpw-redact-body"><p class="tools-busy">Decoding the ' + (st.cleaned ? 'cleaned' : 'inspected') + ' file…</p></div>';
+    pwDecodeRedactSource(pane, st, body);
+  }
+  function pwDecodeRedactSource(pane, st, body) {
+    if (st.redact && st.redact.srcBytes === st.workBytes) { pwRenderRedact(pane, st, body); return; }
+    if (!st.workBytes || !window.CIRedact) {
+      body.innerHTML = '<div class="tools-err">' + (!window.CIRedact ? 'The redaction core (tools-redact-core.js) did not load — this stage cannot run, and will not fake it.' : 'The file bytes are not ready yet.') + '</div>';
+      return;
+    }
+    var url = URL.createObjectURL(new Blob([st.workBytes], { type: PW_MIME[st.workKind] || 'application/octet-stream' }));
+    var img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      if (!document.body.contains(body)) return;
+      var oc = document.createElement('canvas');
+      oc.width = img.naturalWidth; oc.height = img.naturalHeight;
+      oc.getContext('2d').drawImage(img, 0, 0);
+      st.redact = { W: oc.width, H: oc.height, origCanvas: oc, origData: oc.getContext('2d').getImageData(0, 0, oc.width, oc.height), srcBytes: st.workBytes };
+      pwRenderRedact(pane, st, body);
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      body.innerHTML = '<div class="tools-err">This browser could not decode the file for redaction — if it is HEIC/AVIF from a phone, export it as JPEG first. Nothing was stored. SKIP REDACT below stays open.</div>';
+    };
+    img.src = url;
+  }
+  function pwRenderRedact(pane, st, body) {
+    var host = body.querySelector('#tpw-redact-body') || body;
+    var rd = st.redact;
+    host.innerHTML =
+      '<div class="tools-photo tpw-frame" id="tpw-frame">' +
+        '<canvas id="tpw-canvas" width="' + rd.W + '" height="' + rd.H + '"></canvas>' +
+        '<div class="tpw-boxes" id="tpw-boxes"></div>' +
+        '<div class="tpw-drawing" id="tpw-drawing" hidden></div>' +
+        '<span class="fn">' + esc(st.filename) + '</span><span class="dm">' + rd.W + ' × ' + rd.H + '</span>' +
+      '</div>' +
+      '<div style="margin-top:12px"><button type="button" class="tools-btn" id="tpw-draw">DRAW A BOX</button></div>' +
+      '<div id="tpw-boxlist" style="margin-top:6px"></div>' +
+      '<div class="tpw-verify" id="tpw-verify"></div>';
+    var frame = host.querySelector('#tpw-frame');
+    var start = null;
+    function framePos(e) {
+      var r = frame.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (rd.W / r.width), y: (e.clientY - r.top) * (rd.H / r.height) };
+    }
+    frame.addEventListener('pointerdown', function (e) {
+      if (!st.drawMode) return;
+      start = framePos(e);
+      frame.setPointerCapture(e.pointerId);
+    });
+    frame.addEventListener('pointermove', function (e) {
+      if (!start) return;
+      var p = framePos(e), d = host.querySelector('#tpw-drawing');
+      d.hidden = false;
+      d.style.left = (Math.min(start.x, p.x) / rd.W * 100) + '%';
+      d.style.top = (Math.min(start.y, p.y) / rd.H * 100) + '%';
+      d.style.width = (Math.abs(p.x - start.x) / rd.W * 100) + '%';
+      d.style.height = (Math.abs(p.y - start.y) / rd.H * 100) + '%';
+    });
+    frame.addEventListener('pointerup', function (e) {
+      if (!start) return;
+      var p = framePos(e);
+      host.querySelector('#tpw-drawing').hidden = true;
+      var box = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y), treatment: 'blackout', name: 'BOX ' + (st.boxes.length + 1) };
+      start = null;
+      if (box.w < 8 || box.h < 8) return; // a stray click is not a box
+      st.boxes.push(box);
+      st.sel = st.boxes.length - 1;
+      st.drawMode = false;
+      pwRenderRedactAll(pane, st, host);
+    });
+    host.querySelector('#tpw-draw').addEventListener('click', function () {
+      st.drawMode = !st.drawMode;
+      pwRenderRedactChrome(pane, st, host);
+    });
+    pwRenderRedactAll(pane, st, host);
+  }
+  function pwRenderRedactAll(pane, st, host) {
+    var rd = st.redact;
+    if (!rd) return;
+    var cv = host.querySelector('#tpw-canvas');
+    var ctx = cv.getContext('2d');
+    if (!st.boxes.length) ctx.drawImage(rd.origCanvas, 0, 0);
+    else {
+      var r = window.CIRedact.applyRedactions(rd.origData.data, rd.W, rd.H, st.boxes);
+      var tmp = document.createElement('canvas');
+      tmp.width = rd.W; tmp.height = rd.H;
+      tmp.getContext('2d').putImageData(new ImageData(r.out, rd.W, rd.H), 0, 0);
+      ctx.drawImage(tmp, 0, 0);
+    }
+    var layer = host.querySelector('#tpw-boxes');
+    layer.innerHTML = st.boxes.map(function (b, i) {
+      return '<div class="tpw-box ' + b.treatment + (i === st.sel ? ' sel' : '') + '" data-i="' + i + '" style="' +
+        'left:' + (b.x / rd.W * 100) + '%;top:' + (b.y / rd.H * 100) + '%;' +
+        'width:' + (b.w / rd.W * 100) + '%;height:' + (b.h / rd.H * 100) + '%">' +
+        '<span class="tpw-box-n">' + (i + 1) + ' · ' + esc(b.name || '') + '</span></div>';
+    }).join('');
+    layer.querySelectorAll('.tpw-box').forEach(function (el) {
+      el.addEventListener('pointerdown', function (e) {
+        if (st.drawMode) return;
+        e.stopPropagation();
+        st.sel = Number(el.getAttribute('data-i'));
+        pwRenderRedactAll(pane, st, host);
+      });
+    });
+    var list = host.querySelector('#tpw-boxlist');
+    if (!st.boxes.length) {
+      list.innerHTML = '<div class="tools-plainline">No boxes yet. Draw a box over anything that must not leave this device readable — or take the SKIP REDACT door below.</div>';
+    } else {
+      list.innerHTML = st.boxes.map(function (b, i) {
+        return '<div class="tpw-boxrow"><span class="nm">' + (i + 1) + ' · <input class="tpw-name" data-i="' + i + '" value="' + esc(b.name || '') + '" maxlength="24" aria-label="Region name"></span>' +
+          '<span class="seg"><button type="button" data-i="' + i + '" data-t="blackout" class="' + (b.treatment === 'blackout' ? 'on' : '') + '">BLACK OUT</button><button type="button" data-i="' + i + '" data-t="blur" class="' + (b.treatment === 'blur' ? 'on' : '') + '">BLUR</button></span>' +
+          '<button type="button" class="tpw-del" data-i="' + i + '" title="Remove this box">×</button></div>';
+      }).join('');
+      list.querySelectorAll('.tpw-name').forEach(function (inp) {
+        inp.addEventListener('input', function () { st.boxes[Number(inp.getAttribute('data-i'))].name = inp.value; pwScheduleVerify(pane, st, host); });
+      });
+      list.querySelectorAll('.seg button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-i'));
+          st.boxes[i].treatment = btn.getAttribute('data-t');
+          st.sel = i;
+          pwRenderRedactAll(pane, st, host);
+        });
+      });
+      list.querySelectorAll('.tpw-del').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          st.boxes.splice(Number(btn.getAttribute('data-i')), 1);
+          if (st.sel >= st.boxes.length) st.sel = st.boxes.length - 1;
+          pwRenderRedactAll(pane, st, host);
+        });
+      });
+    }
+    pwRenderRedactChrome(pane, st, host);
+    pwScheduleVerify(pane, st, host);
+  }
+  function pwRenderRedactChrome(pane, st, host) {
+    var draw = host.querySelector('#tpw-draw');
+    if (draw) {
+      draw.textContent = st.drawMode ? 'DRAWING — DRAG ON THE PHOTO…' : 'DRAW A BOX';
+      draw.classList.toggle('primary', st.drawMode);
+    }
+    var frame = host.querySelector('#tpw-frame');
+    if (frame) frame.classList.toggle('drawing', st.drawMode);
+  }
+  function pwScheduleVerify(pane, st, host) {
+    // Any change invalidates the previous verified export instantly.
+    st.redactBlob = null; st.redactVerify = null;
+    pwRenderVerify(pane, st, host);
+    pwRenderFoot(pane, st);
+    if (st.verifyTimer) clearTimeout(st.verifyTimer);
+    if (!st.redact || !st.boxes.length || !window.CIRedact) return;
+    st.verifyTimer = setTimeout(function () { pwRunVerify(pane, st, host); }, 150);
+  }
+  function pwRenderVerify(pane, st, host) {
+    var box = host.querySelector('#tpw-verify');
+    if (!box) return;
+    var head = '<div class="tpw-verify-h">RE-SCANNED BEFORE RELEASE</div>';
+    if (!st.boxes.length) {
+      box.innerHTML = head + '<div class="tpw-verify-b">The export is decoded again and every covered region is re-read in the exported file itself, and its metadata re-scanned. If a region does not read as obscured, the copy is not handed over.</div>';
+    } else if (!st.redactVerify) {
+      box.innerHTML = head + '<div class="tpw-verify-b">Checking the export…</div>';
+    } else if (st.redactVerify.ok) {
+      box.innerHTML = head + st.redactVerify.lines.map(function (l) { return '<div class="tpw-verify-line ok">✓ ' + esc(l.text) + '</div>'; }).join('');
+    } else {
+      box.innerHTML = head + '<div class="tpw-verify-b bad">EXPORT REFUSED — nothing was handed over:</div>' + st.redactVerify.lines.map(function (l) {
+        return '<div class="tpw-verify-line ' + (l.ok ? 'ok' : 'bad') + '">' + (l.ok ? '✓ ' : '✗ ') + esc(l.text) + '</div>';
+      }).join('');
+    }
+  }
+  function pwRunVerify(pane, st, host) {
+    var core = window.CIRedact, rd = st.redact;
+    var expCanvas = document.createElement('canvas');
+    expCanvas.width = rd.W; expCanvas.height = rd.H;
+    var baked = core.applyRedactions(rd.origData.data, rd.W, rd.H, st.boxes);
+    expCanvas.getContext('2d').putImageData(new ImageData(baked.out, rd.W, rd.H), 0, 0);
+    var kind = pwRedactKind(st);
+    var mime = kind === 'png' ? 'image/png' : 'image/jpeg';
+    expCanvas.toBlob(function (blob) {
+      if (!blob || !document.body.contains(host)) return;
+      blob.arrayBuffer().then(function (ab) {
+        var bytes = new Uint8Array(ab);
+        var scanner = window.CIToolsStrip && window.CIToolsStrip.scanMetadata;
+        var meta = core.verifyMetadata(bytes, kind, scanner);
+        return createImageBitmap(blob).then(function (bmp) {
+          var dc = document.createElement('canvas');
+          dc.width = rd.W; dc.height = rd.H;
+          var dctx = dc.getContext('2d');
+          dctx.drawImage(bmp, 0, 0);
+          var decoded = dctx.getImageData(0, 0, rd.W, rd.H);
+          var px = core.verifyRedactions(rd.origData.data, decoded.data, rd.W, rd.H, st.boxes);
+          var lines = [];
+          px.results.forEach(function (r) {
+            var b = st.boxes[r.index];
+            lines.push({ ok: r.ok, text: ((b && b.name) || ('BOX ' + (r.index + 1))) + ' — ' + r.reason });
+          });
+          lines.push({ ok: meta.ok, text: 'Metadata — ' + meta.reason });
+          var ok = px.ok && meta.ok;
+          st.redactVerify = { ok: ok, lines: lines };
+          if (ok) { st.redactBlob = blob; st.redactName = core.outputName(st.filename, kind); }
+          pwRenderVerify(pane, st, host);
+          pwRenderFoot(pane, st);
+        });
+      }).catch(function (e) {
+        st.redactVerify = { ok: false, lines: [{ ok: false, text: 'The export could not be re-read for verification: ' + (e && e.message) }] };
+        pwRenderVerify(pane, st, host);
+        pwRenderFoot(pane, st);
+      });
+    }, mime, 0.92);
+  }
+
+  /* ----- Stage 4 · Export (what's in the file now + the download) ----- */
+  function pwStageExport(pane, st, body) {
+    if (st.exportUrl) { URL.revokeObjectURL(st.exportUrl); st.exportUrl = null; }
+    var redacted = !!(st.redactBlob && st.redactVerify && st.redactVerify.ok);
+    var finalBlob, finalName, provenance;
+    if (redacted) {
+      finalBlob = st.redactBlob; finalName = st.redactName;
+      provenance = 'Inspect → ' + (st.cleaned ? 'Clean' : 'Clean skipped') + ' → Redact (' + st.boxes.length + ' box' + (st.boxes.length === 1 ? '' : 'es') + ', verified by re-read)';
+    } else if (st.cleaned) {
+      finalBlob = new Blob([st.workBytes], { type: PW_MIME[st.workKind] || 'application/octet-stream' });
+      finalName = st.filename.replace(/(\.[^.]+)?$/, '-clean$1');
+      provenance = 'Inspect → Clean (Redact ' + (st.redactSkipped ? 'skipped' : 'not run') + ')';
+    } else {
+      finalBlob = new Blob([st.workBytes || st.file], { type: (st.file && st.file.type) || 'application/octet-stream' });
+      finalName = st.filename;
+      provenance = 'Inspect only — no stage changed the file';
+    }
+    st.exportUrl = URL.createObjectURL(finalBlob);
+    var r = st.meta || {};
+    var fieldsNow = (st.cleaned || redacted) ? 'none — re-scanned before release' : (r.fieldsFound != null ? r.fieldsFound + ' — all still present; no stage removed any' : 'not read');
+    var gpsNow = !r.gps ? 'none in file' : ((st.cleaned || redacted) ? 'removed' : 'still in the file');
+    body.innerHTML =
+      '<div class="tools-eyebrow" style="margin-top:2px">STAGE 4 · EXPORT — WHAT\u2019S IN THE FILE NOW</div>' +
+      kvRows([
+        ['File out', finalName],
+        ['Size', finalBlob.size.toLocaleString() + ' bytes' + (st.cleaned ? ' · was ' + st.cleaned.sizeBefore.toLocaleString() + ' bytes at Inspect' : '')],
+        ['Metadata fields', (r.fieldsFound != null ? r.fieldsFound + ' read at Inspect → ' : '') + fieldsNow],
+        ['GPS', gpsNow],
+        ['Redactions', redacted ? st.boxes.length + ' box' + (st.boxes.length === 1 ? '' : 'es') + ' baked in · re-read verified' : 'none'],
+        ['Path', provenance],
+      ]) +
+      '<div class="tools-actions">' +
+        '<a class="tools-btn primary" style="text-decoration:none" href="' + st.exportUrl + '" download="' + esc(finalName) + '">' +
+          (redacted || st.cleaned ? 'DOWNLOAD THE PROCESSED FILE' : 'DOWNLOAD — THE ORIGINAL, UNCHANGED') + '</a>' +
+      '</div>' +
+      '<p class="tools-note" style="margin-top:10px">' + (redacted || st.cleaned
+        ? 'This download is the processed result of the stage chain — never the original upload.'
+        : 'No stage processed this file, so the download is the original exactly as dropped. That is stated, not hidden: run Clean or Redact first if the file must change.') + '</p>';
+  }
+
+  /* ---------- Lookup workspace (Lookup A — the operator's pick, 2027-01-01) ----------
+   * ONE pane replacing the six separate lookup panes. Six type chips
+   * across the top; the user declares the type — there is no guessing
+   * bar. The one input under the chips reshapes per type because each
+   * type renders its OWN tool form (its own prompt + validation) and
+   * its results in its own shape, driven by the existing pane
+   * functions in this file. Domain/Whois is ONE chip: domain recon
+   * renders first and WHOIS runs on the same domain under it,
+   * composed in one result. Dots: green = live engine; hollow = the
+   * engine runs but its honest reach is limited, and its result
+   * states how. */
+  var LK_TYPES = [
+    { id: 'ip', label: 'IP', dot: 'live', hint: 'IPv4 or IPv6. The field reshapes per type — pick PHONE and it asks for a number, pick DOMAIN and it asks for a domain. Nothing is guessed.' },
+    { id: 'domainwhois', label: 'DOMAIN · WHOIS', dot: 'live', hint: 'A domain name. Recon reads the public record — DNS, certificates, hosting — and WHOIS asks the registry; both land in one composed result below.' },
+    { id: 'phone', label: 'PHONE', dot: 'live', hint: 'A phone number, with country code. Read entirely from the number itself — validity, region, line type — fully offline.' },
+    { id: 'username', label: 'USERNAME', dot: 'limited', hint: 'One exact handle. Each site is asked directly: found, not there, or honestly “could not say” where a site walls the check.' },
+    { id: 'email', label: 'EMAIL', dot: 'limited', hint: 'An email address. The public registries that publish it answer here; breach history needs your own Have I Been Pwned key on the server.' },
+    { id: 'people', label: 'PERSON', dot: 'limited', hint: 'A name — or a single username. Public indexes only: address history and relatives are licensed broker data and are not faked here.' },
+  ];
+  function paneLookupWs(pane) {
+    var st = S.tools.lookup || (S.tools.lookup = { type: 'ip' });
+    if (!LK_TYPES.some(function (t) { return t.id === st.type; })) st.type = 'ip';
+    var cur = LK_TYPES.filter(function (t) { return t.id === st.type; })[0];
+    pane.innerHTML =
+      '<div class="tlk-chips">' + LK_TYPES.map(function (t) {
+        return '<button type="button" class="tlk-chip' + (t.id === st.type ? ' on' : '') + '" data-lk="' + t.id + '">' +
+          '<span class="tlk-dot' + (t.dot === 'limited' ? ' plan' : '') + '"></span>' + t.label + '</button>';
+      }).join('') + '</div>' +
+      '<div class="tlk-hint">' + esc(cur.hint) + '</div>' +
+      '<div id="lk-body"></div>' +
+      '<p class="tools-note" style="margin-top:14px"><span class="tlk-dot" style="display:inline-block"></span> live engine · <span class="tlk-dot plan" style="display:inline-block"></span> limited — its result states its own limits. You declare the type; nothing is guessed from the input.</p>';
+    pane.querySelectorAll('[data-lk]').forEach(function (b) {
+      b.addEventListener('click', function () { st.type = b.getAttribute('data-lk'); paneLookupWs(pane); });
+    });
+    var body = pane.querySelector('#lk-body');
+    if (st.type === 'ip') paneIp(body);
+    else if (st.type === 'phone') panePhone(body);
+    else if (st.type === 'username') paneUsername(body);
+    else if (st.type === 'email') paneEmail(body);
+    else if (st.type === 'people') panePeople(body);
+    else if (st.type === 'domainwhois') {
+      body.innerHTML = '<div id="lk-dom"></div>' +
+        '<div class="tools-eyebrow" style="margin-top:20px">REGISTRATION · WHOIS — THE SAME DOMAIN, ASKED OF THE REGISTRY</div>' +
+        '<div id="lk-whois"></div>';
+      paneDomain(body.querySelector('#lk-dom'));
+      paneWhois(body.querySelector('#lk-whois'));
+      /* One chip, both engines: running recon carries the same
+         domain into the WHOIS form under it and runs it too. */
+      body.addEventListener('click', function (e) {
+        if (e.target && e.target.id === 'td-go') {
+          setTimeout(function () {
+            var d = body.querySelector('#td-dom'), w = body.querySelector('#tw-dom'), g = body.querySelector('#tw-go');
+            if (d && w && g) {
+              var wst = S.tools.whois || (S.tools.whois = {});
+              wst.dom = d.value; w.value = d.value; g.click();
+            }
+          }, 90);
+        }
+      });
+    }
   }
 
   /* ---------- Morse code (Signals; fully on-device) ----------

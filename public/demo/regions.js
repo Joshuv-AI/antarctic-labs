@@ -67,7 +67,10 @@
     const theaters = state.regions.filter(r => r.kind === 'theater');
     const custom = state.regions.filter(r => r.kind === 'custom');
     let h = '<div class="rp-head"><span class="rp-title">REGIONS</span><button type="button" class="rp-close" id="rp-close">✕</button></div>' +
-      '<p class="rp-note">Curated geopolitical regions. The number is the region\u2019s live instability pulse — its member countries\u2019 scores rolled up. Entering a region re-centers the map, the picture and the feed on it. Local boards are the street-level tier underneath.</p>';
+      /* HonestStates A (R-B, ledger #20): one inline line, not a
+         paragraph — the boards tier names itself in its section head
+         below (LOCAL BOARDS — STREET LEVEL). */
+      '<p class="rp-note">Curated regions — the number is each region\u2019s live instability pulse; entering one re-centers the map, picture and feed on it.</p>';
     h += '<div class="rp-sec">REGIONS</div>' + macro.map(regionRow).join('');
     h += '<div class="rp-sec">THEATERS</div>' + theaters.map(regionRow).join('');
     if (custom.length) h += '<div class="rp-sec">MY REGIONS</div>' + custom.map(regionRow).join('');
@@ -158,6 +161,32 @@
     h += '<p class="rc-rule">' + esc(rg.rule) + '</p>';
     h += '<div class="rc-pulse"><span class="rc-score ' + esc(p.band || 'none') + '">' + (p.score == null ? 'no signal' : p.score) + '</span>' +
       '<span class="rc-status">' + esc(p.band ? p.band.toUpperCase() : '') + (p.status ? '<br>worst posture: ' + esc(p.status) : '') + (p.asOf ? '<br>as of ' + esc(String(p.asOf).slice(0, 16).replace('T', ' ')) : '') + '</span></div>';
+    /* T6-C CONFLICT (restoration R-F, 2027-01-01): the full section
+       lives HERE, on the region picture — three stat blocks, the air-
+       alerts chip, the timestamped event list, the pulse note — fed by
+       page.conflict (src/regions.js regionConflict over the real fused
+       event store). The Regional News panel keeps only a one-line
+       pointer to this section. No board layer, no territorial lines. */
+    const cf = page.conflict || null;
+    h += '<div class="rc-sec rc-conflict-head">CONFLICT' +
+      (cf && cf.airAlertsActive ? '<span class="rc-air-chip">' + cf.airAlertsActive + ' AIR ALERT' + (cf.airAlertsActive === 1 ? '' : 'S') + ' ACTIVE</span>' : '') + '</div>';
+    if (cf) {
+      h += '<div class="rc-conflict-stats">' +
+        '<div class="rc-cstat"><span class="rc-cnum red">' + cf.events24h + '</span><span class="rc-clab">EVENTS \u00b7 24 H</span></div>' +
+        '<div class="rc-cstat"><span class="rc-cnum orange">' + cf.strikesReported + '</span><span class="rc-clab">STRIKES REPORTED</span></div>' +
+        '<div class="rc-cstat"><span class="rc-cnum blue">' + cf.infraDamage + '</span><span class="rc-clab">INFRA DAMAGE</span></div></div>';
+      if (cf.events && cf.events.length) {
+        h += cf.events.map(e =>
+          '<div class="rc-cevent"><span class="rc-ctime">' + esc(e.time ? String(e.time).slice(11, 16) : '') + '</span>' +
+          '<span class="rc-ckind">' + esc(e.kind) + '</span><span class="rc-ctitle">' + esc(e.title) + '</span></div>').join('');
+      } else {
+        h += '<div class="rc-up">No conflict events in the last 24 hours in the current store.</div>';
+      }
+      if (cf.pulseNote) h += '<div class="rc-sec">PULSE NOTE</div><p class="rc-pulse-note">' + esc(cf.pulseNote) + '</p>';
+      h += '<div class="rc-conflict-src">' + esc(cf.source || '') + '<br>' + esc(cf.caveat || '') + '</div>';
+    } else {
+      h += '<div class="rc-up">Conflict counts are not carried by this region payload.</div>';
+    }
     /* F1 dedupe (2027-01-01): the picture no longer repeats TOP SIGNAL
        or TOP STORIES. The top signal rides the slim region header under
        the strip (always visible while the region is active), and the

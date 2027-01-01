@@ -506,6 +506,56 @@
     }
   }
 
+  /* ---------- MEDIA panel six-grid (fidelity restoration R-B, ledger #10) ----------
+     The picked MEDIA form is the merged container: the option-3 side
+     panel with the option-2 SIX-GRID, collapsible, as its LEAD element.
+     The grid first shipped one door down, inside openWatch's broadcast
+     side panel (TV only). This is the same .bc-grid machinery, mounted
+     in the MEDIA panel itself (#media-grid-mount in #media-col) and fed
+     BOTH in-view lists — playable TV/news channels and radio stations —
+     by board.js as it renders them. Tiles play through the same shared
+     players as every other surface: one stream at a time. */
+  function sixGridTile(kind, rec, radioList) {
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'bc-grid-tile';
+    var img = kind === 'tv' ? rec.logo : rec.favicon;
+    t.innerHTML = (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + esc(rec.name);
+    t.addEventListener('click', () => { if (kind === 'tv') playTv(rec); else playRadio(rec, radioList); });
+    return t;
+  }
+  function buildSixGrid(items, radioList) {
+    var wrap = document.createElement('div'); wrap.className = 'bc-media-grid-wrap';
+    var grid = document.createElement('div'); grid.className = 'bc-grid';
+    items.forEach(function (it) { grid.appendChild(sixGridTile(it.kind, it.rec, radioList)); });
+    var tog = document.createElement('button'); tog.type = 'button'; tog.className = 'bc-grid-toggle';
+    tog.textContent = 'SIX-GRID ▾'; tog.setAttribute('aria-expanded', 'true');
+    tog.addEventListener('click', function () {
+      var openNow = grid.style.display !== 'none';
+      grid.style.display = openNow ? 'none' : '';
+      tog.textContent = openNow ? 'SIX-GRID ▸' : 'SIX-GRID ▾';
+      tog.setAttribute('aria-expanded', String(!openNow));
+    });
+    wrap.appendChild(tog); wrap.appendChild(grid);
+    return wrap;
+  }
+  /* Pick six playable tiles for the panel: TV/news first (news-flagged
+     channels lead), radio alongside — up to three of each, then filled
+     from whichever list still has playable entries. Health-dead
+     records (play === 'dead') never become tiles: no dead play buttons. */
+  function renderMediaGrid(mount, lists) {
+    if (!mount) return;
+    var tv = ((lists && lists.tv) || []).filter(function (ch) { return ch.play !== 'dead'; })
+      .slice().sort(function (a, b) { return ((b.news ? 1 : 0) - (a.news ? 1 : 0)) || String(a.name).localeCompare(String(b.name)); });
+    var radio = ((lists && lists.radio) || []).filter(function (st) { return st.play !== 'dead'; });
+    var picks = [];
+    tv.slice(0, 3).forEach(function (ch) { picks.push({ kind: 'tv', rec: ch }); });
+    radio.slice(0, 3).forEach(function (st) { picks.push({ kind: 'radio', rec: st }); });
+    if (picks.length < 6) tv.slice(3).forEach(function (ch) { if (picks.length < 6) picks.push({ kind: 'tv', rec: ch }); });
+    if (picks.length < 6) radio.slice(3).forEach(function (st) { if (picks.length < 6) picks.push({ kind: 'radio', rec: st }); });
+    mount.innerHTML = '';
+    if (!picks.length) return;
+    mount.appendChild(buildSixGrid(picks, (lists && lists.radio) || []));
+  }
+
   /* Top-bar LISTEN / WATCH buttons (index.html #layer-switches). Wired
      here so the feature stays removable as one unit; the buttons are
      compact text pills in the existing layer-btn system. */
@@ -515,5 +565,5 @@
 
   function stopAll() { stopRadio(); stopTv(); closeList(); }
 
-  window.CIBroadcast = { playRadio, playTv, openRadioList, openListen, openWatch, stopAll, audio };
+  window.CIBroadcast = { playRadio, playTv, openRadioList, openListen, openWatch, stopAll, renderMediaGrid, audio };
 })();

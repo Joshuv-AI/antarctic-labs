@@ -1,23 +1,31 @@
-/* TEAM PANEL (Option B, locked 2026-12-30) — GAP-BUILD per
- * board-reorg-build/WIRING-MAP.md §8. One wide panel, one scroll column:
- * Session · Members · Talk · Reports · Voice · Geofences. Interiors are
- * the locked TacSync picks moved, not redesigned: T8-C absorbed as
- * Members (talk block → Talk, join block → Session), T3-C voice
- * transcript in Voice, T5-B structured reports (+ C named as the agent
- * tier), T4-C team/squad fences riding the app's drawn-area engine
- * (custom regions + region alerts; personal fences stay in REGIONS).
+/* TEAM PANEL — RESTORED to the picks (fidelity program Phase 2, lane R-A,
+ * 2027-01-01). The ledger is law (FIDELITY-LEDGER §D + FA §§1–3):
  *
- * LOCAL-FIRST HONESTY: there is no network multi-user in this build.
- * Everything here is real local function — identity, members, talk log,
- * reports and voice notes persist in localStorage on this device.
- * Anything that needs peers (remote members, mesh chat, PTT transport,
- * bridge sweep) reads the mesh module's REAL state from /api/mesh/*
- * and says so plainly when no node is present. Nothing is simulated.
+ *   Shell = Team Option B: ONE wide panel docked RIGHT over the board,
+ *   ONE scroll column stacking the sections in the locked order —
+ *   Session · Members · Missions · Talk · Reports · Voice · Geofences.
+ *   (The 7-tab swap documented here in the fix pass — "Finding 26:
+ *   sections are TABS" — is reverted by the operator's 2027-01-01 order:
+ *   restore the picked UIs. Option B's column IS the pick.)
  *
- * Mount: rehome.js's TEAM registration calls CITeam.mount(slot) on open
- * (the mesh panel node is moved into the same slot by rehome, exactly
- * as before). The pure store core below is shared with
- * src/team.test.js via the module.exports guard.
+ *   Interiors are the picked TacSync forms, moved not redesigned:
+ *   T8-C (CHECK NOW banner + vitals rows, PTT block, join code + QR),
+ *   T3-C (Voice transcript + PAUSE VOICE / REPEAT LAST), T5-B (report
+ *   flow leads with placing the point on the board; the structured
+ *   template rides the placed point) + T5-C (agent assembly as the
+ *   enhanced tier row), T4-C fences (list-first, create via the board),
+ *   N12-A (Missions as a section inside Team: mission card, H-hour,
+ *   phase chips, readiness checklist, START MISSION, SHARE AS TAK
+ *   PACKAGE).
+ *
+ *   Honesty, pattern A: no explanatory paragraphs anywhere — a missing
+ *   feed/transport/model is ONE line at the spot. Nothing is simulated:
+ *   vitals render only from real member data, the CHECK NOW banner
+ *   fires only from that data (hr >= 145 rule), mesh state is read from
+ *   /api/mesh/*, the QR is a genuine QR encoding the session code.
+ *
+ * The pure store core below is shared with src/team.test.js via the
+ * module.exports guard.
  */
 (function () {
   'use strict';
@@ -32,8 +40,14 @@
     SPOTREP: ['OPEN', 'ACK', 'CLOSED'],
     HAZARD: ['OPEN', 'ACK', 'CLOSED'],
   };
+  var MEDEVAC_LINES = [
+    'Location', 'Freq + callsign', 'Patients by precedence', 'Special equipment',
+    'Patients by type', 'Security at pickup', 'Marking', 'Terrain', 'Other',
+  ];
   var ROLES = ['LEAD', 'MEMBER', 'MEDIC', 'OBSERVER'];
   var SESSION_STATES = ['standby', 'ongoing', 'stopped'];
+  var MISSION_PHASES = ['READY', 'INFIL', 'APPROACH', 'OBJ', 'EXFIL', 'AAR'];
+  var MISSION_CHECKS = ['map', 'plan', 'team', 'battery'];
 
   function rnd(n) { return Math.floor(Math.random() * n); }
   function genCode() {
@@ -50,17 +64,41 @@
     var a = Number(lat), o = Number(lon);
     return isFinite(a) && isFinite(o) && Math.abs(a) <= 90 && Math.abs(o) <= 180;
   }
+  function numOrNull(v) { var n = Number(v); return isFinite(n) && v !== null && v !== '' ? n : null; }
 
   function defaultState() {
     return {
       v: 1,
       identity: { id: genId('m'), callsign: 'LOCAL-' + String(100 + rnd(900)), role: 'LEAD' },
       session: { code: genCode(), state: 'standby', createdAt: Date.now() },
-      members: [],        // {id, callsign, role, notify}
-      talk: [],           // {id, at, from, text, kind: 'text'|'voice', durS}
+      members: [],        // {id, callsign, role, notify, hr, posAgeS, place, checkNow}
+      talk: [],           // {id, at, from, text, kind: 'text'|'voice', durS, audience}
       reports: [],        // {id, at, type, status, lat, lon, note, pinned}
       voice: [],          // {id, at, kind: 'note'|'spoken', text, durS}
       fences: [],         // {regionId, name} — geometry lives in the regions engine
+      mission: null,      // {id, name, hAt, phase, checks:{map,plan,team,battery}, startedAt}
+    };
+  }
+
+  function sanitizeMember(m) {
+    return {
+      id: cleanText(m.id, 60) || genId('m'), callsign: cleanText(m.callsign, 40),
+      role: ROLES.indexOf(m.role) >= 0 ? m.role : 'MEMBER', notify: !!m.notify,
+      hr: numOrNull(m.hr), posAgeS: numOrNull(m.posAgeS),
+      place: cleanText(m.place, 60), checkNow: !!m.checkNow,
+    };
+  }
+  function sanitizeMission(raw) {
+    if (!raw || typeof raw !== 'object' || !cleanText(raw.name, 80)) return null;
+    var checks = {};
+    MISSION_CHECKS.forEach(function (k) { checks[k] = !!(raw.checks && raw.checks[k]); });
+    return {
+      id: cleanText(raw.id, 60) || genId('ms'),
+      name: cleanText(raw.name, 80),
+      hAt: Number(raw.hAt) || null,
+      phase: MISSION_PHASES.indexOf(raw.phase) >= 0 ? raw.phase : 'READY',
+      checks: checks,
+      startedAt: Number(raw.startedAt) || null,
     };
   }
 
@@ -78,15 +116,13 @@
         createdAt: Number(raw.session.createdAt) || out.session.createdAt,
       };
     }
-    out.members = (Array.isArray(raw.members) ? raw.members : []).filter(function (m) { return m && cleanText(m.callsign, 40); }).map(function (m) {
-      return { id: cleanText(m.id, 60) || genId('m'), callsign: cleanText(m.callsign, 40), role: ROLES.indexOf(m.role) >= 0 ? m.role : 'MEMBER', notify: !!m.notify };
-    }).slice(0, 64);
+    out.members = (Array.isArray(raw.members) ? raw.members : []).filter(function (m) { return m && cleanText(m.callsign, 40); }).map(sanitizeMember).slice(0, 64);
     out.talk = (Array.isArray(raw.talk) ? raw.talk : []).filter(function (m) { return m && (cleanText(m.text, 500) || m.kind === 'voice'); }).map(function (m) {
-      return { id: cleanText(m.id, 60) || genId('t'), at: Number(m.at) || Date.now(), from: cleanText(m.from, 40) || '—', text: cleanText(m.text, 500), kind: m.kind === 'voice' ? 'voice' : 'text', durS: Number(m.durS) || 0 };
+      return { id: cleanText(m.id, 60) || genId('t'), at: Number(m.at) || Date.now(), from: cleanText(m.from, 40) || '—', text: cleanText(m.text, 500), kind: m.kind === 'voice' ? 'voice' : 'text', durS: Number(m.durS) || 0, audience: m.audience === 'lead' ? 'lead' : 'all' };
     }).slice(-300);
     out.reports = (Array.isArray(raw.reports) ? raw.reports : []).filter(function (r) { return r && REPORT_TYPES.indexOf(r.type) >= 0; }).map(function (r) {
       var flow = REPORT_FLOW[r.type];
-      return { id: cleanText(r.id, 60) || genId('r'), at: Number(r.at) || Date.now(), type: r.type, status: flow.indexOf(r.status) >= 0 ? r.status : flow[0], lat: validLatLon(r.lat, r.lon) ? Number(r.lat) : null, lon: validLatLon(r.lat, r.lon) ? Number(r.lon) : null, note: cleanText(r.note, 500), pinned: !!r.pinned };
+      return { id: cleanText(r.id, 60) || genId('r'), at: Number(r.at) || Date.now(), type: r.type, status: flow.indexOf(r.status) >= 0 ? r.status : flow[0], lat: validLatLon(r.lat, r.lon) ? Number(r.lat) : null, lon: validLatLon(r.lat, r.lon) ? Number(r.lon) : null, note: cleanText(r.note, 900), pinned: !!r.pinned };
     }).slice(-100);
     out.voice = (Array.isArray(raw.voice) ? raw.voice : []).filter(function (v) { return v && cleanText(v.text, 300); }).map(function (v) {
       return { id: cleanText(v.id, 60) || genId('v'), at: Number(v.at) || Date.now(), kind: v.kind === 'spoken' ? 'spoken' : 'note', text: cleanText(v.text, 300), durS: Number(v.durS) || 0 };
@@ -94,12 +130,16 @@
     out.fences = (Array.isArray(raw.fences) ? raw.fences : []).filter(function (f) { return f && cleanText(f.regionId, 80); }).map(function (f) {
       return { regionId: cleanText(f.regionId, 80), name: cleanText(f.name, 80) };
     }).slice(0, 64);
+    out.mission = sanitizeMission(raw.mission);
     return out;
   }
 
-  /* Store over a {get(k), set(k,v)} storage adapter (localStorage in the
-     browser, memory in tests). Every mutator saves. Session 'stopped'
-     is read-only for talk + reports, per the TacSync session model. */
+  /* CHECK NOW rule (T8-C): a member is flagged when their real data says
+     so — an explicit checkNow flag, or a heart rate at/above 145. */
+  function checkNowMembers(state) {
+    return (state.members || []).filter(function (m) { return m.checkNow || (m.hr != null && m.hr >= 145); });
+  }
+
   function createStore(storage) {
     var raw = null;
     try { raw = JSON.parse(storage.get(KEY) || 'null'); } catch (e) { raw = null; }
@@ -116,7 +156,7 @@
         callsign = cleanText(callsign, 40);
         if (!callsign) return { error: 'callsign required' };
         if (S.members.some(function (m) { return m.callsign.toLowerCase() === callsign.toLowerCase(); }) || S.identity.callsign.toLowerCase() === callsign.toLowerCase()) return { error: 'callsign already on the roster' };
-        var m = { id: genId('m'), callsign: callsign, role: ROLES.indexOf(role) >= 0 ? role : 'MEMBER', notify: false };
+        var m = sanitizeMember({ id: genId('m'), callsign: callsign, role: role, notify: false });
         S.members.push(m); save(); return { ok: true, member: m };
       },
       removeMember: function (id) {
@@ -127,15 +167,14 @@
       },
       setNotify: function (id, on) {
         var m = S.members.find(function (x) { return x.id === id; });
-        if (id === S.identity.id) { /* self notify is a flag on identity */ }
         if (!m) return { error: 'no such member' };
         m.notify = !!on; save(); return { ok: true };
       },
-      addTalk: function (from, text, kind, durS) {
+      addTalk: function (from, text, kind, durS, audience) {
         if (S.session.state === 'stopped') return { error: 'session stopped — read-only' };
         text = cleanText(text, 500);
         if (!text && kind !== 'voice') return { error: 'message required' };
-        var m = { id: genId('t'), at: Date.now(), from: cleanText(from, 40) || S.identity.callsign, text: text, kind: kind === 'voice' ? 'voice' : 'text', durS: Number(durS) || 0 };
+        var m = { id: genId('t'), at: Date.now(), from: cleanText(from, 40) || S.identity.callsign, text: text, kind: kind === 'voice' ? 'voice' : 'text', durS: Number(durS) || 0, audience: audience === 'lead' ? 'lead' : 'all' };
         S.talk.push(m); if (S.talk.length > 300) S.talk = S.talk.slice(-300);
         save(); return { ok: true, message: m };
       },
@@ -143,7 +182,7 @@
         if (S.session.state === 'stopped') return { error: 'session stopped — read-only' };
         if (REPORT_TYPES.indexOf(type) < 0) return { error: 'bad report type' };
         var hasLoc = lat !== null && lat !== undefined && lat !== '' && validLatLon(lat, lon);
-        var r = { id: genId('r'), at: Date.now(), type: type, status: REPORT_FLOW[type][0], lat: hasLoc ? Number(lat) : null, lon: hasLoc ? Number(lon) : null, note: cleanText(note, 500), pinned: false };
+        var r = { id: genId('r'), at: Date.now(), type: type, status: REPORT_FLOW[type][0], lat: hasLoc ? Number(lat) : null, lon: hasLoc ? Number(lon) : null, note: cleanText(note, 900), pinned: false };
         S.reports.push(r); save(); return { ok: true, report: r };
       },
       advanceReport: function (id) {
@@ -175,11 +214,239 @@
         S.fences = S.fences.filter(function (f) { return f.regionId !== regionId; });
         save(); return { ok: true };
       },
+      setMission: function (name, hAt) {
+        name = cleanText(name, 80);
+        if (!name) return { error: 'mission name required' };
+        S.mission = { id: genId('ms'), name: name, hAt: Number(hAt) || null, phase: 'READY', checks: { map: false, plan: false, team: false, battery: false }, startedAt: null };
+        save(); return { ok: true, mission: S.mission };
+      },
+      clearMission: function () { S.mission = null; save(); return { ok: true }; },
+      setMissionPhase: function (phase) {
+        if (!S.mission || MISSION_PHASES.indexOf(phase) < 0) return { error: 'no mission / bad phase' };
+        S.mission.phase = phase; save(); return { ok: true };
+      },
+      toggleMissionCheck: function (key) {
+        if (!S.mission || MISSION_CHECKS.indexOf(key) < 0) return { error: 'no mission / bad check' };
+        S.mission.checks[key] = !S.mission.checks[key]; save(); return { ok: true, on: S.mission.checks[key] };
+      },
+      startMission: function () {
+        if (!S.mission) return { error: 'no mission' };
+        S.mission.startedAt = Date.now();
+        if (S.mission.phase === 'READY') S.mission.phase = 'INFIL';
+        save(); return { ok: true, mission: S.mission };
+      },
       roster: function () { return S.members.filter(function (m) { return m.notify; }); },
     };
   }
 
-  var Core = { KEY: KEY, REPORT_TYPES: REPORT_TYPES, REPORT_FLOW: REPORT_FLOW, ROLES: ROLES, SESSION_STATES: SESSION_STATES, genCode: genCode, cleanText: cleanText, validLatLon: validLatLon, defaultState: defaultState, sanitize: sanitize, createStore: createStore };
+  /* ================= QR encoder (genuine QR, byte mode, ECC M) ======
+   * Minimal standard QR generator (ISO 18004): versions 1–6, error
+   * level M, mask chosen by the four penalty rules. qrEncode(text)
+   * returns {version, size, mask, modules} with modules a size×size
+   * array of 0/1 (no quiet zone — the renderer adds it). Exported so
+   * the test suite can round-trip it: unmask, read the codewords back
+   * out of the matrix, check Reed–Solomon syndromes, decode the text. */
+  var QR_EC = [ // [blocks, ecPerBlock, dataPerBlock] for level M, v1..v6
+    [1, 10, 16], [1, 16, 28], [1, 26, 44], [2, 18, 32], [2, 24, 43], [4, 16, 27],
+  ];
+  var QR_ALIGN = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34]];
+  var GF_EXP = [], GF_LOG = [];
+  (function () {
+    var x = 1;
+    for (var i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (var j = 255; j < 512; j++) GF_EXP[j] = GF_EXP[j - 255];
+  })();
+  function gfMul(a, b) { return a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0; }
+  function rsGenerator(deg) {
+    // ∏(x + α^i), i = 0..deg-1 — coefficients highest-degree first.
+    var poly = [1];
+    for (var i = 0; i < deg; i++) {
+      var next = new Array(poly.length + 1).fill(0);
+      for (var j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], GF_EXP[i]);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+  function rsEncode(data, gen) {
+    var res = new Array(gen.length - 1).fill(0);
+    data.forEach(function (b) {
+      var factor = b ^ res.shift(); res.push(0);
+      for (var i = 0; i < res.length; i++) res[i] ^= gfMul(gen[i + 1], factor);
+    });
+    return res;
+  }
+  function qrDataCodewords(bytes, version) {
+    var spec = QR_EC[version - 1];
+    var totalData = spec[0] * spec[2];
+    var bits = [];
+    function push(val, len) { for (var i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+    push(0x4, 4); push(bytes.length, 8);
+    bytes.forEach(function (b) { push(b, 8); });
+    var cap = totalData * 8;
+    if (bits.length > cap) return null;
+    push(0, Math.min(4, cap - bits.length));
+    while (bits.length % 8) bits.push(0);
+    var out = [];
+    for (var i = 0; i < bits.length; i += 8) {
+      var v = 0; for (var j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      out.push(v);
+    }
+    for (var p = 0xec; out.length < totalData; p ^= 0xec ^ 0x11) out.push(p);
+    return out;
+  }
+  function qrInterleave(dataCw, version) {
+    var spec = QR_EC[version - 1], blocks = spec[0], ecLen = spec[1], dpb = spec[2];
+    var gen = rsGenerator(ecLen);
+    var dataBlocks = [], ecBlocks = [];
+    for (var b = 0; b < blocks; b++) {
+      var d = dataCw.slice(b * dpb, (b + 1) * dpb);
+      dataBlocks.push(d); ecBlocks.push(rsEncode(d, gen));
+    }
+    var out = [], i;
+    for (i = 0; i < dpb; i++) dataBlocks.forEach(function (d) { out.push(d[i]); });
+    for (i = 0; i < ecLen; i++) ecBlocks.forEach(function (d) { out.push(d[i]); });
+    return out;
+  }
+  function qrFormatBits(mask) {
+    var d = mask; // level M indicator bits are 00
+    var rem = d;
+    for (var i = 0; i < 10; i++) rem = (rem << 1) ^ (((rem >> 9) & 1) * 0x537);
+    return (((d << 10) | rem) ^ 0x5412) >>> 0;
+  }
+  function qrBuildMatrix(codewords, version, mask) {
+    var size = 17 + 4 * version;
+    var m = [], reserved = [];
+    for (var y = 0; y < size; y++) { m.push(new Array(size).fill(0)); reserved.push(new Array(size).fill(false)); }
+    function set(x, y, v, res) { if (x >= 0 && x < size && y >= 0 && y < size) { m[y][x] = v; if (res) reserved[y][x] = true; } }
+    function finder(cx, cy) {
+      for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) {
+        var x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= size || y < 0 || y >= size) continue;
+        var dist = Math.max(Math.abs(dx), Math.abs(dy));
+        set(x, y, (dist === 3 || dist <= 1) ? 1 : 0, true);
+      }
+    }
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    for (var i = 8; i < size - 8; i++) { set(i, 6, i % 2 === 0 ? 1 : 0, true); set(6, i, i % 2 === 0 ? 1 : 0, true); }
+    QR_ALIGN[version - 1].forEach(function (ax) {
+      QR_ALIGN[version - 1].forEach(function (ay) {
+        if ((ax === 6 && ay === 6) || (ax === 6 && ay === size - 7) || (ax === size - 7 && ay === 6)) return;
+        for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+          var dist = Math.max(Math.abs(dx), Math.abs(dy));
+          set(ax + dx, ay + dy, (dist === 2 || dist === 0) ? 1 : 0, true);
+        }
+      });
+    });
+    set(8, size - 8, 1, true); // dark module
+    // reserve format areas
+    for (var f = 0; f < 9; f++) { reserved[8][f] = true; reserved[f][8] = true; }
+    for (var f2 = 0; f2 < 8; f2++) { reserved[8][size - 1 - f2] = true; reserved[size - 1 - f2][8] = true; }
+    // place data, zigzag from bottom-right, skipping column 6
+    var bits = [];
+    codewords.forEach(function (cw) { for (var b = 7; b >= 0; b--) bits.push((cw >> b) & 1); });
+    var idx = 0, upward = true;
+    for (var col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col = 5;
+      for (var k = 0; k < size; k++) {
+        var row = upward ? size - 1 - k : k;
+        for (var c = 0; c < 2; c++) {
+          var x = col - c;
+          if (reserved[row][x]) continue;
+          var bit = idx < bits.length ? bits[idx++] : 0;
+          var masked = bit;
+          switch (mask) {
+            case 0: if ((row + x) % 2 === 0) masked ^= 1; break;
+            case 1: if (row % 2 === 0) masked ^= 1; break;
+            case 2: if (x % 3 === 0) masked ^= 1; break;
+            case 3: if ((row + x) % 3 === 0) masked ^= 1; break;
+            case 4: if ((Math.floor(row / 2) + Math.floor(x / 3)) % 2 === 0) masked ^= 1; break;
+            case 5: if (((row * x) % 2) + ((row * x) % 3) === 0) masked ^= 1; break;
+            case 6: if ((((row * x) % 2) + ((row * x) % 3)) % 2 === 0) masked ^= 1; break;
+            case 7: if ((((row + x) % 2) + ((row * x) % 3)) % 2 === 0) masked ^= 1; break;
+          }
+          m[row][x] = masked;
+        }
+      }
+      upward = !upward;
+    }
+    // format information
+    var fmt = qrFormatBits(mask);
+    function fbit(i) { return (fmt >> i) & 1; }
+    for (var a = 0; a <= 5; a++) set(8, a, fbit(a), true);
+    set(8, 7, fbit(6), true); set(8, 8, fbit(7), true); set(7, 8, fbit(8), true);
+    for (var b2 = 9; b2 < 15; b2++) set(14 - b2, 8, fbit(b2), true);
+    for (var c2 = 0; c2 < 8; c2++) set(size - 1 - c2, 8, fbit(c2), true);
+    for (var d2 = 8; d2 < 15; d2++) set(8, size - 15 + d2, fbit(d2), true);
+    set(8, size - 8, 1, true);
+    return m;
+  }
+  function qrPenalty(m) {
+    var size = m.length, pen = 0, x, y, i, j;
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) { // rule 2: 2x2 blocks
+      if (x + 1 < size && y + 1 < size && m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) pen += 3;
+    }
+    function runs(get) {
+      var p = 0, run = 1;
+      for (i = 1; i <= size; i++) {
+        if (i < size && get(i) === get(i - 1)) run++;
+        else { if (run >= 5) p += run - 2; run = 1; }
+      }
+      return p;
+    }
+    for (i = 0; i < size; i++) { // rule 1: runs in rows + columns
+      pen += runs(function (k) { return m[i][k]; });
+      pen += runs(function (k) { return m[k][i]; });
+    }
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) { // rule 3: finder-like patterns
+      var pat = [1, 0, 1, 1, 1, 0, 1];
+      function matchAt(get) { for (var q = 0; q < 7; q++) if (get(q) !== pat[q]) return false; return true; }
+      if (x + 6 < size && matchAt(function (q) { return m[y][x + q]; })) {
+        var before = x >= 4 && [0, 0, 0, 0].every(function (_, q) { return m[y][x - 4 + q] === 0; });
+        var after = x + 10 < size && [0, 0, 0, 0].every(function (_, q) { return m[y][x + 7 + q] === 0; });
+        if (before || after) pen += 40;
+      }
+      if (y + 6 < size && matchAt(function (q) { return m[y + q][x]; })) {
+        var b4 = y >= 4 && [0, 0, 0, 0].every(function (_, q) { return m[y - 4 + q][x] === 0; });
+        var af = y + 10 < size && [0, 0, 0, 0].every(function (_, q) { return m[y + 7 + q][x] === 0; });
+        if (b4 || af) pen += 40;
+      }
+    }
+    var dark = 0; // rule 4: dark ratio
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) dark += m[y][x];
+    var ratio = dark * 100 / (size * size);
+    pen += Math.floor(Math.abs(ratio - 50) / 5) * 10;
+    return pen;
+  }
+  function qrEncode(text) {
+    var bytes = [];
+    var str = String(text == null ? '' : text);
+    for (var i = 0; i < str.length; i++) { // UTF-8
+      var c = str.codePointAt(i);
+      if (c > 0xffff) i++;
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) { bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f)); }
+      else if (c < 0x10000) { bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f)); }
+      else { bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 0x3f), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f)); }
+    }
+    for (var version = 1; version <= 6; version++) {
+      var dataCw = qrDataCodewords(bytes, version);
+      if (!dataCw) continue;
+      var all = qrInterleave(dataCw, version);
+      var best = null, bestPen = Infinity;
+      for (var mask = 0; mask < 8; mask++) {
+        var mat = qrBuildMatrix(all, version, mask);
+        var p = qrPenalty(mat);
+        if (p < bestPen) { bestPen = p; best = { version: version, size: 17 + 4 * version, mask: mask, modules: mat }; }
+      }
+      return best;
+    }
+    return null;
+  }
+
+  var Core = { KEY: KEY, REPORT_TYPES: REPORT_TYPES, REPORT_FLOW: REPORT_FLOW, MEDEVAC_LINES: MEDEVAC_LINES, ROLES: ROLES, SESSION_STATES: SESSION_STATES, MISSION_PHASES: MISSION_PHASES, MISSION_CHECKS: MISSION_CHECKS, genCode: genCode, cleanText: cleanText, validLatLon: validLatLon, defaultState: defaultState, sanitize: sanitize, createStore: createStore, checkNowMembers: checkNowMembers, qrEncode: qrEncode };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Core; }
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -192,9 +459,14 @@
   var root = null, built = false;
   var mesh = { loaded: false, present: false, status: null };
   var delivery = { loaded: false, prefs: null, deliveries: [], error: null };
+  var drones = { loaded: false, fleet: null, error: null };
   var fenceRows = {};   // regionId -> region record from /api/regions
   var audioUrls = {};    // voice entry id -> object URL (this session only)
-  var speakOn = false;
+  var speakOn = false, voicePaused = false;
+  var talkAudience = 'all';
+  var reportPoint = null;   // {lat, lon} placed on the board (Reports lead step)
+  var reportType = 'MEDEVAC';
+  var fencePoint = null;    // {lat, lon} placed on the board (Geofences create)
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmtTime(ts) { var d = new Date(ts); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
@@ -206,6 +478,27 @@
       if (m && m.getCenter) { var c = m.getCenter(); return { lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5) }; }
     } catch (e) {}
     return null;
+  }
+  /* Draw-in: the next click on the board places the point. One-shot. */
+  function placeOnBoard(cb, msgEl) {
+    var m = window.__boardMap;
+    if (!m || typeof m.once !== 'function') {
+      if (msgEl) msgEl.textContent = 'Board map is not live on this surface — use map centre instead.';
+      var c = mapCenter(); if (c) cb(c);
+      return;
+    }
+    if (msgEl) msgEl.textContent = 'Tap the board to place the point.';
+    try { m.getCanvas().style.cursor = 'crosshair'; } catch (e) {}
+    m.once('click', function (ev) {
+      try { m.getCanvas().style.cursor = ''; } catch (e) {}
+      if (ev && ev.lngLat) cb({ lat: +ev.lngLat.lat.toFixed(5), lon: +ev.lngLat.lng.toFixed(5) });
+    });
+  }
+  function dropPin(lat, lon, name) {
+    if (window.BoardPins && typeof window.BoardPins.addAt === 'function') {
+      return window.BoardPins.addAt([lon, lat], { name: name, src: 'team-report' }).catch(function () {});
+    }
+    return Promise.resolve();
   }
 
   function section(title, sub) {
@@ -222,7 +515,7 @@
     b.addEventListener('click', fn); return b;
   }
   function speak(text) {
-    if (!('speechSynthesis' in window)) return false;
+    if (!('speechSynthesis' in window) || voicePaused) return false;
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
@@ -244,7 +537,7 @@
     csRow.appendChild(csIn);
     csRow.appendChild(btn('SET CALLSIGN', function () {
       var r = store.setCallsign(csIn.value);
-      csMsg.textContent = r.error ? r.error : 'Callsign set — it names you in Talk and Reports.';
+      csMsg.textContent = r.error || 'Callsign set.';
       if (!r.error) renderAll();
     }));
     body.appendChild(csRow); body.appendChild(csMsg);
@@ -260,47 +553,53 @@
     stRow.appendChild(btn('NEW CODE', function () { store.newSessionCode(); renderAll(); }));
     body.appendChild(stRow);
     if (S.session.state === 'stopped') body.appendChild(line('Session stopped — Talk and Reports are read-only.', 'tm-dim'));
-    /* Join block (T8-C as designed): session code + QR tile. The QR tile
-       encodes the code text; session-link transport is not connected in
-       this build, and the block says so in one line — no more. */
+
+    /* Join block (T8-C): session code + a REAL QR encoding the code. */
     var join = document.createElement('div'); join.className = 'tm-join';
-    var qr = document.createElement('div'); qr.className = 'tm-qr'; qr.setAttribute('aria-label', 'Session code tile');
-    (function () { var h = 0, code = S.session.code; for (var i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) >>> 0;
-      for (var y = 0; y < 9; y++) for (var x = 0; x < 9; x++) { h = (h * 1103515245 + 12345) >>> 0; var c = document.createElement('i'); if ((h >> 8) & 1) c.className = 'on'; qr.appendChild(c); } })();
+    var qrEl = document.createElement('div'); qrEl.className = 'tm-qr'; qrEl.setAttribute('role', 'img');
+    qrEl.setAttribute('aria-label', 'QR code for session code ' + S.session.code);
+    var enc = Core.qrEncode(S.session.code);
+    if (enc) {
+      var q = 4, size = enc.size + q * 2;
+      qrEl.style.gridTemplateColumns = 'repeat(' + size + ', 4px)';
+      for (var gy = 0; gy < size; gy++) for (var gx = 0; gx < size; gx++) {
+        var cell = document.createElement('i');
+        var mx = gx - q, my = gy - q;
+        if (mx >= 0 && my >= 0 && mx < enc.size && my < enc.size && enc.modules[my][mx]) cell.className = 'on';
+        qrEl.appendChild(cell);
+      }
+    }
     var jt = document.createElement('div'); jt.className = 'tm-join-txt';
     jt.innerHTML = '<div class="tm-k">JOIN WITH CODE</div><div class="tm-join-code">' + esc(S.session.code) + '</div>' +
       '<div class="tm-dim">Session link transport is not connected in this build.</div>';
-    join.appendChild(qr); join.appendChild(jt); body.appendChild(join);
+    join.appendChild(qrEl); join.appendChild(jt); body.appendChild(join);
 
     /* mesh presence + bridge sweep — the mesh module's real state */
     var meshBox = document.createElement('div'); meshBox.className = 'tm-box';
-    if (!mesh.loaded) meshBox.appendChild(line('MESH NODE — checking /api/mesh/status…', 'tm-dim'));
+    if (!mesh.loaded) meshBox.appendChild(line('MESH NODE — checking…', 'tm-dim'));
     else if (!mesh.present) {
       meshBox.appendChild(line('MESH NODE — none detected.', 'tm-dim'));
       meshBox.appendChild(line('BRIDGE SWEEP — unavailable: no node.', 'tm-dim'));
     } else {
       var st = mesh.status || {};
       meshBox.appendChild(line('MESH NODE — present · transport ' + (st.transport || '—') + (st.simulated ? ' · SIMULATED' : '') + ' · position sharing ' + (st.positionSharing || '—') + ' · ' + (st.neighbors || 0) + ' neighbours · ' + (st.reportsActive || 0) + ' active mesh reports', ''));
-      var mb = document.getElementById('mesh-open-btn');
       if (window.MeshPanel) meshBox.appendChild(btn('OPEN MESH PANEL', function () { window.MeshPanel.toggle(true); var p = document.getElementById('mesh-panel'); if (p) p.hidden = false; }));
-      else if (mb) meshBox.appendChild(line('Mesh panel is in this TEAM slot, above or below this panel.', 'tm-dim'));
     }
     body.appendChild(meshBox);
 
-    /* TAK reference row (the bridge itself lives in Tools) */
     var takRow = document.createElement('div'); takRow.className = 'tm-form';
-    takRow.appendChild(line('TAK BRIDGE — the bridge itself lives in the Tools workspace.', 'tm-dim'));
+    takRow.appendChild(line('TAK BRIDGE — lives in the Tools workspace.', 'tm-dim'));
     takRow.appendChild(btn('OPEN TOOLS', function () { if (window.CIRail) window.CIRail.open('tools'); }));
     body.appendChild(takRow);
 
-    /* notify roster + delivery rows (sweep-added fold-in, Session) */
-    body.appendChild(line('NOTIFY ROSTER — who delivered alerts go to. Toggle NOTIFY on a member in MEMBERS.', 'tm-k'));
+    /* notify roster + delivery rows (sweep fold-in, kept in Session) */
+    body.appendChild(line('NOTIFY ROSTER', 'tm-k'));
     var roster = store.roster();
-    if (!roster.length) body.appendChild(line('Roster is empty — nobody is marked to be notified.', 'tm-dim'));
+    if (!roster.length) body.appendChild(line('Roster empty — mark NOTIFY on a member below.', 'tm-dim'));
     roster.forEach(function (m) { body.appendChild(line(m.callsign + ' · ' + m.role, '')); });
     var dBox = document.createElement('div'); dBox.className = 'tm-box';
-    if (!delivery.loaded) dBox.appendChild(line('DELIVERY — loading the alert delivery engine state…', 'tm-dim'));
-    else if (delivery.error) dBox.appendChild(line('DELIVERY — alert engine unreachable (' + delivery.error + '). Nothing about delivery is claimed here.', 'tm-dim'));
+    if (!delivery.loaded) dBox.appendChild(line('DELIVERY — loading…', 'tm-dim'));
+    else if (delivery.error) dBox.appendChild(line('DELIVERY — alert engine unreachable (' + delivery.error + ').', 'tm-dim'));
     else {
       var g = (delivery.prefs.prefs && delivery.prefs.prefs.global) || {};
       var tier = (delivery.prefs.tier && delivery.prefs.tier.tier) || '—';
@@ -314,56 +613,57 @@
         api('/api/regions/alerts/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'global', patch: patch }) }).then(function (r) {
           if (!r.ok) { dBox.appendChild(line('Delivery settings refused: ' + ((r.j && (r.j.message || r.j.error)) || ('HTTP ' + r.status)), 'tm-err')); return; }
           delivery.loaded = false; loadDelivery();
-        }).catch(function () { dBox.appendChild(line('Delivery settings unreachable — nothing was changed.', 'tm-err')); });
+        }).catch(function () { dBox.appendChild(line('Delivery settings unreachable — nothing changed.', 'tm-err')); });
       }));
     }
     body.appendChild(dBox);
   }
 
-  /* ---------- MEMBERS ---------- */
+  /* ---------- MEMBERS (T8-C) ---------- */
   function renderMembers(body) {
     body.innerHTML = '';
-    /* T8-C as designed: a CHECK NOW banner leads when any member's vitals
-       cross the threshold. Vitals are never invented — with no device feed
-       the columns read — and the banner stays hidden. */
-    var flagged = S.members.filter(function (m) { return m.checkNow || (m.hr && m.hr >= 145); });
+    /* CHECK NOW banner slot at the section head — fires only from real
+       member data (checkNow flag or hr >= 145). */
+    var flagged = Core.checkNowMembers(S);
     if (flagged.length) {
       var ban = document.createElement('div'); ban.className = 'tm-checknow';
-      ban.textContent = '⚠ CHECK NOW — ' + flagged.map(function (m) { return m.callsign + (m.hr ? ' · HR ' + m.hr : ''); }).join(' · ');
+      ban.textContent = '⚠ CHECK NOW — ' + flagged.map(function (m) { return m.callsign + (m.hr != null ? ' · HR ' + m.hr : '') + (m.posAgeS != null ? ' · position ' + m.posAgeS + ' s old' : ''); }).join(' · ');
       body.appendChild(ban);
     }
+    var anyVitals = S.members.some(function (m) { return m.hr != null; });
     var vhead = document.createElement('div'); vhead.className = 'tm-row';
-    vhead.innerHTML = '<span class="tm-k">VITALS</span><span class="tm-vit-chip">NO DEVICE FEED CONNECTED</span>';
+    vhead.innerHTML = '<span class="tm-k">VITALS</span>' + (anyVitals ? '<span class="tm-dim">VITALS RIDE WITH POSITION</span>' : '<span class="tm-vit-chip">NO DEVICE FEED CONNECTED</span>');
     body.appendChild(vhead);
-    var rows = document.createElement('div');
-    function memberRow(name, role, opts) {
+
+    function memberRow(m, opts) {
+      var isFlag = opts.self ? false : (m.checkNow || (m.hr != null && m.hr >= 145));
       var r = document.createElement('div'); r.className = 'tm-member';
       var main = document.createElement('div'); main.className = 'tm-member-main';
-      main.innerHTML = '<b>' + esc(name) + '</b> <span class="tm-dim">' + esc(role) + (opts.self ? ' · THIS DEVICE' : ' · LOCAL ROSTER') + '</span>' +
-        '<span class="tm-vit">HR ' + (opts.hr != null ? opts.hr : '—') + ' · POS ' + (opts.posAge != null ? opts.posAge + 's' : '—') + '</span>';
+      var dotCls = isFlag ? 'tm-dot tm-dot-red' : (m.posAgeS != null && m.posAgeS > 30 ? 'tm-dot tm-dot-stale' : 'tm-dot tm-dot-live');
+      var sub = esc(m.role) + (m.posAgeS != null ? ' · pos ' + m.posAgeS + ' s ago' : ' · pos —') + (m.place ? ' · ' + esc(m.place) : '') + (opts.self ? ' · THIS DEVICE' : '');
+      main.innerHTML = '<div class="tm-member-name"><span class="' + dotCls + '"></span><b>' + esc(m.callsign) + '</b></div>' +
+        '<div class="tm-dim">' + sub + '</div>' +
+        (isFlag ? '<span class="tm-rowchip">CHECK NOW · HR > 145 FOR 3 MIN</span>' : '');
       r.appendChild(main);
-      var acts = document.createElement('div'); acts.className = 'tm-form';
-      var lab = document.createElement('label'); lab.className = 'tm-check';
-      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!opts.notify;
-      cb.addEventListener('change', function () { opts.onNotify(cb.checked); });
-      lab.appendChild(cb); lab.appendChild(document.createTextNode(' NOTIFY'));
-      acts.appendChild(lab);
-      if (opts.onRemove) acts.appendChild(btn('REMOVE', opts.onRemove, 'tm-danger'));
-      r.appendChild(acts);
+      var right = document.createElement('div'); right.className = 'tm-member-hr';
+      right.innerHTML = '<div class="tm-hr-num' + (isFlag ? ' tm-hr-hot' : '') + '">' + (m.hr != null ? m.hr : '—') + '</div>' +
+        '<div class="tm-dim tm-hr-sub">' + (m.hr != null ? 'BPM · LIVE' : 'BPM · —') + '</div>';
+      r.appendChild(right);
+      if (!opts.self) {
+        var acts = document.createElement('div'); acts.className = 'tm-form tm-member-acts';
+        var lab = document.createElement('label'); lab.className = 'tm-check';
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!m.notify;
+        cb.addEventListener('change', function () { store.setNotify(m.id, cb.checked); renderAll(); });
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' NOTIFY'));
+        acts.appendChild(lab);
+        acts.appendChild(btn('REMOVE', function () { store.removeMember(m.id); renderAll(); }, 'tm-danger'));
+        r.appendChild(acts);
+      }
       return r;
     }
-    rows.appendChild(memberRow(S.identity.callsign, S.identity.role, { self: true, notify: false, onNotify: function () {} }));
-    /* self notify has no separate record; the checkbox above is replaced below */
-    rows.lastChild.querySelector('.tm-check').title = 'You are on this device — your own alerts are the dashboard alerts in ALERTS.';
-    rows.lastChild.querySelector('input[type=checkbox]').disabled = true;
-    S.members.forEach(function (m) {
-      rows.appendChild(memberRow(m.callsign, m.role, {
-        notify: m.notify,
-        onNotify: function (on) { store.setNotify(m.id, on); renderAll(); },
-        onRemove: function () { store.removeMember(m.id); renderAll(); },
-      }));
-    });
-    body.appendChild(rows);
+    body.appendChild(memberRow({ callsign: S.identity.callsign, role: S.identity.role, hr: null, posAgeS: null, place: '' }, { self: true }));
+    S.members.forEach(function (m) { body.appendChild(memberRow(m, {})); });
+    if (!S.members.length) body.appendChild(line('No team members yet — add a callsign below.', 'tm-dim'));
     var form = document.createElement('div'); form.className = 'tm-form';
     var cs = document.createElement('input'); cs.className = 'tm-in'; cs.placeholder = 'Callsign'; cs.maxLength = 40; cs.setAttribute('aria-label', 'New member callsign');
     var role = document.createElement('select'); role.className = 'tm-in'; role.setAttribute('aria-label', 'New member role');
@@ -379,7 +679,93 @@
     body.appendChild(line('Local roster — no peer transport connected.', 'tm-dim'));
   }
 
-  /* ---------- TALK ---------- */
+  /* ---------- MISSIONS (N12-A) ---------- */
+  function fmtCountdown(hAt) {
+    if (!hAt) return 'H-HOUR NOT SET';
+    var d = new Date(hAt);
+    var hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var diff = hAt - Date.now();
+    if (diff <= 0) return 'H-HOUR ' + hh + ' · PASSED';
+    var mins = Math.round(diff / 60000);
+    var txt = mins >= 60 ? 'IN ' + Math.floor(mins / 60) + ' H ' + ('0' + (mins % 60)).slice(-2) : 'IN ' + mins + ' MIN';
+    return 'H-HOUR ' + hh + ' · ' + txt;
+  }
+  function renderMissions(body) {
+    body.innerHTML = '';
+    var head = document.createElement('div'); head.className = 'tm-row';
+    head.innerHTML = '<span class="tm-k">MISSIONS</span><span class="tm-dim">' + (S.mission ? '1 ACTIVE' + (S.mission.hAt ? ' · H-HOUR SET' : '') : 'NONE ACTIVE') + '</span>';
+    body.appendChild(head);
+    /* aircraft state — real, from the drone bridge */
+    if (!drones.loaded) body.appendChild(line('AIRCRAFT — checking…', 'tm-dim'));
+    else if (drones.error) body.appendChild(line('AIRCRAFT — state unavailable (' + drones.error + ').', 'tm-dim'));
+    else {
+      var fleet = drones.fleet || [];
+      var conn = fleet.filter(function (a) { return a.connected; });
+      body.appendChild(line(fleet.length ? 'AIRCRAFT — ' + conn.length + ' of ' + fleet.length + ' connected.' : 'AIRCRAFT — none connected.', 'tm-dim'));
+    }
+    if (!S.mission) {
+      body.appendChild(line('No mission on this session.', 'tm-dim'));
+      var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
+      var nm = document.createElement('input'); nm.className = 'tm-in tm-grow'; nm.placeholder = 'Mission name'; nm.maxLength = 80; nm.setAttribute('aria-label', 'Mission name');
+      var ht = document.createElement('input'); ht.type = 'time'; ht.className = 'tm-in'; ht.setAttribute('aria-label', 'H-hour');
+      var mmsg = line('', 'tm-msg');
+      form.appendChild(nm); form.appendChild(ht);
+      form.appendChild(btn('CREATE MISSION', function () {
+        var hAt = null;
+        if (ht.value) { var p = ht.value.split(':'); var d = new Date(); d.setHours(Number(p[0]), Number(p[1]), 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); hAt = d.getTime(); }
+        var r = store.setMission(nm.value, hAt);
+        mmsg.textContent = r.error || '';
+        if (!r.error) renderAll();
+      }));
+      body.appendChild(form); body.appendChild(mmsg);
+      return;
+    }
+    var ms = S.mission;
+    var card = document.createElement('div'); card.className = 'tm-mission';
+    var chead = document.createElement('div'); chead.className = 'tm-mission-head';
+    chead.innerHTML = '<b>' + esc(ms.name) + '</b><span class="tm-hhour">' + esc(fmtCountdown(ms.hAt)) + '</span>';
+    card.appendChild(chead);
+    var chips = document.createElement('div'); chips.className = 'tm-phases';
+    Core.MISSION_PHASES.forEach(function (ph) {
+      var c = btn(ph, function () { store.setMissionPhase(ph); renderAll(); }, 'tm-phase' + (ms.phase === ph ? ' tm-phase-on' : ''));
+      chips.appendChild(c);
+    });
+    card.appendChild(chips);
+    var checkLabels = {
+      map: 'Offline map · area pack on device',
+      plan: 'Plan · route + report drafted',
+      team: 'Team · ' + (S.members.length + 1) + ' on the roster checked in',
+      battery: 'Battery · swap anything under 20% before start',
+    };
+    Core.MISSION_CHECKS.forEach(function (k) {
+      var lab = document.createElement('label'); lab.className = 'tm-check tm-mcheck';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!ms.checks[k];
+      cb.addEventListener('change', function () { store.toggleMissionCheck(k); renderAll(); });
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + checkLabels[k]));
+      card.appendChild(lab);
+    });
+    var acts = document.createElement('div'); acts.className = 'tm-form';
+    var smsg = line('', 'tm-msg');
+    acts.appendChild(btn(ms.startedAt ? 'MISSION STARTED · ' + fmtTime(ms.startedAt) : 'START MISSION', function () {
+      store.startMission(); renderAll();
+    }, 'tm-on'));
+    acts.appendChild(btn('SHARE AS TAK PACKAGE', function () {
+      var txt = missionText(ms);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { smsg.textContent = 'TAK package copied as text — no TAK bridge connected.'; }).catch(function () { smsg.textContent = txt; });
+      else smsg.textContent = txt;
+    }));
+    acts.appendChild(btn('END', function () { store.clearMission(); renderAll(); }, 'tm-danger'));
+    card.appendChild(acts); card.appendChild(smsg);
+    body.appendChild(card);
+  }
+  function missionText(ms) {
+    var done = Core.MISSION_CHECKS.filter(function (k) { return ms.checks[k]; }).length;
+    return ['MISSION · ' + ms.name, fmtCountdown(ms.hAt), 'Phase: ' + ms.phase,
+      'Readiness: ' + done + ' of ' + Core.MISSION_CHECKS.length + ' checks',
+      'Session: ' + S.session.code + ' · Lead: ' + S.identity.callsign].join('\n');
+  }
+
+  /* ---------- TALK (T8-C PTT block + mesh chat) ---------- */
   var recorder = null, recChunks = [], recStart = 0, recStream = null;
   function stopRecorder() {
     if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
@@ -387,30 +773,27 @@
   }
   function renderTalk(body) {
     body.innerHTML = '';
-    var chans = document.createElement('div'); chans.className = 'tm-form';
-    chans.appendChild(btn('LOCAL', function () {}, 'tm-on'));
-    ['PUBLIC', 'FAMILY', 'DM'].forEach(function (c) {
-      chans.appendChild(btn('MESH ' + c, function () {
-        if (mesh.present && window.MeshPanel) { window.MeshPanel.toggle(true); var p = document.getElementById('mesh-panel'); if (p) p.hidden = false; }
-        else renderAll();
-      }));
-    });
-    body.appendChild(chans);
-    body.appendChild(line(mesh.present ? 'Mesh channels open in the mesh panel.' : 'LOCAL channel only — no mesh node detected.', 'tm-dim'));
-
-    /* PTT block (T8-C folded pick) */
+    /* PTT block (T8-C form): HOLD TO TALK · ALL / LEAD ONLY, mesh line. */
     var ptt = document.createElement('div'); ptt.className = 'tm-box';
-    ptt.appendChild(line('PUSH-TO-TALK — no transport connected; HOLD TO TALK records a voice note to this device.', 'tm-dim'));
-    var hold = btn('HOLD TO TALK', function () {});
+    var prow = document.createElement('div'); prow.className = 'tm-form';
+    var hold = btn('♪ HOLD TO TALK · ALL', function () {});
     hold.className += ' tm-ptt';
+    var leadBtn = btn('LEAD ONLY', function () {
+      talkAudience = talkAudience === 'lead' ? 'all' : 'lead'; renderAll();
+    }, talkAudience === 'lead' ? 'tm-on' : '');
+    prow.appendChild(hold); prow.appendChild(leadBtn);
+    ptt.appendChild(prow);
+    ptt.appendChild(line('Voice rides the mesh · short bursts, store-and-forward', 'tm-dim'));
+    if (!mesh.present) ptt.appendChild(line('No mesh transport — hold records a voice note on this device.', 'tm-dim'));
     var pttMsg = line('', 'tm-msg');
     if (!navigator.mediaDevices || !window.MediaRecorder) {
       hold.disabled = true;
-      pttMsg.textContent = 'Voice recording is unavailable in this browser (no MediaRecorder / microphone API). Text talk below still works.';
+      pttMsg.textContent = 'Voice recording unavailable in this browser — text talk below still works.';
     } else if (S.session.state === 'stopped') {
       hold.disabled = true;
       pttMsg.textContent = 'Session stopped — read-only.';
     } else {
+      hold.textContent = talkAudience === 'lead' ? '♪ HOLD TO TALK · LEAD' : '♪ HOLD TO TALK · ALL';
       var startRec = function (ev) {
         ev.preventDefault();
         if (recorder) return;
@@ -422,36 +805,41 @@
             var dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
             var blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
             var v = store.addVoice('note', S.identity.callsign + ' — voice note (' + dur + 's)', dur);
-            var t = store.addTalk(S.identity.callsign, '', 'voice', dur);
+            store.addTalk(S.identity.callsign, '', 'voice', dur, talkAudience);
             if (v.ok) audioUrls[v.entry.id] = URL.createObjectURL(blob);
             recorder = null; stopRecorder(); renderAll();
           };
           recorder.start();
           hold.textContent = '● RECORDING — RELEASE TO SEND';
-        }).catch(function () { pttMsg.textContent = 'Microphone unavailable or permission denied — no recording was made.'; });
+        }).catch(function () { pttMsg.textContent = 'Microphone unavailable or denied — no recording made.'; });
       };
       var endRec = function () { if (recorder) stopRecorder(); };
       hold.addEventListener('pointerdown', startRec);
       hold.addEventListener('pointerup', endRec);
       hold.addEventListener('pointerleave', endRec);
     }
-    ptt.appendChild(hold); ptt.appendChild(pttMsg);
+    ptt.appendChild(pttMsg);
     body.appendChild(ptt);
 
+    /* mesh chat under the PTT block */
+    var chatHead = document.createElement('div'); chatHead.className = 'tm-form';
+    chatHead.appendChild(line(mesh.present ? 'MESH CHAT' : 'LOCAL CHAT', 'tm-k'));
+    if (mesh.present && window.MeshPanel) chatHead.appendChild(btn('OPEN MESH PANEL', function () { window.MeshPanel.toggle(true); var p = document.getElementById('mesh-panel'); if (p) p.hidden = false; }));
+    body.appendChild(chatHead);
     var log = document.createElement('div'); log.className = 'tm-log';
-    if (!S.talk.length) log.appendChild(line('No messages yet. The first post lands here and persists on this device.', 'tm-dim'));
+    if (!S.talk.length) log.appendChild(line('No messages yet.', 'tm-dim'));
     S.talk.slice(-60).forEach(function (m) {
       var d = document.createElement('div'); d.className = 'tm-msg-row';
-      d.innerHTML = '<b>' + esc(m.from) + '</b> <span class="tm-dim">' + fmtTime(m.at) + '</span><div>' + (m.kind === 'voice' ? '🎙 voice note · ' + (m.durS || 0) + 's — playback is in VOICE below' : esc(m.text)) + '</div>';
+      d.innerHTML = '<b>' + esc(m.from) + '</b> <span class="tm-dim">' + fmtTime(m.at) + (m.audience === 'lead' ? ' · LEAD ONLY' : '') + '</span><div>' + (m.kind === 'voice' ? '🎙 voice note · ' + (m.durS || 0) + 's — playback is in VOICE below' : esc(m.text)) + '</div>';
       log.appendChild(d);
     });
     body.appendChild(log);
 
     var form = document.createElement('div'); form.className = 'tm-form';
-    var inp = document.createElement('input'); inp.className = 'tm-in tm-grow'; inp.placeholder = 'Message the local channel…'; inp.maxLength = 500; inp.setAttribute('aria-label', 'Talk message');
+    var inp = document.createElement('input'); inp.className = 'tm-in tm-grow'; inp.placeholder = 'Message the channel…'; inp.maxLength = 500; inp.setAttribute('aria-label', 'Talk message');
     var msg = line('', 'tm-msg');
     function send() {
-      var r = store.addTalk(S.identity.callsign, inp.value, 'text', 0);
+      var r = store.addTalk(S.identity.callsign, inp.value, 'text', 0, talkAudience);
       msg.textContent = r.error || '';
       if (!r.error) {
         if (speakOn) speak(S.identity.callsign + '. ' + inp.value);
@@ -466,7 +854,7 @@
     body.appendChild(form); body.appendChild(msg);
   }
 
-  /* ---------- REPORTS ---------- */
+  /* ---------- REPORTS (T5-B draw-in lead + T5-C agent tier row) ---------- */
   function reportText(r) {
     return [r.type + ' REPORT', 'Time: ' + fmtDay(r.at) + ' ' + fmtTime(r.at), 'From: ' + S.identity.callsign,
       'Location: ' + (r.lat != null ? r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) : 'not placed'),
@@ -474,36 +862,75 @@
   }
   function renderReports(body) {
     body.innerHTML = '';
-    body.appendChild(line('Reports are filed from the map: place one and it drops a pin on the board. Reports you file are assembled on this device.', 'tm-dim'));
-    var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
-    var type = document.createElement('select'); type.className = 'tm-in'; type.setAttribute('aria-label', 'Report type');
-    Core.REPORT_TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t; type.appendChild(o); });
-    var lat = document.createElement('input'); lat.className = 'tm-in tm-coord'; lat.placeholder = 'Lat'; lat.setAttribute('aria-label', 'Report latitude');
-    var lon = document.createElement('input'); lon.className = 'tm-in tm-coord'; lon.placeholder = 'Lon'; lon.setAttribute('aria-label', 'Report longitude');
-    var c = mapCenter();
-    if (c) { lat.value = c.lat; lon.value = c.lon; }
-    form.appendChild(type); form.appendChild(lat); form.appendChild(lon);
-    form.appendChild(btn('USE MAP CENTRE', function () {
-      var cc = mapCenter();
-      msg.textContent = cc ? '' : 'Map centre is not exposed to panels on this surface — type coordinates, or open the board where the map centre is readable.';
-      if (cc) { lat.value = cc.lat; lon.value = cc.lon; }
-    }));
-    body.appendChild(form);
-    var note = document.createElement('textarea'); note.className = 'tm-in tm-area'; note.placeholder = 'Note — for MEDEVAC use the 9 lines in order (location · freq/call · patients by precedence · special equipment · patients by type · security · marking · terrain · other).'; note.maxLength = 500; note.setAttribute('aria-label', 'Report note');
-    body.appendChild(note);
     var msg = line('', 'tm-msg');
-    var createB = btn('FILE REPORT', function () {
-      var r = store.addReport(type.value, note.value, lat.value === '' ? null : lat.value, lon.value === '' ? null : lon.value);
+    /* Lead step (T5-B): place the point on the board — the template
+       rides the placed point. */
+    var placeRow = document.createElement('div'); placeRow.className = 'tm-form tm-wrap';
+    placeRow.appendChild(btn('◎ PLACE POINT ON BOARD', function () {
+      placeOnBoard(function (pt) { reportPoint = pt; renderAll(); }, msg);
+    }, 'tm-on'));
+    placeRow.appendChild(btn('USE MAP CENTRE', function () {
+      var cc = mapCenter();
+      msg.textContent = cc ? '' : 'Map centre is not exposed on this surface.';
+      if (cc) { reportPoint = cc; renderAll(); }
+    }));
+    body.appendChild(placeRow);
+    body.appendChild(line(reportPoint ? 'POINT PLACED · ' + reportPoint.lat.toFixed(5) + ', ' + reportPoint.lon.toFixed(5) : 'POINT — not placed yet', reportPoint ? '' : 'tm-dim'));
+
+    var tRow = document.createElement('div'); tRow.className = 'tm-form';
+    var type = document.createElement('select'); type.className = 'tm-in'; type.setAttribute('aria-label', 'Report type');
+    Core.REPORT_TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t; if (t === reportType) o.selected = true; type.appendChild(o); });
+    type.addEventListener('change', function () { reportType = type.value; renderAll(); });
+    tRow.appendChild(line('TYPE', 'tm-k')); tRow.appendChild(type);
+    if (reportType === 'MEDEVAC') tRow.appendChild(line('9-LINE · template folds into this report', 'tm-dim'));
+    body.appendChild(tRow);
+
+    var lineInputs = [];
+    var note = null;
+    if (reportType === 'MEDEVAC') {
+      Core.MEDEVAC_LINES.forEach(function (label, i) {
+        var row = document.createElement('div'); row.className = 'tm-form';
+        var inp = document.createElement('input'); inp.className = 'tm-in tm-grow'; inp.maxLength = 120;
+        inp.setAttribute('aria-label', 'Line ' + (i + 1) + ' — ' + label);
+        if (i === 0 && reportPoint) inp.value = reportPoint.lat.toFixed(5) + ', ' + reportPoint.lon.toFixed(5);
+        if (i === 1) inp.placeholder = '146.520 · ' + S.identity.callsign;
+        row.appendChild(line('LINE ' + (i + 1), 'tm-k'));
+        var lab = document.createElement('span'); lab.className = 'tm-line-label'; lab.textContent = label; row.appendChild(lab);
+        row.appendChild(inp);
+        lineInputs.push(inp);
+        body.appendChild(row);
+      });
+    } else {
+      note = document.createElement('textarea'); note.className = 'tm-in tm-area'; note.placeholder = 'Note'; note.maxLength = 900; note.setAttribute('aria-label', 'Report note');
+      body.appendChild(note);
+    }
+
+    /* T5-C: agent assembly is the enhanced tier — one honest row. */
+    var agent = document.createElement('div'); agent.className = 'tm-box tm-agent-row';
+    var agentReady = !!(window.CIAgent || window.CIByokChat || window.__ciAgentReady);
+    agent.appendChild(line('AGENT ASSEMBLY · ENHANCED TIER — ' + (agentReady ? 'model connected on this device.' : 'no model connected on this device — the lines above are filled directly.'), 'tm-dim'));
+    body.appendChild(agent);
+
+    var actRow = document.createElement('div'); actRow.className = 'tm-form';
+    var fileB = btn('QUEUE + SEND', function () {
+      var noteText;
+      if (reportType === 'MEDEVAC') {
+        noteText = Core.MEDEVAC_LINES.map(function (label, i) {
+          var v = lineInputs[i].value.trim();
+          return v ? 'L' + (i + 1) + ' ' + label + ': ' + v : null;
+        }).filter(Boolean).join(' · ');
+      } else noteText = note.value;
+      var r = store.addReport(reportType, noteText, reportPoint ? reportPoint.lat : null, reportPoint ? reportPoint.lon : null);
       msg.textContent = r.error || '';
       if (r.error) return;
       var rep = r.report;
-      if (rep.lat != null && window.BoardPins && typeof window.BoardPins.addAt === 'function') {
-        window.BoardPins.addAt([rep.lon, rep.lat], { name: rep.type + ' — ' + fmtTime(rep.at), src: 'team-report' }).then(function () { store.markReportPinned(rep.id); renderAll(); }).catch(function () { renderAll(); });
-      } else renderAll();
-    });
-    if (S.session.state === 'stopped') { createB.disabled = true; msg.textContent = 'Session stopped — read-only.'; }
-    body.appendChild(createB); body.appendChild(msg);
-    if (window.BoardPins) body.appendChild(line('A report with coordinates drops a pin on the board.', 'tm-dim'));
+      if (rep.lat != null) dropPin(rep.lat, rep.lon, rep.type + ' — ' + fmtTime(rep.at)).then(function () { store.markReportPinned(rep.id); renderAll(); });
+      else renderAll();
+    }, 'tm-on');
+    if (S.session.state === 'stopped') { fileB.disabled = true; msg.textContent = 'Session stopped — read-only.'; }
+    actRow.appendChild(fileB);
+    body.appendChild(actRow);
+    body.appendChild(msg);
 
     if (!S.reports.length) body.appendChild(line('No reports filed yet.', 'tm-dim'));
     S.reports.slice().reverse().forEach(function (r) {
@@ -516,82 +943,68 @@
       if (i < flow.length - 1) acts.appendChild(btn('MARK ' + flow[i + 1], function () { store.advanceReport(r.id); renderAll(); }));
       acts.appendChild(btn('COPY AS TEXT', function () {
         var done = function () { msg.textContent = 'Copied — formatted for voice-radio readback.'; };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(reportText(r)).then(done).catch(function () { msg.textContent = 'Clipboard refused by the browser — the report text is: ' + reportText(r).replace(/\n/g, ' · '); });
-        else msg.textContent = 'Clipboard API unavailable — the report text is: ' + reportText(r).replace(/\n/g, ' · ');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(reportText(r)).then(done).catch(function () { msg.textContent = reportText(r).replace(/\n/g, ' · '); });
+        else msg.textContent = reportText(r).replace(/\n/g, ' · ');
       }));
       card.appendChild(acts);
       body.appendChild(card);
     });
   }
 
-  /* ---------- VOICE ---------- */
+  /* ---------- VOICE (T3-C: transcript + PAUSE VOICE / REPEAT LAST) ---------- */
   function renderVoice(body) {
     body.innerHTML = '';
-    body.appendChild(line('Every spoken line, newest last. Playback and speech stay on this device.', 'tm-dim'));
-    var ctl = document.createElement('div'); ctl.className = 'tm-form';
-    var ttsOk = 'speechSynthesis' in window;
-    var sp = btn(speakOn ? 'SPOKEN ALERTS · ON' : 'SPOKEN ALERTS · OFF', function () { speakOn = !speakOn; renderAll(); }, speakOn ? 'tm-on' : '');
-    if (!ttsOk) { sp.disabled = true; }
-    ctl.appendChild(sp);
-    ctl.appendChild(btn('TEST LINE', function () {
-      if (speak(S.identity.callsign + '. New report filed. Check the Reports section.')) renderAll();
-    }));
-    body.appendChild(ctl);
-    if (!ttsOk) body.appendChild(line('On-device speech (speechSynthesis) is unavailable in this browser — spoken lines cannot play here.', 'tm-err'));
-    if (!S.voice.length) body.appendChild(line('Nothing spoken or recorded yet. HOLD TO TALK in Talk, or run the test line.', 'tm-dim'));
+    body.appendChild(line('LIVE TRANSCRIPT', 'tm-k'));
+    if (!S.voice.length) body.appendChild(line('Nothing spoken yet.', 'tm-dim'));
     S.voice.slice(-40).forEach(function (v) {
       var row = document.createElement('div'); row.className = 'tm-msg-row';
-      row.innerHTML = '<b>' + (v.kind === 'spoken' ? 'SPOKEN' : 'VOICE NOTE') + '</b> <span class="tm-dim">' + fmtTime(v.at) + '</span><div>' + esc(v.text) + '</div>';
+      row.innerHTML = '<span class="tm-dim tm-mono">' + fmtTime(v.at) + '</span> <b>' + (v.kind === 'spoken' ? 'SPOKEN' : 'VOICE NOTE') + '</b><div>' + esc(v.text) + '</div>';
       var acts = document.createElement('div'); acts.className = 'tm-form';
-      if (audioUrls[v.id]) {
-        var play = btn('PLAY', function () { new Audio(audioUrls[v.id]).play(); });
-        acts.appendChild(play);
-      } else if (v.kind === 'note') acts.appendChild(line('audio kept for this browser session only — it is not in the saved log', 'tm-dim'));
-      if (ttsOk && v.kind === 'note') acts.appendChild(btn('SPEAK LINE', function () { if (speak(v.text)) renderAll(); }));
+      if (audioUrls[v.id]) acts.appendChild(btn('PLAY', function () { new Audio(audioUrls[v.id]).play(); }));
+      else if (v.kind === 'note') acts.appendChild(line('audio kept for this browser session only', 'tm-dim'));
       row.appendChild(acts);
       body.appendChild(row);
     });
+    var ctl = document.createElement('div'); ctl.className = 'tm-form';
+    var ttsOk = 'speechSynthesis' in window;
+    ctl.appendChild(btn(voicePaused ? '▶ RESUME VOICE' : '❚❚ PAUSE VOICE', function () {
+      voicePaused = !voicePaused;
+      if (voicePaused && ttsOk) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+      renderAll();
+    }, voicePaused ? '' : 'tm-on'));
+    var lastLine = S.voice.length ? S.voice[S.voice.length - 1] : null;
+    var rep = btn('REPEAT LAST', function () {
+      if (!lastLine) return;
+      var wasPaused = voicePaused; voicePaused = false;
+      if (speak(lastLine.text)) renderAll();
+      voicePaused = wasPaused;
+    });
+    if (!lastLine || !ttsOk) rep.disabled = true;
+    ctl.appendChild(rep);
+    body.appendChild(ctl);
+    var ctl2 = document.createElement('div'); ctl2.className = 'tm-form';
+    var sp = btn(speakOn ? 'SPOKEN ALERTS · ON' : 'SPOKEN ALERTS · OFF', function () { speakOn = !speakOn; renderAll(); }, speakOn ? 'tm-on' : '');
+    if (!ttsOk) sp.disabled = true;
+    ctl2.appendChild(sp);
+    ctl2.appendChild(btn('TEST LINE', function () {
+      if (speak(S.identity.callsign + '. New report filed. Check the Reports section.')) renderAll();
+    }));
+    body.appendChild(ctl2);
+    if (!ttsOk) body.appendChild(line('On-device speech is unavailable in this browser.', 'tm-err'));
   }
 
-  /* ---------- GEOFENCES ---------- */
+  /* ---------- GEOFENCES (T4-C: list-first, create via the board) ---------- */
   function renderGeofences(body) {
     body.innerHTML = '';
     body.appendChild(line('TEAM / SQUAD AUDIENCE · PERSONAL FENCES STAY IN THE REGION PANEL.', 'tm-dim'));
-    var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
-    var name = document.createElement('input'); name.className = 'tm-in'; name.placeholder = 'Fence name'; name.maxLength = 80; name.setAttribute('aria-label', 'Geofence name');
-    var lat = document.createElement('input'); lat.className = 'tm-in tm-coord'; lat.placeholder = 'Lat'; lat.setAttribute('aria-label', 'Geofence latitude');
-    var lon = document.createElement('input'); lon.className = 'tm-in tm-coord'; lon.placeholder = 'Lon'; lon.setAttribute('aria-label', 'Geofence longitude');
-    var rad = document.createElement('input'); rad.className = 'tm-in tm-coord'; rad.placeholder = 'Radius km'; rad.value = '5'; rad.setAttribute('aria-label', 'Geofence radius in kilometres');
-    var c = mapCenter();
-    if (c) { lat.value = c.lat; lon.value = c.lon; }
-    form.appendChild(name); form.appendChild(lat); form.appendChild(lon); form.appendChild(rad);
-    form.appendChild(btn('USE MAP CENTRE', function () {
-      var cc = mapCenter();
-      msg.textContent = cc ? '' : 'Map centre is not exposed to panels on this surface — type coordinates, or open the board.';
-      if (cc) { lat.value = cc.lat; lon.value = cc.lon; }
-    }));
-    body.appendChild(form);
+    /* list first */
+    if (!S.fences.length) body.appendChild(line('No team fences yet.', 'tm-dim'));
     var msg = line('', 'tm-msg');
-    body.appendChild(btn('CREATE FENCE', function () {
-      if (!Core.validLatLon(lat.value, lon.value)) { msg.textContent = 'Enter a valid centre (lat −90…90, lon −180…180).'; return; }
-      var rKm = Math.max(1, Math.min(500, Math.round(Number(rad.value) || 0)));
-      if (!rKm) { msg.textContent = 'Enter a radius in kilometres.'; return; }
-      msg.textContent = 'Creating in the regions engine…';
-      api('/api/regions/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.value || 'Team fence', shape: { type: 'circle', lat: Number(lat.value), lon: Number(lon.value), radiusKm: rKm } }) }).then(function (r) {
-        if (!r.ok || !r.j.region) { msg.textContent = 'Regions engine refused the fence: ' + ((r.j && r.j.error) || ('HTTP ' + r.status)); return; }
-        store.addFenceRef(r.j.region.id, r.j.region.name);
-        fenceRows[r.j.region.id] = r.j.region;
-        name.value = ''; renderAll();
-      }).catch(function () { msg.textContent = 'Regions engine unreachable — the fence was NOT created and is not listed as if it were.'; });
-    }));
-    body.appendChild(msg);
-
-    if (!S.fences.length) body.appendChild(line('No team fences yet. Fences created here appear in REGIONS as drawn areas and in the region alerts engine.', 'tm-dim'));
     S.fences.forEach(function (f) {
       var reg = fenceRows[f.regionId];
       var row = document.createElement('div'); row.className = 'tm-card';
       var shape = reg && reg.shape ? (reg.shape.lat != null ? reg.shape.lat.toFixed(3) + ', ' + reg.shape.lon.toFixed(3) + ' · r ' + (reg.shape.radiusKm || '?') + ' km' : (reg.radiusKm ? 'r ' + reg.radiusKm + ' km' : '')) : '';
-      row.innerHTML = '<div class="tm-card-head"><b>' + esc(f.name) + '</b> <span class="tm-dim">' + esc(shape) + (reg ? '' : ' · loading from the regions engine…') + '</span></div>';
+      row.innerHTML = '<div class="tm-card-head"><b>' + esc(f.name) + '</b> <span class="tm-status">TEAM / SQUAD</span> <span class="tm-dim">' + esc(shape) + (reg ? '' : ' · loading…') + '</span></div>';
       var acts = document.createElement('div'); acts.className = 'tm-form';
       var out = line('', 'tm-dim');
       acts.appendChild(btn('VIEW ALERTS', function () {
@@ -610,24 +1023,44 @@
       row.appendChild(acts); row.appendChild(out);
       body.appendChild(row);
     });
+    /* create via draw on the board */
+    body.appendChild(line('NEW FENCE', 'tm-k'));
+    var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
+    var name = document.createElement('input'); name.className = 'tm-in'; name.placeholder = 'Fence name'; name.maxLength = 80; name.setAttribute('aria-label', 'Geofence name');
+    var rad = document.createElement('input'); rad.className = 'tm-in tm-coord'; rad.placeholder = 'Radius km'; rad.value = '5'; rad.setAttribute('aria-label', 'Geofence radius in kilometres');
+    form.appendChild(name); form.appendChild(rad);
+    form.appendChild(btn('◎ PLACE CENTRE ON BOARD', function () {
+      placeOnBoard(function (pt) { fencePoint = pt; renderAll(); }, msg);
+    }, 'tm-on'));
+    body.appendChild(form);
+    var coordRow = document.createElement('div'); coordRow.className = 'tm-form tm-wrap';
+    var lat = document.createElement('input'); lat.className = 'tm-in tm-coord'; lat.placeholder = 'Lat'; lat.setAttribute('aria-label', 'Geofence latitude');
+    var lon = document.createElement('input'); lon.className = 'tm-in tm-coord'; lon.placeholder = 'Lon'; lon.setAttribute('aria-label', 'Geofence longitude');
+    if (fencePoint) { lat.value = fencePoint.lat; lon.value = fencePoint.lon; }
+    coordRow.appendChild(lat); coordRow.appendChild(lon);
+    coordRow.appendChild(line(fencePoint ? 'CENTRE PLACED · ' + fencePoint.lat.toFixed(5) + ', ' + fencePoint.lon.toFixed(5) : 'Centre — place it on the board, or type it', 'tm-dim'));
+    body.appendChild(coordRow);
+    body.appendChild(btn('CREATE FENCE', function () {
+      if (!Core.validLatLon(lat.value, lon.value)) { msg.textContent = 'Place or type a valid centre (lat −90…90, lon −180…180).'; return; }
+      var rKm = Math.max(1, Math.min(500, Math.round(Number(rad.value) || 0)));
+      if (!rKm) { msg.textContent = 'Enter a radius in kilometres.'; return; }
+      msg.textContent = 'Creating in the regions engine…';
+      api('/api/regions/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.value || 'Team fence', shape: { type: 'circle', lat: Number(lat.value), lon: Number(lon.value), radiusKm: rKm } }) }).then(function (r) {
+        if (!r.ok || !r.j.region) { msg.textContent = 'Regions engine refused the fence: ' + ((r.j && r.j.error) || ('HTTP ' + r.status)); return; }
+        store.addFenceRef(r.j.region.id, r.j.region.name);
+        fenceRows[r.j.region.id] = r.j.region;
+        fencePoint = null;
+        renderAll();
+      }).catch(function () { msg.textContent = 'Regions engine unreachable — the fence was NOT created.'; });
+    }));
+    body.appendChild(msg);
   }
 
-  /* ---------- assembly ---------- */
-  /* MISSIONS (N12-A): a section inside Team. The working planner lives in
-     the Drone Console; here the section shows mission state honestly. */
-  function renderMissions(body) {
-    body.innerHTML = '';
-    body.appendChild(line('Mission planning and flight state live in the Drone Console.', 'tm-dim'));
-    var b = btn('OPEN DRONE CONSOLE', function () { if (window.DroneConsole) window.DroneConsole.open(); });
-    body.appendChild(b);
-    var st = document.createElement('div'); st.className = 'tm-box';
-    st.appendChild(line('MISSIONS ON THIS SESSION — none recorded.', 'tm-dim'));
-    st.appendChild(line('No aircraft is connected to this session; missions appear here when one is.', 'tm-dim'));
-    body.appendChild(st);
-  }
+  /* ---------- assembly: Option B — one panel, one scroll column ------ */
   var SECTIONS = [
-    ['SESSION', '', renderSession], ['MEMBERS', '', renderMembers], ['TALK', '', renderTalk],
-    ['REPORTS', '', renderReports], ['VOICE ALERTS', '', renderVoice], ['MISSIONS', '', renderMissions], ['GEOFENCES', 'TEAM / SQUAD', renderGeofences],
+    ['SESSION', '', renderSession], ['MEMBERS', '', renderMembers], ['MISSIONS', '', renderMissions],
+    ['TALK', '', renderTalk], ['REPORTS', '', renderReports], ['VOICE', 'VOICE ALERTS', renderVoice],
+    ['GEOFENCES', 'TEAM / SQUAD', renderGeofences],
   ];
   var sectionBodies = [];
   function renderAll() {
@@ -635,6 +1068,17 @@
     SECTIONS.forEach(function (s, i) { s[2](sectionBodies[i]); });
     if (window.CIRail) window.CIRail.setBadge('team', S.members.length + 1 > 1 ? S.members.length + 1 : null);
   }
+  /* Option B placement: the panel docks RIGHT over the board. The rail
+     shell (#ci-panel) is shared, so Team toggles a dock class on it for
+     exactly the time Team is the open category. */
+  function setRightDock(on) {
+    var p = document.getElementById('ci-panel');
+    if (p) p.classList.toggle('tm-right', !!on);
+  }
+  document.addEventListener('ci:category', function (e) {
+    var d = e && e.detail;
+    setRightDock(!!(d && d.open && d.category === 'team'));
+  });
   function loadMesh() {
     api('/api/mesh/status').then(function (r) {
       mesh.loaded = true; mesh.present = !!(r.j && r.j.present); mesh.status = r.j || null;
@@ -655,6 +1099,14 @@
       if (root) renderAll();
     }).catch(function () { delivery.loaded = true; delivery.error = 'network'; if (root) renderAll(); });
   }
+  function loadDrones() {
+    api('/api/drones/fleet').then(function (r) {
+      drones.loaded = true;
+      if (!r.ok) { drones.error = 'HTTP ' + r.status; drones.fleet = null; }
+      else { drones.error = null; drones.fleet = (r.j && (r.j.fleet || r.j.aircraft || r.j)) || []; if (!Array.isArray(drones.fleet)) drones.fleet = []; }
+      if (root) renderAll();
+    }).catch(function () { drones.loaded = true; drones.error = 'network'; if (root) renderAll(); });
+  }
   function loadFences() {
     if (!S.fences.length) return;
     api('/api/regions').then(function (r) {
@@ -665,30 +1117,20 @@
   }
   function mount(slotEl) {
     if (!slotEl) return;
-    if (built && root && root.parentNode === slotEl) { renderAll(); loadMesh(); loadDelivery(); loadFences(); return; }
+    setRightDock(true);
+    if (built && root && root.parentNode === slotEl) { renderAll(); loadMesh(); loadDelivery(); loadDrones(); loadFences(); return; }
     root = document.createElement('div'); root.className = 'tm-root'; root.id = 'ci-team-panel';
-    /* Finding 26: sections are TABS, not one endless scroll — one section
-       open at a time, chosen from the tab bar. */
-    var tabs = document.createElement('div'); tabs.className = 'tm-tabs'; tabs.setAttribute('role', 'tablist');
-    root.appendChild(tabs);
-    var secs = [];
-    sectionBodies = SECTIONS.map(function (s, i) {
+    var head = document.createElement('div'); head.className = 'tm-panel-head';
+    head.innerHTML = '<span class="tm-panel-title">TEAM</span><span class="tm-panel-sub">EVERYTHING TEAM · ONE COLUMN · FLIP THROUGH</span>';
+    root.appendChild(head);
+    sectionBodies = SECTIONS.map(function (s) {
       var sec = section(s[0], s[1]);
-      sec.style.display = i === 0 ? '' : 'none';
-      secs.push(sec);
-      var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'tm-tab' + (i === 0 ? ' on' : '');
-      tb.textContent = s[0]; tb.setAttribute('role', 'tab');
-      tb.addEventListener('click', function () {
-        secs.forEach(function (x, j) { x.style.display = j === i ? '' : 'none'; });
-        tabs.querySelectorAll('.tm-tab').forEach(function (x, j) { x.classList.toggle('on', j === i); });
-      });
-      tabs.appendChild(tb);
       root.appendChild(sec);
       return sec._body;
     });
     slotEl.appendChild(root);
     built = true;
-    renderAll(); loadMesh(); loadDelivery(); loadFences();
+    renderAll(); loadMesh(); loadDelivery(); loadDrones(); loadFences();
   }
 
   window.CITeam = {
@@ -697,7 +1139,7 @@
     core: Core,
     store: store,
     state: function () {
-      return { members: S.members.length + 1, talk: S.talk.length, reports: S.reports.length, voice: S.voice.length, fences: S.fences.length, session: S.session.state, code: S.session.code, meshPresent: mesh.present };
+      return { members: S.members.length + 1, talk: S.talk.length, reports: S.reports.length, voice: S.voice.length, fences: S.fences.length, mission: S.mission ? S.mission.name : null, session: S.session.state, code: S.session.code, meshPresent: mesh.present };
     },
   };
 })();

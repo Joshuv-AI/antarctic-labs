@@ -703,6 +703,19 @@ function mkMarker(groupName, lat, lon, className, html, opts = {}) {
   return mk;
 }
 function pinMarker(groupName, lat, lon, icon, size, popupHtml) {
+  /* N9-C (R-C restoration, 2027-01-01): single pins render in the
+     ring + letter language (board-markers.js) — ring colour =
+     affiliation, letter = kind, "KIND · AFFILIATION" caption under.
+     The glyph-chip form this replaces is what fidelity ledger F45
+     scored DIVERGED. Aggregate cluster badges (clusterMarker) keep
+     the count form on purpose: a letter on an aggregate of unlike
+     things would be a false claim (see board-markers.js header). */
+  if (window.CIMarkers) {
+    const spec = CIMarkers.kindForIcon(icon);
+    return mkMarker(groupName, lat, lon, 'pin-wrap',
+      CIMarkers.ringHtml(spec, Math.max(22, size || 22), true),
+      { popupHtml });
+  }
   const d = ICONS[icon];
   return mkMarker(groupName, lat, lon, 'pin-wrap',
     `<div class="pin${size <= 18 ? ' sm' : ''}" style="background:${d.bg};width:${size}px;height:${size}px">${d.svg}</div>`,
@@ -1501,6 +1514,30 @@ document.addEventListener('ci:view-style', e => {
   if (map) applyTerrainStates();
   if (layerCtlEl) renderLayerControl(); // the Layers satfloor checkbox follows the button
 });
+/* N10-B basemap gallery applier (R-C, 2027-01-01): the gallery card
+   (board-styles.js) picks SHEET / TOPO / TERRAIN / SAT; the actual style
+   state lives here, in the same vis flags the Layers checkboxes drive,
+   so gallery, view cluster and Layers panel can never disagree.
+   SHEET = plain vector sheet · TERRAIN = sheet + Mapterhorn hillshade ·
+   TOPO = sheet + hillshade + USGS topo raster (US coverage; elsewhere
+   the topo sheet is absent and the hillshade sheet is what renders —
+   the gallery card says exactly that) · SAT = the EOX satellite floor. */
+window.__ciBasemapStyle = 'terrain'; // boot state: hillshade on, sat floor off (vis defaults above)
+window.__ciApplyBasemapStyle = function (id) {
+  if (!['sheet', 'topo', 'terrain', 'sat'].includes(id)) return;
+  window.__ciBasemapStyle = id;
+  vis.satfloor = id === 'sat';
+  vis.hillshade = id === 'terrain' || id === 'topo';
+  vis.usgs = id === 'topo';
+  if (map) {
+    if (map.getLayer('usgs-topo')) map.setLayoutProperty('usgs-topo', 'visibility', vis.usgs ? 'visible' : 'none');
+    applyTerrainStates();
+  }
+  document.querySelectorAll('#ci-view-cluster [data-view-style]').forEach(b => {
+    b.classList.toggle('active', (id === 'sat') === (b.getAttribute('data-view-style') === 'sat'));
+  });
+  if (layerCtlEl) renderLayerControl();
+};
 (function wireNightMode() {
   const veil = () => {
     let v = document.getElementById('ci-night-veil');
@@ -3854,10 +3891,17 @@ function renderLayerControl() {
   // wiring owned by board-pins.js; absent module = absent section.
   if (window.BoardPins) html += BoardPins.layerHtml();
   if (window.CIGround) html += CIGround.layerHtml();
+  /* N9-C legend + N4-A door (R-C restoration, 2027-01-01): the marker
+     legend rides the Layers panel (the pick's own placement), and the
+     Light / time band opens from the row the N4-A frame shows here. */
+  if (window.CIMarkers) html += CIMarkers.legendHtml();
+  if (window.CITimeBand) html += `<label class="ml-row${CITimeBand.isOpen() ? '' : ' off'}"><input type="checkbox" data-timeband ${CITimeBand.isOpen() ? 'checked' : ''}><span class="ml-ic" style="background:#31435C"></span><span class="ml-name">Light / time band</span><span class="ml-count"></span></label>`;
   html += panelDoorsHtml();
   layerCtlEl.innerHTML = html;
   const mkVis = layerCtlEl.querySelector('input[data-markupvis]');
   if (mkVis) mkVis.onchange = () => { vis.markup = mkVis.checked; if (window.BoardMarkup) BoardMarkup.applyVisibility(); renderLayerControl(); };
+  const tbRow = layerCtlEl.querySelector('input[data-timeband]');
+  if (tbRow) tbRow.onchange = () => { if (window.CITimeBand) CITimeBand.toggle(tbRow.checked); renderLayerControl(); };
   if (window.BoardPins) BoardPins.wireLayer(layerCtlEl);
   if (window.CIGround) CIGround.wireLayer(layerCtlEl);
   for (const btn of layerCtlEl.querySelectorAll('button[data-preset]')) btn.onclick = () => { applyPreset(btn.dataset.preset); };
@@ -4463,6 +4507,17 @@ window.__crucixLayers = { vis, manualVis, ZOOM_MIN }; /* QA hook (Lane R): layer
    owns a section (panelView.active), renderAll's board-basis renderers
    stand down for it; a board switch re-derives it for the new board. */
 const panelView = { active: false, boardId: null, sig: null, bcBoardSig: null, gen: 0 };
+/* MEDIA six-grid (fidelity restoration R-B, ledger #10): the last
+   in-view radio + TV lists rendered below, mirrored into the MEDIA
+   panel's lead grid (#media-grid-mount) by broadcast.js — the grid and
+   the lists are fed by the same records, so they can never disagree. */
+const mediaGridState = { radio: [], tv: [] };
+function updateMediaGrid() {
+  const mount = $('media-grid-mount');
+  if (mount && window.CIBroadcast && window.CIBroadcast.renderMediaGrid) {
+    window.CIBroadcast.renderMediaGrid(mount, mediaGridState);
+  }
+}
 /* When the panel changes hands (board switch), the
    board-basis renderers write some sections directly, bypassing the
    change-guards — clear the guards' memory so the next view-basis write
@@ -4618,6 +4673,7 @@ function renderRadioBlock(el, radio, basis){
   const stations = (radio && radio.stations) || [];
   const key = basis.kind + '|' + basis.radiusKm + '|' + (radio && radio.total) + '|' + stations.map(x => x.id).join(',');
   if (el.__bcKey === key) return; /* unchanged — keep DOM + listeners */
+  mediaGridState.radio = stations; updateMediaGrid();
   el.__bcKey = key;
   if (!window.CIBroadcast) { el.innerHTML = '<div class="cost-note">Broadcast player not loaded.</div>'; return; }
   if (!stations.length) {
@@ -4645,6 +4701,7 @@ function renderTvBlock(el, tv, basis){
   const key = basis.kind + '|' + (basis.country || '') + '|' + (tv && tv.total) + '|' + chans.map(x => x.name).join(',');
   if (el.__bcKey === key) return;
   el.__bcKey = key;
+  mediaGridState.tv = chans; updateMediaGrid();
   if (!window.CIBroadcast) { el.innerHTML = '<div class="cost-note">Broadcast player not loaded.</div>'; return; }
   if (!basis.country) {
     el.innerHTML = '<div class="cost-note">No country under the view center — TV channels are catalogued by country, so open water has no channel list.</div>';
@@ -4775,12 +4832,14 @@ async function renderAll() {
     const bcSig = bc ? ((bc.radio && bc.radio.stations) || []).map(x => x.id).join(',') + '|' + ((bc.tv && bc.tv.channels) || []).map(x => x.name).join(',') + '|' + (bc.country || '') : 'none';
     if (bc && bcSig === panelView.bcBoardSig) { /* broadcast picks unchanged — keep the existing DOM (no-flicker, Note 7) */ }
     else if (!bc) {
+      mediaGridState.radio = []; mediaGridState.tv = [];
       setHTML(bcR, '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>');
       setHTML(bcT, '<div class="cost-note">Broadcast payload unavailable in this snapshot.</div>');
     } else {
       panelView.bcBoardSig = bcSig;
       const stations = (bc.radio && bc.radio.stations) || [];
       const bcKm = (bc.radio && bc.radio.radiusKm) || b.radiusKm;
+      mediaGridState.radio = stations;
       if (window.CIBroadcast && stations.length) {
         bcR.innerHTML = '';
         const scroll = document.createElement('div');
@@ -4798,6 +4857,7 @@ async function renderAll() {
         bcR.innerHTML = `<div class="cost-note">${window.CIBroadcast ? 'No geo-located stations within ' + bcKm + ' km in the current catalog.' : 'Broadcast player not loaded.'}</div>`;
       }
       const chans = (bc.tv && bc.tv.channels) || [];
+      mediaGridState.tv = chans;
       if (window.CIBroadcast && chans.length) {
         bcT.innerHTML = '';
         const scroll = document.createElement('div');
@@ -4816,6 +4876,7 @@ async function renderAll() {
       }
     }
   }
+  if (bcR && bcT && !panelView.active) updateMediaGrid();
   // Inbound effects strip: outside forces, mechanism stated, graded.
   const inb = s.inbound || [];
   $('inbound-wrap').hidden = !inb.length;
