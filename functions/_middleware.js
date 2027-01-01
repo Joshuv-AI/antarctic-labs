@@ -43,6 +43,13 @@ const LEGACY_REDIRECTS = {
   // instead of falling through to the styled 404. (The target carries
   // a query string; Response.redirect handles it as-is.)
   "/terminal": "/?view=terminal",
+  // Short alias for the Tower donate page (2027-01-01, W-10): /donate
+  // was never a route — it is absent from routes.js, static-pages.js
+  // and this map — so it fell through to the styled 404 on hard load
+  // and to /404 in-app, while the canonical page lives at
+  // /tower-of-babel/donate. Alias it here, the same way the SPA does
+  // in src/content/routes.js routeMetaLegacy.
+  "/donate": "/tower-of-babel/donate",
 };
 
 // Function / data surfaces that must always pass through untouched.

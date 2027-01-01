@@ -146,6 +146,17 @@ export const routeMetaLegacy = {
     description: DEFAULT_DESCRIPTION,
     redirect: "/about",
   },
+  // Short alias (2027-01-01, W-10): /donate was never a route, so it
+  // 404'd on hard load (edge) and in-app, while the canonical donate
+  // page lives at /tower-of-babel/donate. The edge 301s this URL in
+  // functions/_middleware.js LEGACY_REDIRECTS; the SPA resolves it
+  // here so no navigation path can land on a dead route.
+  "/donate": {
+    title: `Donate to the Free Online Library | Tower of Babel`,
+    description:
+      "Support the Tower of Babel free online library: one-time or monthly contributions keep 2,557,923 books and texts free for everyone — no paywalls.",
+    redirect: "/tower-of-babel/donate",
+  },
 };
 // The full list of literal + dynamic patterns that the App should
 // recognize.
@@ -175,7 +186,7 @@ export const routes = [
   "/terms",
   "/rights-and-sources",
   // Legacy aliases (/systems, /history, /operator, /field-interests,
-  // /government) are NOT routes: legacyRedirect resolves them to their
+  // /government, /donate) are NOT routes: legacyRedirect resolves them to their
   // canonical targets before matching, here and at the edge.
 ];
 // Map any legacy path to its canonical redirect target.
