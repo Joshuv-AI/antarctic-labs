@@ -229,7 +229,13 @@
       sentence = '<b>' + by.gated.length + ' of ' + total + ' sources ' + (by.gated.length === 1 ? 'is' : 'are') + ' not fetched</b> <span class="dim">— ' +
         esc(effectSentence(by.gated[0])) + '</span>';
     }
-    stripEl.innerHTML = chip + '<span class="hood-strip-text">' + sentence + '</span>' +
+    /* As-of (fix lane 1, T-5): the banner's counts are the last sweep's —
+       the strip now says when that sweep ran, from the health payload's
+       own lastSweep, so a snapshot's numbers never read as live. */
+    var sweepNote = '';
+    var sweepD = new Date(healthCache.lastSweep);
+    if (!isNaN(sweepD)) sweepNote = ' <span class="dim">· AS OF ' + esc(sweepD.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase()) + '</span>';
+    stripEl.innerHTML = chip + '<span class="hood-strip-text">' + sentence + sweepNote + '</span>' +
       '<a class="hood-door-link" href="/hood.html">WHICH SOURCE? →</a>' +
       '<button type="button" class="hood-x" aria-label="Dismiss until the set of problem sources changes">✕</button>';
     stripEl.className = 'show' + (by.down.length ? ' has-down' : '');

@@ -287,9 +287,9 @@
     }
     body.appendChild(meshBox);
 
-    /* TAK reference row (T9-C: the bridge itself lives in Tools) */
+    /* TAK reference row (the bridge itself lives in Tools) */
     var takRow = document.createElement('div'); takRow.className = 'tm-form';
-    takRow.appendChild(line('TAK BRIDGE — the card lives in TOOLS (T9-C).', 'tm-dim'));
+    takRow.appendChild(line('TAK BRIDGE — the bridge itself lives in the Tools workspace.', 'tm-dim'));
     takRow.appendChild(btn('OPEN TOOLS', function () { if (window.CIRail) window.CIRail.open('tools'); }));
     body.appendChild(takRow);
 
@@ -474,7 +474,7 @@
   }
   function renderReports(body) {
     body.innerHTML = '';
-    body.appendChild(line('Reports ride the draw-in flow (T5-B) · agent assembly is the T5-C tier.', 'tm-dim'));
+    body.appendChild(line('Reports are filed from the map: place one and it drops a pin on the board. Reports you file are assembled on this device.', 'tm-dim'));
     var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
     var type = document.createElement('select'); type.className = 'tm-in'; type.setAttribute('aria-label', 'Report type');
     Core.REPORT_TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t; type.appendChild(o); });

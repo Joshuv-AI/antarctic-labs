@@ -330,6 +330,21 @@
           }
           if (!recs) { recs = BRIEF_PANELS.map(function (p) { return panelSection(slot.brief, p[0], p[1]); }); }
           recs.forEach(renderPanel);
+          /* Brief as-of (fix lane 1, T-5): the Brief slot itself carried
+             no as-of — only the per-panel stamps inside it. One small
+             line at the slot head, from the risk payload's own asOf,
+             pinned above the tab bar like the readout pills. */
+          if (!document.getElementById('ci-brief-asof')) {
+            var asof = document.createElement('div');
+            asof.id = 'ci-brief-asof'; asof.className = 'ci-brief-asof';
+            asof.textContent = 'BRIEF DATA AS OF —';
+            slot.brief.insertBefore(asof, slot.brief.firstChild);
+            fetch('/api/panels/risk-overview').then(function (r) { return r.json(); }).then(function (p) {
+              var t = p && (p.asOf || (p.body && p.body.asOf));
+              var d = t ? new Date(t) : null;
+              if (d && !isNaN(d)) asof.textContent = 'BRIEF DATA AS OF ' + d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase();
+            }).catch(function () { /* the per-panel stamps still carry their own as-of */ });
+          }
           sectionize('brief', SEC_DEFS.brief);
         },
         close: function () {},
@@ -514,6 +529,12 @@
         else if (anchor) s.appendChild(bar);
         else s.insertBefore(bar, s.firstChild);
         def.groups.forEach(function (g) {
+          /* Brief DATA (fix lane 1, P-12): #data-col exists only on the
+             home surface. On the board the DATA group could only ever
+             be an empty section behind a permanently hidden tab, so the
+             group is not created there at all — no tab is presented for
+             a surface this page does not carry. Home is unchanged. */
+          if (g.key === 'data' && !document.getElementById('data-col')) return;
           var sec = document.createElement('div');
           sec.className = 'rh-sec'; sec.dataset.rhSec = g.key; sec.hidden = true;
           s.appendChild(sec);
@@ -597,7 +618,7 @@
         ],
       },
       brief: {
-        pin: byClass('tb-pills'),
+        pin: function (el) { return (el.classList && el.classList.contains('tb-pills')) || el.id === 'ci-brief-asof'; },
         ignore: byId('today-panel'),   // kept hidden by design; its content renders as the sections
         groups: [
           { key: 'risk-overview', label: 'RISK', test: byPanel('risk-overview') },

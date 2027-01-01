@@ -22,6 +22,13 @@
     const r = await fetch(url, opts);
     const out = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(out.message || out.error || (url + ' -> ' + r.status)); e.payload = out; throw e; }
+    /* Demo read-only envelope (fix lane 1, P-6): the public demo's shim
+       answers every non-GET with HTTP 200 + {error, demo:true} — without
+       this check a CREATE RULE "succeeded", the builder closed, and the
+       refusal was silently swallowed. Surface it as the error it is;
+       production never sends this envelope (its refusals are non-200),
+       so real creates are untouched. */
+    if (out && out.demo === true && out.error) { const e = new Error(out.error); e.payload = out; throw e; }
     return out;
   }
   async function refresh() {

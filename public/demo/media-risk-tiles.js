@@ -104,6 +104,35 @@
     }
     return inside;
   }
+  /* Nearest-border distance (km, equirectangular approximation) —
+     mirror of board.js's P-4 fallback metric; keep the two in step.
+     NB: named nearestCountryBorder, NOT nearestCountry — the risk
+     tile below already owns a nearestCountry(features, v) in this
+     scope, and the later declaration would override this one. */
+  function distToSegKm(px, py, ax, ay, bx, by) {
+    const kx = 111.32 * Math.cos(py * Math.PI / 180), ky = 110.57;
+    const dx = (bx - ax) * kx, dy = (by - ay) * ky;
+    const L2 = dx * dx + dy * dy;
+    let t = L2 ? (((px - ax) * kx) * dx + ((py - ay) * ky) * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const ex = (px - ax) * kx - t * dx, ey = (py - ay) * ky - t * dy;
+    return Math.sqrt(ex * ex + ey * ey);
+  }
+  function nearestCountryBorder(features, lat, lon, maxKm) {
+    let best = null, bd = maxKm;
+    for (const f of features) {
+      const bb = f.__bb; if (bb && (lon < bb[0] - 2 || lon > bb[2] + 2 || lat < bb[1] - 2 || lat > bb[3] + 2)) continue;
+      const g = f.geometry; if (!g) continue;
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const poly of polys) for (const ring of poly) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const d = distToSegKm(lon, lat, ring[j][0], ring[j][1], ring[i][0], ring[i][1]);
+          if (d < bd) { bd = d; best = f; }
+        }
+      }
+    }
+    return best ? ((best.properties && best.properties.name) || null) : null;
+  }
   function countryAtPoint(features, lat, lon) {
     for (const f of features) {
       const bb = f.__bb; if (bb && (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3])) continue;
@@ -116,7 +145,14 @@
         if (!inHole) return (f.properties && f.properties.name) || null;
       }
     }
-    return null;
+    /* Nearest-country fallback (Fix Lane 2, 2027-01-01 — Lane 1's P-4,
+       mirrored from board.js): the simplified US polygon in
+       countries.geojson does not contain the NYC board centre, so the
+       MEDIA tile's TV line read "no country under the view center" at
+       New York. A strict-test miss now resolves to the country whose
+       border passes nearest, within 150 km; true open water (nothing
+       that near) still returns null and reads as water, honestly. */
+    return nearestCountryBorder(features, lat, lon, 150);
   }
 
   /* ================= MEDIA IN VIEW — counts header ================= */

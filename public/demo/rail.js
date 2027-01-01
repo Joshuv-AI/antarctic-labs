@@ -210,8 +210,14 @@
             if (hs) hs.click();
           }
         }
-        if (action === 'docs') window.open('https://antarctic-labs.com/docs', '_blank', 'noopener');
-        if (action === 'about') window.open('https://antarctic-labs.com/about', '_blank', 'noopener');
+        /* Docs / About (fix lane 1, P-5): these were window.open popups —
+           popup blockers (and the demo's sandboxed frame) killed them
+           silently, so the doors read as dead. They now navigate the
+           same way Sources & Data does (location.href, same tab) to the
+           site's merged Docs / About pages — the targets this menu has
+           always pointed at. */
+        if (action === 'docs') { location.href = 'https://antarctic-labs.com/docs'; }
+        if (action === 'about') { location.href = 'https://antarctic-labs.com/about'; }
       });
     });
   }

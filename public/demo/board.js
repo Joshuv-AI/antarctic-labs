@@ -320,6 +320,17 @@ const DETAIL_RULES = [
    the underlay/detail decisions on the true values. Deployments whose
    files are missing or unreadable keep the coded fallbacks. */
 const ARCHIVE_META = {};
+/* Session-level negative cache (Fix Lane 2, 2027-01-01 — audit S-5):
+   an archive whose header request FAILS is dead for the rest of this
+   session. It is never selected as an underlay, never handed to the
+   jump gate for prefetch, and never probed again — the perpetual-404
+   loop (boost-us / boost-eu, whose extracts have not landed anywhere)
+   dies after exactly one failed header request per archive per
+   session. The door stays open for the day the real archives land: a
+   fresh session probes again. */
+const ARCHIVE_DEAD = new Set();
+function archiveDead(url) { return ARCHIVE_DEAD.has(url); }
+function archiveLive(url) { const m = ARCHIVE_META[url]; return !!m && !m.dead && !!m.bounds; }
 function archiveBounds(url) { const m = ARCHIVE_META[url]; return (m && m.bounds) || ARCHIVE_BOUNDS[url] || null; }
 function archiveMaxzoom(url) { const m = ARCHIVE_META[url]; return (m && m.maxzoom) || ARCHIVE_MAXZOOM[url] || 6; }
 let archiveMetaStarted = false;
@@ -333,11 +344,12 @@ function resolveArchiveMeta() {
       p.getHeader().then(h => {
         if (h && isFinite(h.minLon) && isFinite(h.maxLon) && isFinite(h.maxZoom)) {
           ARCHIVE_META[u] = { bounds: { w: h.minLon, s: h.minLat, e: h.maxLon, n: h.maxLat }, maxzoom: h.maxZoom };
+          try { installLiveBoosterStacks(); } catch {}
           try { syncWorldUnderlay(); } catch {}
           try { syncDetailTileset(); } catch {}
-        }
-      }).catch(() => {});
-    } catch {}
+        } else { ARCHIVE_DEAD.add(u); ARCHIVE_META[u] = { dead: true }; try { syncWorldUnderlay(); } catch {} }
+      }).catch(() => { ARCHIVE_DEAD.add(u); ARCHIVE_META[u] = { dead: true }; try { syncWorldUnderlay(); } catch {} });
+    } catch { ARCHIVE_DEAD.add(u); ARCHIVE_META[u] = { dead: true }; }
   }
 }
 let underlayStacks = []; // [{key, ids}] — key 'world' or a BOOSTERS key
@@ -349,8 +361,15 @@ function addWorldUnderlay(style) {
   // Integration Wave 1) are global already and must NOT be retargeted —
   // a hillshade layer pointed at a vector source fails style validation
   // and takes the whole style down with it.
-  const defs = [{ key: 'world', srcId: 'worldbase', prefix: 'wb-', url: WORLD_URL },
-    ...BOOSTERS.map(b => ({ key: b.key, srcId: b.srcId, prefix: b.prefix, url: b.url }))];
+  /* Booster stacks are NOT built here anymore (Fix Lane 2, 2027-01-01
+     — audit S-5): a MapLibre vector source initialises by fetching its
+     archive header the moment the style loads, layer visibility or
+     not, so a booster source whose archive is missing errored at style
+     load and its source NEVER reported loaded — map.loaded() could
+     never sustain while a dead booster source sat in the style. A
+     booster stack is now installed live (addBoosterStackLive) only
+     after that booster's header has resolved for real. */
+  const defs = [{ key: 'world', srcId: 'worldbase', prefix: 'wb-', url: WORLD_URL }];
   const all = [];
   underlayStacks = [];
   for (const d of defs) {
@@ -359,13 +378,43 @@ function addWorldUnderlay(style) {
     const clones = [];
     for (const l of style.layers) {
       if (l.source !== 'basemap') continue;
-      clones.push({ ...l, id: d.prefix + l.id, source: d.srcId });
+      /* Underlay clones start HIDDEN (Fix Lane 2, 2027-01-01 — audit
+         S-5): syncWorldUnderlay() shows exactly the one stack the view
+         needs, and a booster stack may only be shown after its header
+         has resolved live. Starting visible made MapLibre request
+         booster tiles from first paint — before any selection logic
+         ran — so a missing booster archive 404'd perpetually and kept
+         map.loaded() from ever sustaining. */
+      clones.push({ ...l, id: d.prefix + l.id, source: d.srcId, layout: { ...(l.layout || {}), visibility: 'none' } });
     }
     underlayStacks.push({ key: d.key, ids: clones.map(c => c.id) });
     all.push(...clones); // world first, boosters above it, board sheet above all
   }
   const idx = style.layers.findIndex(l => l.source);
   style.layers.splice(idx < 0 ? style.layers.length : idx, 0, ...all);
+}
+/* Install a booster's underlay stack into the LIVE map — called only
+   once that booster's PMTiles header has resolved (archiveLive), so a
+   missing booster never becomes a MapLibre source at all (see the
+   addWorldUnderlay note). Clones the board sheet off the live style,
+   inserts it above the world clones and below the board's own layers,
+   starts hidden; syncWorldUnderlay() decides visibility. */
+function addBoosterStackLive(b) {
+  if (!map || !map.getStyle || map.getSource(b.srcId)) return;
+  const style = map.getStyle();
+  if (!style || !style.sources || !style.sources.basemap) return;
+  const boardLayers = (style.layers || []).filter(l => l.source === 'basemap');
+  if (!boardLayers.length) return;
+  try { map.addSource(b.srcId, { type: 'vector', url: b.url, attribution: style.sources.basemap.attribution }); } catch { return; }
+  const ids = [];
+  for (const l of boardLayers) {
+    const clone = { ...l, id: b.prefix + l.id, source: b.srcId, layout: { ...(l.layout || {}), visibility: 'none' } };
+    try { map.addLayer(clone, boardLayers[0].id); ids.push(clone.id); } catch {}
+  }
+  if (ids.length) underlayStacks.push({ key: b.key, ids });
+}
+function installLiveBoosterStacks() {
+  for (const b of BOOSTERS) if (archiveLive(b.url)) addBoosterStackLive(b);
 }
 /* Pick the one underlay stack for the current (or destination) view.
    Hysteresis mirrors the pre-R2 pattern: a stack switches off only
@@ -388,8 +437,10 @@ function pickUnderlay(destBbox) {
     for (const b of BOOSTERS) {
       // A booster whose header never resolved (file missing/unreadable
       // in this deployment) is never selected — the world stack serves
-      // its box instead of a void.
-      if (!ARCHIVE_META[b.url]) continue;
+      // its box instead of a void. A booster whose header FAILED is
+      // session-dead (ARCHIVE_DEAD, Fix Lane 2): likewise never
+      // selected, and never re-probed this session.
+      if (!archiveLive(b.url)) continue;
       const m = underlayActive === b.key ? -0.15 : 0.05;
       if (clng >= b.box.w + m && clng <= b.box.e - m && clat >= b.box.s + m && clat <= b.box.n - m) return b.key;
     }
@@ -418,6 +469,13 @@ window.__crucixJumpPrep = function (destBbox) {
   const archives = [{ path: WORLD_PATH, maxzoom: archiveMaxzoom(WORLD_URL) }];
   try {
     if (destBbox) for (const b of BOOSTERS) {
+      /* Only a booster with a LIVE resolved header is worth prefetching
+         (Fix Lane 2, 2027-01-01 — audit S-5): handing a missing booster
+         to the jump gate made its prefetch reader hammer the tile host
+         with header/tile requests that all 404'd, on every gated jump,
+         forever. Session-dead and never-resolved boosters are skipped;
+         the world archive always covers the destination. */
+      if (!archiveLive(b.url)) continue;
       if (destBbox.e >= b.box.w && destBbox.w <= b.box.e && destBbox.n >= b.box.s && destBbox.s <= b.box.n)
         archives.push({ path: b.path, maxzoom: archiveMaxzoom(b.url), bounds: b.box });
     }
@@ -1052,6 +1110,24 @@ function ensureMap(b) {
       pmtilesRegistered = true;
     }
     const style = await (await fetch('/assets/ci-style.json')).json();
+    /* Terrain in the DEMO (Fix Lane 2, 2027-01-01 — audit S-5): the
+       demo snapshot carries no terrain tile store, so the style's
+       mapterhorn-dem raster-dem source requested /api/terrain/tile/*
+       forever, every answer a 404, and the DEM source never settled —
+       one of the perpetual-404 sources that kept map.loaded() from
+       ever sustaining. Honest treatment: in demo mode the DEM source
+       and its hillshade layer are removed from the style before the
+       map is created (the demo simply has no terrain data — the
+       hillshade/3D toggles stand down below), instead of pretending
+       relief is loading. Production is untouched: it serves the real
+       store through src/routes-terrain.js. The demo shim answers any
+       stray terrain-tile request (globe probe) with 204 no-data. */
+    if (window.__CRUCIX_DEMO__ && style.sources && style.sources['mapterhorn-dem']) {
+      delete style.sources['mapterhorn-dem'];
+      style.layers = (style.layers || []).filter(l => l.source !== 'mapterhorn-dem');
+      vis.hillshade = false;
+      window.__terrainDemoOff = true;
+    }
     style.sources.basemap.url = tilesetFor(b);
     addWorldUnderlay(style); // No-void jumps: world + booster clone stacks under the board's archive layers
     resolveArchiveMeta(); // Lane R2: swap coded bounds/maxzoom fallbacks for real PMTiles headers as they land
@@ -1097,6 +1173,7 @@ function ensureMap(b) {
        style.load gate's escape guarantee above is preserved. */
     await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } };
       if (map.loaded()) fin(); map.once('idle', fin); setTimeout(fin, 3000); });
+    installLiveBoosterStacks(); // boosters whose headers already resolved join the style now (Fix Lane 2)
     syncWorldUnderlay(); // settle the underlay for the opening view (off inside home coverage)
     // USGS topo raster — above the vector base, below every CI overlay
     // (it is the first layer this client adds). Switchable, default OFF.
@@ -3618,7 +3695,7 @@ function applyTerrainStates() {
   try {
     if (map.getLayer('ci-hillshade')) map.setLayoutProperty('ci-hillshade', 'visibility', vis.hillshade ? 'visible' : 'none');
     for (const id of ['ci-satfloor', 'ci-naip']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis.satfloor ? 'visible' : 'none');
-    if (vis.terrain3d) { map.setTerrain({ source: 'mapterhorn-dem', exaggeration: 1.0 }); if (!map.getPitch()) map.easeTo({ pitch: 55, duration: 800 }); }
+    if (vis.terrain3d && map.getSource('mapterhorn-dem')) { map.setTerrain({ source: 'mapterhorn-dem', exaggeration: 1.0 }); if (!map.getPitch()) map.easeTo({ pitch: 55, duration: 800 }); }
     else if (map.getTerrain && map.getTerrain()) { map.setTerrain(null); if (map.getPitch()) map.easeTo({ pitch: 0, duration: 600 }); }
   } catch (e) { console.error('terrain states:', e); }
 }
@@ -4133,6 +4210,42 @@ function renderEvacPanel(s) {
    invented: severity is the signal the rows already render as chips,
    and time order inside each group is untouched. */
 let boardFeedBase = [], boardFeedShown = [];
+/* S-2 fallback state (Fix Lane 2, 2027-01-01 — Lane 1's diagnosis): a
+   board whose snapshot carries NO local event items (New York's
+   localItems is empty in the demo capture; Rotterdam's ~2,400 are all
+   standing classes the feed excludes by design) would show a forever-
+   empty LOCAL FEED. When the local base is empty, the column falls
+   back to the wider /api/events stream — real events, scope-filtered
+   by the same partition — and says so on the count line. The fallback
+   never replaces a non-empty local base. */
+let boardFeedFallback = null; /* null | 'events' */
+let boardFeedFallbackFor = null; /* board id the fallback was fetched for */
+let boardFeedFallbackPending = false;
+async function loadFeedFallback(boardId){
+  if (boardFeedFallbackPending) return;
+  if (boardFeedFallbackFor === boardId && boardFeedFallback === 'events') return;
+  boardFeedFallbackFor = boardId;
+  boardFeedFallbackPending = true;
+  try {
+    const r = await fetch('/api/events');
+    if (!r.ok) return;
+    const j = await r.json();
+    const evs = (j && (j.events || j.items)) || [];
+    if (!current || !current.board || current.board.id !== boardId) return; /* switched away meanwhile */
+    if (boardFeedBase.length) return; /* local base arrived meanwhile — it wins */
+    const mapped = [];
+    for (const ev of evs) {
+      if (!ev || !ev.title) continue;
+      mapped.push({ id: ev.id, cls: ev.domain || 'event', title: ev.title, summary: ev.summary || '',
+        severity: ev.severity || 'info', time: ev.time, lat: ev.lat, lon: ev.lon, source: ev.source || '' });
+    }
+    if (!mapped.length) return;
+    boardFeedBase = mapped;
+    boardFeedFallback = 'events';
+    renderLocalFeed(true);
+  } catch { /* fallback failed — the honest empty message below stands */ }
+  finally { boardFeedFallbackPending = false; }
+}
 try { localStorage.removeItem('ci-board-feed-mode'); } catch (_) {} /* the old persisted toggle mode is deleted, never read again */
 const boardFeedScope = {
   regionReleased: false, /* true once a map gesture releases the region anchor */
@@ -4263,6 +4376,15 @@ function renderLocalFeed(preserveScroll){
           ' · DATA AS OF ' + d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase();
       }
     }
+    /* S-2 fallback label (Fix Lane 2): when the rows below come from
+       the wider event stream because the board's own feed was empty,
+       the count line says so — never present another stream's rows as
+       the board's local feed. Stripped and re-appended each render,
+       same idempotence discipline as the stamp above. */
+    if (fc && boardFeedFallback === 'events') {
+      fc.textContent = fc.textContent.replace(/ · WIDER EVENT FEED.*$/, '') +
+        ' · WIDER EVENT FEED — THIS BOARD\u2019S OWN FEED IS EMPTY IN THIS SNAPSHOT';
+    }
   }
   /* Occurrence-suffixed keys: server ids are not unique (truncated wire
      ids repeat per outlet), so the Nth row sharing a base key gets #N —
@@ -4279,8 +4401,11 @@ function renderLocalFeed(preserveScroll){
       /* R1 (2027-01-01): scoped wording, same fix as alert-bar.js — this
          empty state is about the board's EVENT FEED, not source health;
          the top strip reports sources separately and the two must not
-         read as contradicting each other. */
-      ? 'No events in this board\u2019s feed right now.'
+         read as contradicting each other.
+         S-2 (Fix Lane 2): the message now also says WHY when the why is
+         known — the board snapshot itself carries no local event items
+         (and the wider-event fallback found nothing either). */
+      ? 'No events in this board\u2019s feed right now — this board\u2019s snapshot carries no local event items.'
       : `Nothing happening in this view right now. ${boardFeedBase.length} event${boardFeedBase.length === 1 ? '' : 's'} elsewhere on this board. Zoom out or move the map. The feed follows it.`;
     rows.push({ key: '__empty__', html: `<div class="feed-title" style="color:var(--dim)">${msg}</div>` });
   }
@@ -4368,6 +4493,34 @@ function pipRing(lon, lat, ring){
   }
   return inside;
 }
+/* Nearest-border distance (km, equirectangular approximation) from a
+   point to a polygon ring segment — the P-4 fallback metric below. */
+function distToSegKm(px, py, ax, ay, bx, by){
+  const kx = 111.32 * Math.cos(py * Math.PI / 180), ky = 110.57;
+  const X = v => v * kx, Y = v => v * ky;
+  const dx = X(bx - ax), dy = Y(by - ay);
+  const L2 = dx * dx + dy * dy;
+  let t = L2 ? ((X(px - ax)) * dx + (Y(py - ay)) * dy) / L2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const ex = X(px - ax) - t * dx, ey = Y(py - ay) - t * dy;
+  return Math.sqrt(ex * ex + ey * ey);
+}
+/* Nearest country whose border passes within maxKm of the point. */
+function nearestCountry(features, lat, lon, maxKm){
+  let best = null, bd = maxKm;
+  for (const f of features) {
+    const bb = f.__bb; if (bb && (lon < bb[0] - 2 || lon > bb[2] + 2 || lat < bb[1] - 2 || lat > bb[3] + 2)) continue;
+    const g = f.geometry; if (!g) continue;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const poly of polys) for (const ring of poly) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const d = distToSegKm(lon, lat, ring[j][0], ring[j][1], ring[i][0], ring[i][1]);
+        if (d < bd) { bd = d; best = f; }
+      }
+    }
+  }
+  return best ? ((best.properties && best.properties.name) || null) : null;
+}
 function countryAtPoint(features, lat, lon){
   for (const f of features) {
     const bb = f.__bb; if (bb && (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3])) continue;
@@ -4380,7 +4533,16 @@ function countryAtPoint(features, lat, lon){
       if (!inHole) return (f.properties && f.properties.name) || null;
     }
   }
-  return null;
+  /* Nearest-country fallback (Fix Lane 2, 2027-01-01 — Lane 1's P-4):
+     countries.geojson is a SIMPLIFIED polygon set, and its US polygon
+     does not contain the New York board centre (coastline detail was
+     simplified away), so a pure point-in-polygon test resolved NYC to
+     "no country" — and the TV surfaces read that as open water. When
+     the strict test misses, the country whose border passes nearest
+     the point wins, within a sane 150 km: a centre on a simplified-away
+     coastline resolves to its real country, while genuinely open
+     ocean (nothing within 150 km) still honestly returns null. */
+  return nearestCountry(features, lat, lon, 150);
 }
 function viewScopeInfo(){
   if (!map) return null;
@@ -4558,10 +4720,30 @@ async function renderAll() {
   if (energyBoardKey !== b.id) { energyBoardKey = b.id; fetchEnergy(b); }
   if (humBoardKey !== b.id) { humBoardKey = b.id; humData = { camps: [] }; fetchHumanitarian(b); }
   if (lmBoardKey !== b.id) { lmBoardKey = b.id; lmData = { records: [] }; fetchLandmarks(b); }
+  let framedNow = false;
   if (framedFor !== b.id) { // Frame once per board — re-renders must never yank the operator's view.
     ciFitBounds(boundsForRadius(b.center, b.radiusKm),
       { padding: { left: 270, top: 100, right: 280, bottom: 255 } });
     framedFor = b.id;
+    framedNow = true;
+    /* Board-switch re-anchor (Fix Lane 2, 2027-01-01 — audit S-3): the
+       feed scope must follow the switch NOW, not whenever the framing
+       flight happens to end. renderAll's scope sync below otherwise
+       reads the camera's PRE-switch view (on a fresh board page, the
+       map's opening centre at its default zoom), so the feed chip kept
+       naming the old view's area and the panel/media signatures kept
+       the old scope — in the audit they were still stale 14 s after
+       the switch. Derive the scope from the board's own framed bounds
+       (the view the camera is flying to), and re-run the move-end
+       re-scope when the framing move actually ends, so every
+       view-scoped surface (feed chip, feed list, panel view, media
+       counts via their moveend listeners) re-anchors on the switch. */
+    if (window.FeedScope) {
+      const fb = boundsForRadius(b.center, b.radiusKm);
+      boardFeedScope.scope = FeedScope.computeScope(FeedScope.viewportFromBounds(fb[0][0], fb[0][1], fb[1][0], fb[1][1]));
+      boardFeedScope.sig = FeedScope.scopeSignature(boardFeedScope.scope);
+    }
+    if (map && map.once) map.once('moveend', () => { try { scheduleBoardFeedScope(); } catch {} });
   }
   renderMap();
   renderLayerControl();
@@ -4659,7 +4841,12 @@ async function renderAll() {
   // Rendering + viewport filtering live in renderLocalFeed() (feed-scope
   // section above); a board switch re-derives the scope from the new view.
   boardFeedBase = s.localItems.filter(it => !FEED_STANDING_CLS.has(it.cls));
-  syncBoardFeedScope();
+  boardFeedFallback = null; /* S-2: a fresh board re-decides its fallback */
+  if (!boardFeedBase.length) loadFeedFallback(b.id); /* async — re-renders when it lands */
+  /* On a framing render the scope was already derived from the board's
+     framed bounds above (Fix Lane 2, S-3) — a camera sync here would
+     overwrite it with the pre-flight view and re-stale the chip. */
+  if (!framedNow) syncBoardFeedScope();
   renderLocalFeed(false);
   // Airspace above this board (once per board): context line + tint.
   if (airspaceBoardKey !== b.id) { airspaceBoardKey = b.id; renderAirspace(b); }

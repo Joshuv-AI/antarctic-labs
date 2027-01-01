@@ -8135,6 +8135,9 @@ function CoinIcon({ symbol, size }) {
 }
 
 export function DonatePage({ onReady }) {
+  // Heading structure (2027-01-01, audit W-8): this page had no H1 at
+  // all — the letter title below is the page's heading, so it renders
+  // as the <h1> (same .donate-letter-title class, same look).
   // Report ready on mount so the Tower boot loader (same ceremony as the
   // library pages) dismisses on its normal beat instead of the failsafe.
   useEffect(() => {
@@ -8240,7 +8243,7 @@ export function DonatePage({ onReady }) {
         <div className="donate-layout reveal">
           <div className="donate-letter">
             {letter.title ? (
-              <h2 className="donate-letter-title">{letter.title}</h2>
+              <h1 className="donate-letter-title">{letter.title}</h1>
             ) : null}
             {letter.greeting ? <p>{letter.greeting}</p> : null}
             {(letter.paragraphs || []).map((p, i) => (

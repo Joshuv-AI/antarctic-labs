@@ -37,6 +37,13 @@
     const r = await fetch(url, opts);
     const out = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(out.message || out.error || (url + ' -> ' + r.status)); e.payload = out; throw e; }
+    /* Demo read-only envelope (fix lane 1, P-6/P-7): the public demo's
+       shim answers every non-GET with HTTP 200 + {error, demo:true}.
+       Without this check, PAUSE EVERYTHING and every prefs write were
+       treated as success and failed silently. Surface the envelope as
+       an error so the panel prints the refusal in its notice line;
+       production never sends it (refusals there are non-200). */
+    if (out && out.demo === true && out.error) { const e = new Error(out.error); e.payload = out; throw e; }
     return out;
   }
   async function loadAll() {

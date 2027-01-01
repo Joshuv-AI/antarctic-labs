@@ -718,6 +718,12 @@ window.CIPanelKit = (function () {
   // opener here so CIBriefDetail.openGroup can drive it from another
   // panel (the Instability detail's cross-links).
   var liveBody = null, liveOpen = null;
+  // Last rendered section/select, kept for parity with the instability
+  // module's lastRoot/lastPayload pattern. Declared here (fix lane 1,
+  // P-1): the render below assigns these, and under 'use strict' the
+  // undeclared assignment threw "lastSection is not defined", killing
+  // the whole Groups tab (and the instability cross-link into it).
+  var lastSection = null, lastSel = null;
   if (window.CIBriefDetail) {
     window.CIBriefDetail.openGroup = function (countryName, groupId) {
       if (!liveBody || !liveOpen) return;
@@ -1065,11 +1071,22 @@ window.CIPanels['regions'] = {
       const c = document.createElement('span'); c.className = 'pn-reg-chip ' + (cls || '');
       c.textContent = text; if (title) c.title = title; return c;
     }
+    /* Relative time (fix lane 1, T-2): story.ageMin was computed by the
+       server against ITS build time, so a snapshot payload read "1m ago"
+       forever. When the payload carries an as-of, ages are recomputed
+       against that as-of — the snapshot's own clock — never the
+       visitor's now. Live payloads (as-of ≈ now) are unaffected. */
+    var payloadAsOf = payload && payload.asOf ? Date.parse(payload.asOf) : null;
     function relTime(story) {
-      if (story.ageMin == null) return story.time ? new Date(story.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-      if (story.ageMin < 60) return story.ageMin + 'm ago';
-      if (story.ageMin < 1440) return Math.floor(story.ageMin / 60) + 'h ' + (story.ageMin % 60) + 'm ago';
-      return Math.floor(story.ageMin / 1440) + 'd ago';
+      var ageMin = story.ageMin;
+      if (payloadAsOf && story.time) {
+        var t = Date.parse(story.time);
+        if (isFinite(t)) ageMin = Math.max(0, Math.round((payloadAsOf - t) / 60000));
+      }
+      if (ageMin == null) return story.time ? new Date(story.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+      if (ageMin < 60) return ageMin + 'm ago';
+      if (ageMin < 1440) return Math.floor(ageMin / 60) + 'h ' + (ageMin % 60) + 'm ago';
+      return Math.floor(ageMin / 1440) + 'd ago';
     }
     function gradeCls(cred) {
       if (cred == null) return 'pn-reg-grade-none';
@@ -1810,12 +1827,30 @@ window.CIPanels['livenews'] = {
     const channels = all.filter(c => c && c.channelId && c.embedUrl);
     el.textContent = '';
 
+    /* Probe-age honesty (fix lane 1, T-3): a "live" confirmation is only
+       as current as its probe. When the newest probe behind this payload
+       is hours old (a snapshot, or a stalled prober), the surface says
+       WHEN it was confirmed and that it has not been re-checked since —
+       it never presents a dated confirmation as happening now. Age is
+       measured against the payload's own as-of when it carries one. */
+    const probeClock = body.asOf ? Date.parse(body.asOf) : Date.now();
+    function probeAgeH(c) {
+      if (!c || !c.probedAt) return null;
+      const t = Date.parse(c.probedAt);
+      if (!isFinite(t) || !isFinite(probeClock)) return null;
+      return Math.max(0, (probeClock - t) / 3600e3);
+    }
+    function probeStale(c) { const h = probeAgeH(c); return h != null && h > 6; }
+
     const head = document.createElement('div');
     head.className = 'pn-live-head';
     const liveCount = channels.filter(c => c.liveNow === true && !c.embedBlocked).length;
-    head.textContent = liveCount > 0
-      ? liveCount + ' of ' + channels.length + ' channels confirmed live at last probe.'
-      : 'No channel confirmed live at last probe — tabs show standby states; a stream may still be running unconfirmed.';
+    const freshLive = channels.filter(c => c.liveNow === true && !c.embedBlocked && !probeStale(c)).length;
+    head.textContent = freshLive > 0
+      ? freshLive + ' of ' + channels.length + ' channels confirmed live at last probe.'
+      : liveCount > 0
+        ? liveCount + ' of ' + channels.length + ' channels were live at the last probe — that probe is dated (see the channel note); nothing here has been re-checked since.'
+        : 'No channel confirmed live at last probe — tabs show standby states; a stream may still be running unconfirmed.';
     el.appendChild(head);
 
     if (body.asOf) {
@@ -1874,9 +1909,11 @@ window.CIPanels['livenews'] = {
       status.appendChild(badge(c));
       const note = document.createElement('span');
       note.className = 'pn-live-status-note';
-      note.textContent = c.liveNow === true
-        ? 'Live confirmed ' + (c.probedAt ? window.CIHumanTime(c.probedAt) : 'at last probe') + '. Press play in the player to watch.'
-        : 'STANDBY — no live stream confirmed' + (c.probedAt ? ' (last probe ' + window.CIHumanTime(c.probedAt) + ')' : '') + '. The player shows the channel\u2019s current stream if one is running.';
+      note.textContent = c.liveNow === true && probeStale(c)
+        ? 'Was live when probed ' + window.CIHumanTime(c.probedAt) + ' — not re-checked since, so it is not confirmed live now. Press play in the player to watch.'
+        : c.liveNow === true
+          ? 'Live confirmed ' + (c.probedAt ? window.CIHumanTime(c.probedAt) : 'at last probe') + '. Press play in the player to watch.'
+          : 'STANDBY — no live stream confirmed' + (c.probedAt ? ' (last probe ' + window.CIHumanTime(c.probedAt) + ')' : '') + '. The player shows the channel\u2019s current stream if one is running.';
       status.appendChild(note);
     }
 
@@ -1885,6 +1922,9 @@ window.CIPanels['livenews'] = {
       if (c.embedBlocked) {
         b.className = 'pn-live-badge blocked';
         b.textContent = 'EMBED BLOCKED';
+      } else if (c.liveNow === true && probeStale(c)) {
+        b.className = 'pn-live-badge standby';
+        b.textContent = 'LIVE AT LAST PROBE';
       } else if (c.liveNow === true) {
         b.className = 'pn-live-badge live';
         b.textContent = '\u25CF LIVE';
@@ -2040,12 +2080,32 @@ window.CIPanels['energy'] = {
     return new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
+  /* Photo URL repair (fix lane 1, P-2): some harvested records carry a
+     mangled photoUrl — schemeless ("www.fbi.gov/…"), host-truncated
+     (".fbi.gov/…", "/www.fbi.gov/…") or host-relative ("wanted/…") —
+     which a browser resolves against this origin and kills, so every
+     photo fell back to initials. Normalize anything recognisable to an
+     absolute https URL before it reaches <img src>; a well-formed
+     absolute URL passes through untouched. */
+  function photoUrl(u) {
+    if (typeof u !== 'string') return u;
+    var s = u.trim();
+    if (!s) return u;
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.indexOf('//') === 0) return 'https:' + s;
+    s = s.replace(/^\/+/, '');
+    if (/^www\./i.test(s)) return 'https://' + s;
+    if (/^\.?fbi\.gov\//i.test(s)) return 'https://www.' + s.replace(/^\./, '');
+    if (/^wanted\//i.test(s)) return 'https://www.fbi.gov/' + s;
+    return u;
+  }
+
   function recordRow(r) {
     var row = el('div', 'pn-wd-row');
     var photo = el('div', 'pn-wd-photo');
     if (r.photoUrl) {
       var img = document.createElement('img');
-      img.src = r.photoUrl; img.alt = ''; img.loading = 'lazy';
+      img.src = photoUrl(r.photoUrl); img.alt = ''; img.loading = 'lazy';
       img.onerror = function () { photo.classList.add('pn-wd-photo-none'); photo.textContent = initials(r.name); };
       photo.appendChild(img);
     } else {

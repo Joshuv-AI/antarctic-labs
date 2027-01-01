@@ -77,7 +77,7 @@
     return '<div class="dc-feed" data-feed="' + esc(feed.id) + '">' +
       '<div class="dc-feed-media"></div>' +
       (nofeed ? '<div class="dc-feed-nofeed"><div class="t">NO LIVE FEED</div><div class="s">' + esc(feed.note || '') +
-        '<br>Detection overlay is reserved over this stage — no model is installed in Phase 0.</div></div>' : '') +
+        '<br>Detection overlay is reserved over this stage — no detection model is installed in this build.</div></div>' : '') +
       '<canvas class="dc-feed-overlay" width="16" height="9"></canvas>' +
       '<span class="dc-feed-chip">SIM FEED</span></div>';
   }
@@ -307,7 +307,7 @@
     var h = '<div class="dc-dock"><div class="dc-p-head" style="font-size:10.5px">CONTROL — ' + esc(a.id) +
       ' <span class="dc-st ' + (ctrl ? 'ok' : 'off') + '">' + (ctrl ? 'CONTROL LIVE · SIM' : 'MONITOR ONLY') + '</span></div>';
     if (!ctrl) {
-      h += '<p style="font-size:11.5px;color:var(--dim);line-height:1.55;margin:8px 0">The console is monitor-only. Taking control is a raised mode: hold the button; the strip flips and command controls appear. Simulator aircraft only in Phase 0.</p>' +
+      h += '<p style="font-size:11.5px;color:var(--dim);line-height:1.55;margin:8px 0">The console is monitor-only. Taking control is a raised mode: hold the button; the strip flips and command controls appear. Simulator aircraft only — no real aircraft can be controlled from this build.</p>' +
         '<button class="dc-btn gold" data-hold="grant" data-ac="' + esc(a.id) + '">HOLD TO TAKE CONTROL</button>';
     } else {
       h += '<div class="dc-holdwrap" style="margin-top:10px">' +
@@ -328,7 +328,7 @@
           '<button class="dc-btn ghost" data-discard="' + esc(a.id) + '">DISCARD</button></div></div>';
       }
       h += '<div class="dc-kill"><div class="kt">MOTOR STOP — FENCED · SIMULATOR ONLY IN PHASE 0</div>' +
-        '<p>Force-disarm. On a real aircraft this drops it. Fenced apart from every other control: type STOP, then hold. Exists against simulators only in Phase 0.</p>' +
+        '<p>Force-disarm. On a real aircraft this drops it. Fenced apart from every other control: type STOP, then hold. Exists against simulators only in this build.</p>' +
         '<span style="display:flex;gap:8px;align-items:center"><input data-killinput="' + esc(a.id) + '" placeholder="STOP" maxlength="4">' +
         '<button class="dc-btn red" data-hold="motorstop" data-ac="' + esc(a.id) + '">HOLD 3S — MOTOR STOP</button></span></div>';
     }
@@ -536,7 +536,7 @@
       var v = r.verdict || {};
       var html;
       if (r.error || !v.word) { html = '<div class="dc-honest">Verdict unavailable — ' + esc(r.error || 'no verdict') + '. No aircraft is connected, so there is no basis aircraft to read a verdict against.</div>' +
-        chk('Fence readbacks — no aircraft', false, true) + chk('120 m ceiling — standing limit', true, false) + chk('Local airspace dataset — not loaded in Phase 0', false, true); }
+        chk('Fence readbacks — no aircraft', false, true) + chk('120 m ceiling — standing limit', true, false) + chk('Local airspace dataset — not loaded in this build', false, true); }
       else {
       var col = v.answer === 'YES' ? 'var(--aurora)' : (v.answer === 'NO' ? '#ff7b7b' : 'var(--amber)');
       html = '<div style="border:1px solid ' + col + ';border-radius:12px;padding:13px 14px;background:rgba(232,240,242,.03)">' +
@@ -546,7 +546,7 @@
           var last = i === v.conditions.length - 1;
           return '<div class="dc-fld"><span class="fl">' + (last ? 'STANDING LINE' : 'CONDITION') + '</span><span class="fv">' + esc(c) + '</span></div>';
         }).join('') +
-        '<div class="dc-honest blue">Named gap: no sourced local airspace dataset (controlled-airspace volumes) is loaded in Phase 0, so no airspace geometry is drawn. The verdict covers only what it lists — fence readbacks and the 120 m ceiling.</div>';
+        '<div class="dc-honest blue">Named gap: no sourced local airspace dataset (controlled-airspace volumes) is loaded in this build, so no airspace geometry is drawn. The verdict covers only what it lists — fence readbacks and the 120 m ceiling.</div>';
       }
       S.airVerdict = { alt: alt, html: html };
       el.innerHTML = html;
@@ -559,7 +559,7 @@
           ' <span class="dim">· ceiling 120 m</span></span><span class="fs">' + (x.connected ? 'READ BACK' : 'OFFLINE') + '</span></div>';
       }).join('') || '<p style="color:var(--dim);font-size:12px">No aircraft.</p>') +
       '<div class="dc-micro" style="margin:12px 0 4px">AUTHORISATION LOG</div>' +
-      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No authorisation requests exist in Phase 0 — simulator aircraft need none. When a real operation needs one, the console hands off to the official channel and records the outcome here. It never grants.</div>';
+      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No authorisation requests exist yet — simulator aircraft need none. When a real operation needs one, the console hands off to the official channel and records the outcome here. It never grants.</div>';
   }
 
   /* ---------- PAYLOAD (DD5-B mosaic + C right rail) ---------- */
@@ -591,12 +591,12 @@
     var models = (S.manifest && S.manifest.models) || [];
     R.innerHTML = '<div class="dc-p-head">PAYLOAD RAIL — ' + esc(a.id) + '</div>' +
       '<div class="dc-micro" style="margin:8px 0 5px">THERMAL — SECOND FEED</div>' +
-      '<div class="dc-feed"><div class="dc-feed-nofeed"><div class="t">NO THERMAL SOURCE</div><div class="s">No thermal feed exists for simulator aircraft in Phase 0. The slot is real; the feed is not invented.</div></div>' +
+      '<div class="dc-feed"><div class="dc-feed-nofeed"><div class="t">NO THERMAL SOURCE</div><div class="s">No thermal feed exists for simulator aircraft in this build. The slot is real; the feed is not invented.</div></div>' +
       '<canvas class="dc-feed-overlay" width="16" height="9"></canvas><span class="dc-feed-chip">SIM FEED</span></div>' +
       '<div class="dc-micro" style="margin:12px 0 4px">GIMBAL / CAMERA CONTROLS</div>' +
-      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No gimbal source in Phase 0 — controls stay absent rather than decorative. When a gimbal reports over MAVLink, its controls mount here and ride this rail (DD5-C).</div>' +
+      '<div style="font-size:12px;color:var(--dim);line-height:1.6">No gimbal source in this build — controls stay absent rather than decorative. When a gimbal reports over MAVLink, its controls mount here and ride this rail .</div>' +
       '<div class="dc-micro" style="margin:12px 0 4px">FLAG QUEUE — DETECTION (LYNX SEAM)</div>' +
-      '<div class="dc-honest">NO FLAGS — detection is NOT INSTALLED in Phase 0 (SIM). Model manifest: ' +
+      '<div class="dc-honest">NO FLAGS — detection is NOT INSTALLED in this build (simulator only). Model manifest: ' +
       (models.length ? models.length + ' model(s) listed' : 'no model listed') +
       '. When the video phase installs a model, detections land here as flags for a human — detection never moves the aircraft.</div>' +
       '<div class="dc-micro" style="margin:12px 0 4px">FRAME CLOCK — SHARED WITH TELEMETRY</div>' +

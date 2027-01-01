@@ -293,7 +293,32 @@
     att.native = false; att.recovered = false;
     setTvStatus(att.via === 'proxy' ? 'LOADING STREAM VIA RELAY…' : 'LOADING STREAM…');
     const url = att.url;
-    const start = () => { const p = v.play(); if (p && p.catch) p.catch(() => setTvStatus('PRESS PLAY ON THE VIDEO TO START', '')); };
+    /* Play-start (fix lane 1, P-3): the channel click IS a user gesture,
+       but the manifest fetch outlives the browser's transient activation,
+       so play() can reject with NotAllowedError and strand the card on
+       "PRESS PLAY ON THE VIDEO TO START" — and the video element itself
+       had no click wiring, so pressing it did nothing either. The status
+       line stays honest, and the video (plus the whole card) is now a
+       working play surface: any click on it retries play/pause. */
+    const start = () => {
+      const p = v.play();
+      if (p && p.catch) p.catch(err => {
+        /* A rejected play() is only news if this attempt is still the
+           live one and the video is actually stuck paused: an
+           AbortError means a newer load superseded this call, and a
+           late rejection can land after 'playing' already fired — in
+           both cases the status line must not contradict the picture. */
+        if (token !== tvToken || !v.paused) return;
+        if (err && err.name === 'AbortError') return;
+        if (err && err.name === 'NotAllowedError') setTvStatus('PRESS PLAY ON THE VIDEO TO START', '');
+        else setTvStatus('PLAYBACK BLOCKED BY THE BROWSER — PRESS PLAY ON THE VIDEO TO RETRY', 'err');
+      });
+    };
+    v.onclick = () => {
+      if (!tvCurrent) return;
+      if (v.paused || v.readyState === 0) start();
+      else v.pause();
+    };
     const advance = () => { if (token !== tvToken) return; tvAttIdx++; tryTvAttempt(); };
     if (window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls({ maxBufferLength: 24 });

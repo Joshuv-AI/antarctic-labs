@@ -37,6 +37,12 @@ const LEGACY_REDIRECTS = {
   "/terminal/docs": "/docs",
   "/terminal/terms": "/terms",
   "/terminal/privacy": "/privacy",
+  // Bare /terminal (2027-01-01, audit W-3): the merged Terminal has no
+  // page of its own — it is the homepage's Terminal view. The bare
+  // path 301s there like every other legacy /terminal/* URL above,
+  // instead of falling through to the styled 404. (The target carries
+  // a query string; Response.redirect handles it as-is.)
+  "/terminal": "/?view=terminal",
 };
 
 // Function / data surfaces that must always pass through untouched.

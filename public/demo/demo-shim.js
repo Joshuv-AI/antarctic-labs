@@ -621,16 +621,40 @@
      the staging path, so the host can only speed the map up, never
      break it. Cutover = this one constant; blank it to revert. */
   var TILE_HOST = 'https://tiles.antarctic-labs.com';
+  /* Session negative cache for the tile host (Fix Lane 2, 2027-01-01 —
+     audit S-5): an archive the host answers 404 for is remembered for
+     the rest of the session and never requested from the host again;
+     later range requests for it are answered locally (synthetic 404,
+     no network). One network 404 per missing archive per session, not
+     one per range request forever. A fresh session retries — the day
+     the archive lands on the host, it serves again with no code
+     change. */
+  var tileHostDead = {};
   function tileHostServe(target, range) {
     if (!TILE_HOST) return null;
     var base = String(target).split('/').pop();
     if (!/\.pmtiles$/.test(base)) return null;
+    if (tileHostDead[base]) return null;
     return realFetch(TILE_HOST + '/maps/' + base, {
       method: 'GET',
       headers: { 'Range': range },
       cache: 'default'
     }).then(function (r) {
       if (r.status === 206 || r.status === 416) return r;
+      if (r.status === 404) {
+        /* Authoritative miss: the range-true host is the demo's
+           archive store — if it has no such archive, the archive does
+           not exist in this demo, and the staged-bundle fallback would
+           only chase two more 404s (bundle copy, then the raw request)
+           on EVERY range request, forever (audit S-5). Return the 404
+           itself: the reader marks the archive missing once, and the
+           negative cache above keeps it from being asked again. Other
+           failures (host down, non-206) still fall back to staging —
+           the host can speed the map up or slow it down, never break
+           an archive it actually holds. */
+        tileHostDead[base] = true;
+        return r;
+      }
       throw new Error('tile host HTTP ' + r.status);
     });
   }
@@ -648,6 +672,11 @@
     return archiveCache[target];
   }
   function pmtilesServe(input, init, target) {
+    /* Session-dead archive (tile host already answered 404): answer
+       locally with a synthetic 404 — no network request at all, so a
+       caller that retries cannot mint fresh 404s in the log. */
+    var deadBase = String(target).split('/').pop();
+    if (tileHostDead[deadBase]) return Promise.resolve(new Response('no such archive', { status: 404 }));
     var range = null;
     try {
       var h = (init && init.headers) || (typeof input !== 'string' && input && input.headers) || null;
@@ -694,6 +723,21 @@
     if (/\.pmtiles$/.test(path)) {
       var pmTarget = inDemo ? u.href : (rel.indexOf('/maps/') === 0 ? BASE + rel.slice(1) : null);
       if (pmTarget) { var ps = pmtilesServe(input, init, pmTarget); if (ps) return ps; }
+    }
+    /* Terrain in the demo (Fix Lane 2, 2027-01-01 — audit S-5): the
+       snapshot carries no terrain tile store, so /api/terrain/tile/*
+       answered the generic demo-miss 404 forever and the board's DEM
+       source never settled (the board now removes that source in demo
+       mode — board.js). Any remaining terrain consumer (the globe's
+       terrain probe) gets the honest no-data answer instead: tiles are
+       204 No Content (no tile data in this demo — not a missing route,
+       not invented elevation), and status reports the store as absent
+       in the endpoint's own shape. No perpetual terrain 404s. */
+    if (rel.indexOf('/api/terrain/tile/') === 0) {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (rel === '/api/terrain/status') {
+      return Promise.resolve(jsonResponse({ demo: true, available: false, tiles: 0, grids: 0, note: 'Terrain store is not part of this demo snapshot.' }));
     }
     if (rel.indexOf('/api/') === 0 || rel === '/api') {
       if (method !== 'GET') return Promise.resolve(jsonResponse(DEMO_WRITE_ERROR));
@@ -990,7 +1034,7 @@
     if (document.getElementById('demo-badge')) return;
     var d = document.createElement('div');
     d.id = 'demo-badge';
-    d.textContent = 'DEMO · LIVE DATA · SAVES NOTHING';
+    d.textContent = 'DEMO · SNAPSHOT · SAVES NOTHING';
     d.title = 'Public demo: reads live sources and published snapshots, but saves nothing — pins, trades and notes reset when you leave. The full system is the desktop app.';
     d.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99999;' +
       'font:600 10px/1.5 "DM Mono",ui-monospace,monospace;letter-spacing:.14em;' +

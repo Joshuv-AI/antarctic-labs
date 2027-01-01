@@ -252,6 +252,14 @@
         '</div>' +
         '<div class="jv-cal-dow">' + DOW.map(function (x) { return '<div>' + x + '</div>'; }).join('') + '</div>' +
         '<div class="jv-cal-grid">' + cells + '</div>' +
+        /* Fresh-store honesty (fix lane 1, P-9): a journal with nothing
+           in it used to render as a bare empty calendar with no word of
+           explanation. Say plainly that no journal has been set up or
+           filled yet, and where trades come from. */
+        ((totals.trades == null || Number(totals.trades) === 0) && !Object.keys(days).length
+          ? '<div class="tp-empty"><div class="tp-empty-title">NO JOURNAL ENTRIES YET</div>' +
+            '<div class="tp-empty-sub">This journal is not set up yet — no trades have been recorded, imported, or made on a paper account, so there is nothing to show. Trades land here from the paper lab, from bots, or from a broker CSV in the IMPORT tab.</div></div>'
+          : '') +
         dayTrades
       );
 

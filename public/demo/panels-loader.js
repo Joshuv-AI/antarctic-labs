@@ -19,7 +19,13 @@
   }
   function badge(f) {
     if (!f || f.state === 'na') return '<span class="today-badge">PANEL</span>';
-    var label = 'FRESH ' + fmtAge(f.ageSec).toUpperCase();
+    /* Age honesty (fix lane 1, T-4): "FRESH 13.4H" is a contradiction —
+       an ok-state payload hours old is not fresh, whatever its source
+       status string says. Past an hour, the badge states the age
+       plainly instead of the word FRESH. */
+    var label = (f.state === 'ok' && f.ageSec != null && f.ageSec > 3600)
+      ? fmtAge(f.ageSec).toUpperCase() + ' OLD'
+      : 'FRESH ' + fmtAge(f.ageSec).toUpperCase();
     if (f.state === 'pending') label = 'WARMING UP';
     else if (f.state === 'disabled') label = 'SOURCE OFF';
     else if (f.state === 'error') label = 'SOURCE ERROR';
@@ -83,6 +89,9 @@
     if (!asOf) return null;
     var f = (p && p.freshness) || {};
     var state = f.state && f.state !== 'ok' && f.state !== 'na' ? ' · ' + String(f.state).toUpperCase() : '';
+    /* T-4 (fix lane 1): an ok-state stamp on hours-old data still names
+       its age — silence read as "current" on the Most Wanted tile. */
+    if (!state && f.state === 'ok' && f.ageSec != null && f.ageSec > 3600) state = ' · ' + fmtAge(f.ageSec).toUpperCase() + ' OLD';
     var div = document.createElement('div');
     div.className = 'ci-asof-stamp';
     div.setAttribute('style', 'font:600 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.75;padding:2px 0 6px;');
