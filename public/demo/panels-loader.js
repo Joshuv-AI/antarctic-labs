@@ -28,7 +28,7 @@
     return '<span class="today-badge tb-' + esc(f.state) + '">' + esc(label) + '</span>';
   }
 
-  /* Item 14 (Joshua Dec 28): the range chips re-filter panels too. The
+  /* Item 14 (the operator Dec 28): the range chips re-filter panels too. The
      loader carries the current window and passes it as ?win= (additive
      server param; absent = all ranges). Panels whose payload answers
      win.applied:false are timeless — they get an honest ALL RANGES note
@@ -65,9 +65,38 @@
   }
 
   /* ---- staged panel tile (used by app.js buildTile for kind 'panel') ---- */
+  /* ---- data-as-of stamp (2026-12-31, S1 / RC-3) ----
+     Board tiles rendered by CIPanelTile carried NO freshness marker at
+     all (only the TODAY stack had badges), so a 2-day-old payload and a
+     2-minute-old one looked identical — the walkthrough's "I can't even
+     tell" defect. Every tile now opens with a visible stamp built from
+     the payload's OWN asOf + freshness state. The stamp never claims
+     fresher than the payload: no asOf in the payload, no stamp. */
+  function humanTime(v) {
+    if (v == null || v === '') return '';
+    var d = (typeof v === 'number') ? new Date(v) : new Date(String(v));
+    if (isNaN(d.getTime())) return String(v);
+    return d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function asOfStamp(p) {
+    var asOf = p && (p.asOf || (p.body && p.body.asOf));
+    if (!asOf) return null;
+    var f = (p && p.freshness) || {};
+    var state = f.state && f.state !== 'ok' && f.state !== 'na' ? ' · ' + String(f.state).toUpperCase() : '';
+    var div = document.createElement('div');
+    div.className = 'ci-asof-stamp';
+    div.setAttribute('style', 'font:600 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.75;padding:2px 0 6px;');
+    div.textContent = 'DATA AS OF ' + humanTime(asOf).toUpperCase() + state;
+    return div;
+  }
+
   window.CIPanelTile = function (hostEl, panelId) {
     hostEl.innerHTML = '<div class="today-absent">Loading panel…</div>';
-    fetchPanel(panelId).then(function (p) { renderInto(hostEl, p); })
+    fetchPanel(panelId).then(function (p) {
+      renderInto(hostEl, p);
+      var stamp = asOfStamp(p);
+      if (stamp && hostEl.firstChild) hostEl.insertBefore(stamp, hostEl.firstChild);
+    })
       .catch(function (e) { hostEl.innerHTML = '<div class="today-absent">Panel unavailable: ' + esc(e.message) + '</div>'; });
   };
 

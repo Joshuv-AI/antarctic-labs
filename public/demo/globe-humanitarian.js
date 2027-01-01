@@ -15,7 +15,7 @@
   var on = false; /* CALM DEFAULT; saved humLayers.v1 wins */
   try { var v = JSON.parse(localStorage.getItem('humLayers.v1') || '{}'); if (typeof v.camps === 'boolean') on = v.camps; } catch (e) {}
   function saveOn() { try { localStorage.setItem('humLayers.v1', JSON.stringify({ camps: on })); } catch (e) {} }
-  /* Zoom gating (Joshua item 15): camp/site points (and their labels)
+  /* Zoom gating (the operator item 15): camp/site points (and their labels)
      → REGION band (B2). The module has no country-level aggregate or
      label layer — the only country text is per-camp card/panel data,
      which is not rendered on the globe — so nothing here stays

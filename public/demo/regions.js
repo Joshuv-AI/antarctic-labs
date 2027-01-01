@@ -183,7 +183,7 @@
   }
   function renderChip() {
     const chip = $('bf-scope-chip'); if (!chip || !state.page) return;
-    /* Pure label (the feed's toggle buttons no longer exist — Joshua,
+    /* Pure label (the feed's toggle buttons no longer exist — the operator,
        Dec 29 evening). While the region anchor holds, the chip names
        the region; once a map gesture releases the anchor, board.js's
        own chip naming takes over again. */
@@ -197,7 +197,7 @@
       state.active = { id: page.region.id };
       state.page = page;
       togglePanel(false);
-      /* Anchor the feed to this region (Joshua, Dec 29 evening): the
+      /* Anchor the feed to this region (the operator, Dec 29 evening): the
          selection at the top re-anchors the local feed; the user's
          first direct map gesture releases it back to viewport-follow. */
       if (window.__crucixBoardFeedScope) window.__crucixBoardFeedScope.anchorRegion();

@@ -1,5 +1,5 @@
 /* GRID CONVERTER PANE (2026-12-30) — Tools suite, Signals group,
- * Form C "The Bench" (Joshua's pick; mocks
+ * Form C "The Bench" (the operator's pick; mocks
  * ux-exploration-2026-12-29/grid-c.png, spec + verified values in
  * grid-options-2026-12-30.md).
  *

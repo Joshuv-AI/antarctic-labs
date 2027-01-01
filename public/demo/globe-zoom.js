@@ -1,4 +1,4 @@
-/* Zoom-gated visibility — the globe governor (Joshua item 15, Dec 28).
+/* Zoom-gated visibility — the globe governor (the operator item 15, Dec 28).
    Every indicator class gets a judged zoom range. Too far out, dense
    catalogs do not render as individual points: they are hidden, or
    thinned to a top tier, per class. Core situational layers (events,

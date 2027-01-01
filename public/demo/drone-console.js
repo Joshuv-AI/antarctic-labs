@@ -266,7 +266,12 @@
     });
 
     var a = sel();
-    if (!a) { R.innerHTML = '<div class="dc-p-head">AIRCRAFT</div><p style="color:var(--dim);font-size:12px;line-height:1.6">Select an aircraft from the register.</p>'; return; }
+    if (!a) { R.innerHTML = '<div class="dc-p-head">AIRCRAFT</div>' +
+      '<div class="dc-honest">NO AIRCRAFT CONNECTED — connect an aircraft, select one from the register, or register a simulator aircraft to fly it here.</div>' +
+      '<div class="dc-feed-nofeed" style="position:relative;inset:auto;min-height:120px;border:1px dashed var(--hair);border-radius:10px;margin-top:10px"><div style="font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--faint)">VIDEO FEED</div><div style="font-size:12px;color:var(--dim)">No feed — nothing is connected.</div></div>' +
+      '<div class="dc-statgrid" style="margin-top:10px"><div class="dc-sg"><div class="sv">—</div><div class="sl">ALT AGL</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">GROUND SPEED</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">HEADING</div></div><div class="dc-sg"><div class="sv">—</div><div class="sl">GPS SATS</div></div></div>' +
+      '<div class="dc-fld"><span class="fl">MODE</span><span class="fv">—</span><span class="fs">MAVLINK</span></div>' +
+      '<div class="dc-fld"><span class="fl">BATTERY</span><span class="fv">—</span><span class="fs">NO AIRCRAFT</span></div>'; return; }
     var reg = regOf(a.id);
     var feed = (a.feeds && a.feeds[0]) || { id: 'main', state: 'none', note: 'No feed record' };
     var h2 = '<div class="dc-p-head">' + esc(a.id) + ' · ' + esc(a.name) + ' <span class="dc-st sim">SIM</span> ' + stChip(a) + '</div>' +
@@ -437,7 +442,13 @@
   }
   function renderMissions() {
     var L = $('dc-left'), R = $('dc-right'), a = sel();
-    if (!a) { L.innerHTML = '<div class="dc-p-head">MISSION PLANNING</div><p style="color:var(--dim);font-size:12px">Select an aircraft in FLEET first.</p>'; R.innerHTML = ''; return; }
+    if (!a) { L.innerHTML = '<div class="dc-p-head">MISSION — PLAN</div>' +
+      '<div class="dc-honest">NO AIRCRAFT CONNECTED — connect or register an aircraft before planning. The planner below is shown in full; START stays blocked until an aircraft accepts a plan.</div>' +
+      '<label class="dc-lab">SURVEY BLOCK SIZE (M)</label><input class="dc-inp wide" type="number" value="240" disabled>' +
+      '<label class="dc-lab">SURVEY ALTITUDE (M AGL)</label><input class="dc-inp wide" type="number" value="45" disabled>' +
+      '<div style="margin-top:11px;display:flex;gap:8px;flex-wrap:wrap"><button class="dc-btn ghost" disabled>GENERATE BLOCK</button><button class="dc-btn" disabled>START — BLOCKED: NO AIRCRAFT</button></div>' +
+      '<div class="dc-micro" style="margin:12px 0 4px">PLANNED LEGS</div><div style="font-size:12px;color:var(--dim)">None — no plan exists without an aircraft.</div>';
+      R.innerHTML = '<div class="dc-p-head">MISSION STATE</div><div class="dc-fld"><span class="fl">STATE</span><span class="fv">NO AIRCRAFT</span><span class="fs">—</span></div><div class="dc-fld"><span class="fl">UPLOADED ITEMS</span><span class="fv">0</span><span class="fs">READ BACK</span></div>'; return; }
     var m = a.mission || { state: 'none', uploadedItems: null };
     var plan = S.plan && S.plan.aircraft === a.id ? S.plan : null;
     L.innerHTML = '<div class="dc-p-head">MISSION — PLAN <span class="sub">' + esc(a.id) + ' · SIM</span></div>' +
@@ -508,17 +519,27 @@
   function renderAirspace() {
     var L = $('dc-left'), R = $('dc-right'), a = sel();
     var alt = S.planAlt;
+    /* Fix pass I2: the 1.5 s refresh re-renders this tab, and the old
+       code reset the verdict to "Reading the verdict…" on every cycle —
+       on a loaded box the refetch starves and the panel sits in the
+       loading line more often than not. The last verdict for the same
+       ceiling now stays on screen while the refresh lands; the loading
+       line shows only when no verdict for this ceiling exists yet. */
+    var cached = (S.airVerdict && S.airVerdict.alt === alt) ? S.airVerdict.html : null;
     L.innerHTML = '<div class="dc-p-head">AIRSPACE — VERDICT FIRST</div>' +
       '<label class="dc-lab">PLANNED CEILING (M AGL)</label><input class="dc-inp wide" id="dc-a-alt" type="number" value="' + alt + '" min="10" max="400">' +
-      '<div id="dc-verdict" style="margin-top:12px"><p style="color:var(--dim);font-size:12px">Reading the verdict…</p></div>';
+      '<div id="dc-verdict" style="margin-top:12px">' + (cached || '<p style="color:var(--dim);font-size:12px">Reading the verdict…</p>') + '</div>';
     $('dc-a-alt').addEventListener('change', function () { S.planAlt = parseFloat(this.value) || 45; renderAirspace(); });
     api('/api/drones/airspace?alt=' + encodeURIComponent(alt)).then(function (r) {
       if (S.tab !== 'airspace') return;
       var el = $('dc-verdict'); if (!el) return;
       var v = r.verdict || {};
-      if (r.error || !v.word) { el.innerHTML = '<div class="dc-honest">Verdict unavailable — ' + esc(r.error || 'no verdict') + '</div>'; return; }
+      var html;
+      if (r.error || !v.word) { html = '<div class="dc-honest">Verdict unavailable — ' + esc(r.error || 'no verdict') + '. No aircraft is connected, so there is no basis aircraft to read a verdict against.</div>' +
+        chk('Fence readbacks — no aircraft', false, true) + chk('120 m ceiling — standing limit', true, false) + chk('Local airspace dataset — not loaded in Phase 0', false, true); }
+      else {
       var col = v.answer === 'YES' ? 'var(--aurora)' : (v.answer === 'NO' ? '#ff7b7b' : 'var(--amber)');
-      el.innerHTML = '<div style="border:1px solid ' + col + ';border-radius:12px;padding:13px 14px;background:rgba(232,240,242,.03)">' +
+      html = '<div style="border:1px solid ' + col + ';border-radius:12px;padding:13px 14px;background:rgba(232,240,242,.03)">' +
         '<div style="font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--faint)">VERDICT — BASIS AIRCRAFT ' + esc(r.basis || '—') + '</div>' +
         '<div style="font-size:17px;font-weight:800;letter-spacing:.04em;color:' + col + ';margin-top:3px">' + esc(v.word) + '</div></div>' +
         (v.conditions || []).map(function (c, i) {
@@ -526,6 +547,9 @@
           return '<div class="dc-fld"><span class="fl">' + (last ? 'STANDING LINE' : 'CONDITION') + '</span><span class="fv">' + esc(c) + '</span></div>';
         }).join('') +
         '<div class="dc-honest blue">Named gap: no sourced local airspace dataset (controlled-airspace volumes) is loaded in Phase 0, so no airspace geometry is drawn. The verdict covers only what it lists — fence readbacks and the 120 m ceiling.</div>';
+      }
+      S.airVerdict = { alt: alt, html: html };
+      el.innerHTML = html;
     });
     var fleet = S.fleet || [];
     R.innerHTML = '<div class="dc-p-head">VOLUMES IN FORCE — READ BACK</div>' +
@@ -541,7 +565,12 @@
   /* ---------- PAYLOAD (DD5-B mosaic + C right rail) ---------- */
   function renderPayload() {
     var L = $('dc-left'), R = $('dc-right'), a = sel();
-    if (!a) { L.innerHTML = '<div class="dc-p-head">PAYLOAD</div><p style="color:var(--dim);font-size:12px">Select an aircraft in FLEET first.</p>'; R.innerHTML = ''; return; }
+    if (!a) { var g0 = ''; for (var gi = 0; gi < 140; gi++) g0 += '<i></i>';
+      L.innerHTML = '<div class="dc-p-head">PAYLOAD — COVERAGE</div>' +
+      '<div class="dc-honest">NO AIRCRAFT CONNECTED — the coverage mosaic fills only where an aircraft has actually flown. Connect or register an aircraft to start a mosaic.</div>' +
+      '<div class="dc-statgrid"><div class="dc-sg"><div class="sv">0.00<small> ha</small></div><div class="sl">COVERED — FLOWN ONLY</div></div><div class="dc-sg"><div class="sv">0</div><div class="sl">TRACK POINTS</div></div><div class="dc-sg"><div class="sv">0</div><div class="sl">CELLS · 25 M</div></div></div>' +
+      '<div class="dc-mosaic" style="grid-template-columns:repeat(14,1fr);margin-top:10px">' + g0 + '</div>';
+      R.innerHTML = '<div class="dc-p-head">PAYLOAD — FEEDS</div><div class="dc-fld"><span class="fl">MAIN FEED</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div><div class="dc-fld"><span class="fl">THERMAL</span><span class="fv">NONE</span><span class="fs">NO AIRCRAFT</span></div>'; return; }
     var cov = a.coverage || { cells: [], covered: 0, cellM: 25 };
     var cellM = cov.cellM || 25, cols = 14, rows = 10, grid = '';
     var covered = {};

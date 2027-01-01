@@ -1,4 +1,4 @@
-/* FIELD PLANNER — daughter-board client (experimental, Joshua 2026-12-28).
+/* FIELD PLANNER — daughter-board client (experimental, the operator 2026-12-28).
    One panel, three sections: STOPS / ROUTE / ALONG THE WAY. Build a trip
    from the board's own marked items (or dropped pins), get PRIMARY + up to
    two ALTERNATE routes from the server (src/planner.js, OSRM), and read
@@ -10,7 +10,7 @@
    touching the page. Removal: delete this file + board-plan.css + the two
    tags in board.html.
 
-   MARKUP INTERPLAY (Joshua 2026-12-28 3:20 AM): the trip's routes render as
+   MARKUP INTERPLAY (the operator 2026-12-28 3:20 AM): the trip's routes render as
    a persistent MapLibre layer set (fp-* layers) that does NOT depend on
    this panel being open — closing the panel never clears the lines, so a
    markup layer can draw over the comparison. While markup mode is active

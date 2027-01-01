@@ -1,4 +1,4 @@
-/* BOARD MARKUP — the operator's own ink on a daughter board (Joshua,
+/* BOARD MARKUP — the operator's own ink on a daughter board (the operator,
    2026-12-28, Apple-Markup spirit). A MODE, not a screen: entering it
    changes nothing else on the board — route plans, alternates, the PLAN
    panel and every layer stay exactly as they were; ink renders above the

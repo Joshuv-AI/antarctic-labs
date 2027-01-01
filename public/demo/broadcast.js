@@ -320,6 +320,29 @@
       const chans = d.records || [];
       note.textContent = d.total.toLocaleString() + ' channels with streams · ' + (d.newsTotal || 0).toLocaleString() + ' news. Click a channel to watch — one stream at a time.';
       renderListBody(chans.map(channelRow), 'No channels in the catalog for this view yet.');
+      /* Picked MEDIA form (fix pass I1): option-3 side-panel list + the
+         option-2 SIX-GRID, collapsible, merged — the grid leads, the list
+         follows; the toggle folds the grid away. */
+      var body = $('bc-list-body');
+      if (body && chans.length) {
+        var grid = document.createElement('div'); grid.className = 'bc-grid';
+        chans.slice(0, 6).forEach(function (ch) {
+          var t = document.createElement('button'); t.type = 'button'; t.className = 'bc-grid-tile';
+          t.innerHTML = (ch.logo ? '<img src="' + esc(ch.logo) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + esc(ch.name);
+          t.addEventListener('click', () => playTv(ch));
+          grid.appendChild(t);
+        });
+        var tog = document.createElement('button'); tog.type = 'button'; tog.className = 'bc-grid-toggle';
+        tog.textContent = 'SIX-GRID ▾'; tog.setAttribute('aria-expanded', 'true');
+        tog.addEventListener('click', function () {
+          var openNow = grid.style.display !== 'none';
+          grid.style.display = openNow ? 'none' : '';
+          tog.textContent = openNow ? 'SIX-GRID ▸' : 'SIX-GRID ▾';
+          tog.setAttribute('aria-expanded', String(!openNow));
+        });
+        body.insertBefore(grid, body.firstChild);
+        body.insertBefore(tog, grid);
+      }
     } catch (e) {
       note.textContent = 'Catalog request failed (' + e.message + ').';
       renderListBody([], 'Could not load the TV catalog.');

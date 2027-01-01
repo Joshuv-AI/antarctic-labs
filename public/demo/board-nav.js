@@ -5,7 +5,7 @@
    via /api/nav/*. Removal: delete this file + nav.css + the two tags in
    board.html; the server lanes are independently removable.
 
-   IN-ROUTE LAW (Joshua, Dec 29): starting a route makes it the ACTIVE
+   IN-ROUTE LAW (the operator, Dec 29): starting a route makes it the ACTIVE
    PLAN — a state, not a screen. The dashboard stays fully alive; guidance
    shrinks to the compact HUD; the operator may pan/zoom/click anywhere
    without disturbing the route; the HUD fades back while exploring and
@@ -23,7 +23,7 @@
   const fmtDur = s => { if (s == null) return '—'; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(m).padStart(2, '0') : m + ' min'; };
   const fmtAge = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
   const params = new URLSearchParams(location.search);
-  const boardId = params.get('id') || 'sanford-500';
+  const boardId = params.get('id') || 'new-york-25';
 
   /* project a point onto a [lon,lat] polyline -> {distKm, alongKm} (client
      mirror of src/navsafe.js projectAlong; same equirectangular math) */
@@ -1152,19 +1152,8 @@
         setTimeout(() => openPlace(pl), 700);
       }
     }
-    /* board -> globe continuity control */
-    const head = document.querySelector('#nav-panel .nav-head');
-    if (head && !$('nav-globe')) {
-      const b = document.createElement('button');
-      b.id = 'nav-globe'; b.className = 'nav-tab'; b.innerHTML = IC_GLOBE + ' Globe';
-      b.title = 'View this place on the globe — the view carries over';
-      b.onclick = () => {
-        const c = map().getCenter();
-        localStorage.setItem('ci.nav.globeTarget', JSON.stringify({ lat: c.lat, lon: c.lng, zoom: map().getZoom(), t: Date.now() }));
-        location.href = '/';
-      };
-      head.insertBefore(b, $('nav-close'));
-    }
+    /* Globe button REMOVED from Navigate (finding 28, the operator — unconditional).
+       It ran location.href='/' and ejected demo visitors to the homepage. */
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 

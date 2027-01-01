@@ -1,4 +1,4 @@
-// UNDER THE HOOD — the layered C→A→B surface (2026-12-30, Joshua's decision:
+// UNDER THE HOOD — the layered C→A→B surface (2026-12-30, the operator's decision:
 // the layered form over Hood B outright).
 //
 //   Layer C — ALWAYS-ON, IN THE PANELS (this file, on board.html):

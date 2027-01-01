@@ -29,7 +29,7 @@
   try { on = JSON.parse(localStorage.getItem('railLayers.v1') || '{}'); } catch (e) { on = {}; }
   SETS.forEach(function (s) { if (typeof on[s.key] !== 'boolean') on[s.key] = s.def; });
   function saveOn() { try { localStorage.setItem('railLayers.v1', JSON.stringify(on)); } catch (e) {} }
-  /* Zoom gating (Joshua item 15): station points + labels are a
+  /* Zoom gating (the operator item 15): station points + labels are a
      metro-scale read → METRO band (B3). This module carries NO rail
      line geometry (lines are board-scale by design, see header), so
      there is no line layer here to floor at B2. */

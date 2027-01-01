@@ -5,7 +5,7 @@
  * no drawer, no trace. On plug-in it appears, openable, with the mesh
  * layers already active on the map (board-mesh.js / globe-mesh.js).
  *
- * PRIMARY INPUT PATH (Joshua lock-in): MARKUP — draw a stretch or
+ * PRIMARY INPUT PATH (the operator lock-in): MARKUP — draw a stretch or
  * circle an area on the map, pick a preset tag + qualifiers from
  * dropdowns (no typing), send. The packet is geometry + tag codes;
  * receivers render band/wash + chip from codes alone, in any language.

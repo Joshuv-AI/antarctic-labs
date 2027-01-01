@@ -141,7 +141,7 @@
     if (!sec) { sec = document.createElement('div'); sec.id = 'uni-lp-sec'; body.appendChild(sec); }
     sec.innerHTML = panelHtml();
   }
-  /* Zoom gating (Joshua item 15): the globe carries ONLY the ranked
+  /* Zoom gating (the operator item 15): the globe carries ONLY the ranked
      tier (190 gold chips) — this layer's capitals-tier: visible from
      CONTINENT band (B1) down, hidden at full-global (B0) where 190
      chips still clutter. Labels (top 25) ride the same band. */

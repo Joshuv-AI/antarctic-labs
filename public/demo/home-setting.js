@@ -4,7 +4,7 @@
    modules keep. Semantics:
      - key ABSENT  -> the setting has never been touched: the effective
        home is the edition seed reported by GET /api/health
-       (homeDefault). PERSONAL edition seeds the operator's home;
+       (homeDefault). OPERATOR edition seeds the operator's home;
        PUBLIC seeds null — a fresh public install has NO home.
      - key = {"home": {...}} -> the user's own home (set via CIHome.set).
      - key = {"home": null}  -> the user explicitly cleared home; the

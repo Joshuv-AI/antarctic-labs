@@ -63,7 +63,7 @@
     }
     return INSETS;
   }
-  /* Header clearance (Joshua, 2026-12-29): the header owns its strip
+  /* Header clearance (the operator, 2026-12-29): the header owns its strip
    * outright — top-anchored tiles start below the header's FULL
    * rendered height plus a clean gap. The old fixed 76px board inset
    * was a guess: any header growth (taller controls, a wrapped row, a
@@ -702,7 +702,7 @@
     if (sel.hasAttribute('data-no-theme')) return;
     /* A hidden select is an internal driver, not a control — never mirror
        it. (This is what leaked the board page's hidden #board-switch into
-       the top bar as a visible "Sanford 500" dropdown next to REGIONS:
+       the top bar as a visible "the home board" dropdown next to REGIONS:
        the native select was hidden, its themed mirror was not.) */
     if (sel.hidden) return;
     var btn = document.createElement('button');

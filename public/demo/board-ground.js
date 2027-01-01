@@ -1,6 +1,6 @@
 'use strict';
 /* BOARD GROUND (2026-12-30) — AlphaEarth ground intelligence on the flat
- * board, per Joshua's locked mock selections (alphaearth-mocks INDEX):
+ * board, per the operator's locked mock selections (alphaearth-mocks INDEX):
  *   D1-C  "Ground change" layer in the Layers panel (NEW tag) + a
  *         bottom-centre TIMELINE SCRUBBER over the year pairs.
  *   D2-C  the pack (region) panel: change score + surface movement in

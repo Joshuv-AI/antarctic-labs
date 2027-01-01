@@ -1,5 +1,5 @@
 /* DEBRIEF C — THE WATCH, REPLAYED (2026-12-30). The session-timeline
-   debrief panel, built to Joshua's photographed Debrief C pick. This is
+   debrief panel, built to the operator's photographed Debrief C pick. This is
    NOT the location brief (public/debrief.js + GET /api/debrief, which
    stays exactly as it is): this is the watch itself, replayed — the
    auto-collected journal (public/watch-journal.js + /api/watch) rendered

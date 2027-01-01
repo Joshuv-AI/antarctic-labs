@@ -1,12 +1,12 @@
 /* STRATEGY VIEW — the workshop (terminal evolution, Wave B rebuild,
-   2026-12-29). Registers window.TERM_VIEWS.strategy. Everything Joshua
+   2026-12-29). Registers window.TERM_VIEWS.strategy. Everything the operator
    ordered for this tab lives here: build a strategy from the indicator
    catalog, save it to the library, backtest it (single / batch sweep /
    walk-forward), keep every run in History, compare runs, condense a
    strategy's history, import other tools' results, and deploy a saved
    strategy to a paper account.
 
-   UI LAW (Joshua): simple surface — symbol / timeframe / RUN stay on
+   UI LAW (the operator): simple surface — symbol / timeframe / RUN stay on
    top; everything deep (risk, sizing, fees, batch, walk-forward) sits
    behind ADVANCED collapsibles.
 

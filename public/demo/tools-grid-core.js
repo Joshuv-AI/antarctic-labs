@@ -5,7 +5,7 @@
 // GRID CONVERTER CORE (2026-12-30) — coordinate conversion between
 // decimal lat/lon, DMS, MGRS, Maidenhead and Plus Codes (Open
 // Location Code), for the Tools suite's Grid Converter (Signals
-// group, Form C "The Bench" — Joshua's pick). BASE only, fully
+// group, Form C "The Bench" — the operator's pick). BASE only, fully
 // offline: the whole tool is arithmetic on published standards
 // (WGS84 / UTM series, the Maidenhead locator system, the Open
 // Location Code spec). No model, no network, no AI tier.
@@ -45,7 +45,7 @@ function rat(num, den) {
 }
 function decToRat(x) {
   // Exact rational from the number's shortest round-trip decimal
-  // string — String(28.8129) is "28.8129", so the fraction is the
+  // string — String(40.7128) is "40.7128", so the fraction is the
   // typed decimal exactly, not the double's binary expansion.
   let s = String(x);
   let neg = false;
@@ -476,7 +476,7 @@ function parsePlusCode(str) {
 // Maidenhead, Plus — with the cell size carried on the result so
 // the pane can say so), or null when the paste matches nothing —
 // an unrecognised paste changes nothing and the pane says what it
-// couldn't read. Compound Plus Codes ("RM7H+526 Sanford, Florida")
+// couldn't read. Compound Plus Codes ("a compound Plus Code with a locality name")
 // need a locality lookup and are honestly NOT detected offline.
 function detect(input) {
   if (input == null) return null;

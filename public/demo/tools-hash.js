@@ -273,7 +273,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HashCore;
 if (typeof window !== 'undefined') window.CIHashCore = HashCore;
 
 /* ---------- File Hash Checker pane (Infrastructure; fully on-device) ----------
- * Pane form: Option B "The Bench" — Joshua's pick, 2026-12-30
+ * Pane form: Option B "The Bench" — the operator's pick, 2026-12-30
  * (hash-options-2026-12-30.md). A bench of up to five files, one
  * compare field applied to the selected row, MATCH / NO MATCH
  * verdict. Files are streamed through the hashers in chunks on this

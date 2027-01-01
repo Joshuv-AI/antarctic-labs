@@ -374,7 +374,7 @@
     if (!sec) { sec = document.createElement('div'); sec.id = 'sites-lp-sec'; body.appendChild(sec); }
     sec.innerHTML = panelHtml();
   }
-  /* Zoom gating (Joshua item 15): bulk catalogs (ancient 107k, military
+  /* Zoom gating (the operator item 15): bulk catalogs (ancient 107k, military
      107k, bunkers 101k, archaeology 81k) render as individual points only
      from REGION band down (B3, camera < 800 km) — at continent zoom they
      were the frame-145 mush. Small named classes keep their icon chips one

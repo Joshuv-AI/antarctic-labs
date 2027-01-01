@@ -1,4 +1,4 @@
-// SYSTEM SWITCH — Central Intelligence ⇄ Terminal (Joshua, 2026-12-28).
+// SYSTEM SWITCH — Central Intelligence ⇄ Terminal (the operator, 2026-12-28).
 // One button in the top bar flips the whole interface between the two
 // systems. The active system persists in localStorage ('ci-active-system');
 // each page's <head> carries a 3-line boot check that lands a reload on

@@ -288,7 +288,7 @@
     sec.innerHTML = panelHtml();
     body.appendChild(sec);
   }
-  /* Zoom gating (Joshua item 15): satellite glyphs are sparse and ARE
+  /* Zoom gating (the operator item 15): satellite glyphs are sparse and ARE
      the headline layer — always visible at every band (their class
      toggles still govern them), station labels ride with them.
      Spaceport chips are a named top tier → CONTINENT band (B1).

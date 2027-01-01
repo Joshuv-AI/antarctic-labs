@@ -1,4 +1,4 @@
-/* Wikipedia-style cross-links (Joshua item 16, Dec 28) + entity store client.
+/* Wikipedia-style cross-links (the operator item 16, Dec 28) + entity store client.
    Text rendered on the parent surface — Intel feed titles, story detail,
    the BRIEF card, the location debrief, rail/TODAY panels — is scanned for
    names the system has marked on the map (places, bases, sites, airports,

@@ -5,7 +5,7 @@
 'use strict';
 /* BAND CONDITIONS CORE (2026-12-30) — the propagation ESTIMATE engine
  * behind the Band Conditions tool (Tools suite, Signals group; form =
- * Option C "The Clock", Joshua's pick — see
+ * Option C "The Clock", the operator's pick — see
  * ux-exploration-2026-12-29/band-options-2026-12-30.md, whose
  * data-inputs audit is binding).
  *

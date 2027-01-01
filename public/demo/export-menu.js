@@ -1,5 +1,5 @@
 // ZERO LOCK-IN EXPORT — client component (Finance Terminal finalize
-// package 1, item 5, LOCKED by Joshua 2026-12-29).
+// package 1, item 5, LOCKED by the operator 2026-12-29).
 //
 // ONE export affordance everywhere: a small "EXPORT ▾" menu offering
 // CSV / JSON (ICS where the surface is calendar events), with the

@@ -1,4 +1,4 @@
-/* FOOTER ALERT BAR — fidelity item A10 (Joshua's pick, 2026-12-29).
+/* FOOTER ALERT BAR — fidelity item A10 (the operator's pick, 2026-12-29).
    The tucked bottom footer alert bar from the selected composite:
    the board's top alert on the left, the system-state line on the
    right, the alert queue counted honestly at the far right.
@@ -109,9 +109,16 @@
   function sysLine() {
     if (!state.healthOk || !state.health) return { text: 'SOURCE STATE UNAVAILABLE', delayed: false };
     var h = state.health, now = Date.now();
+  /* Date + time for the system line's AS OF (2026-12-31, S1): the bar
+     used to stamp clock-only, so a day-old sweep read as current. */
+  function stampText(ts) {
+    var d = new Date(ts); if (isNaN(d)) return '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + clockText(ts);
+  }
+
     var delayed = (h.sources || []).filter(function (s) { return s.status === 'stale' || s.status === 'error'; });
     if (!delayed.length) {
-      return { text: 'ALL ' + h.sourcesTotal + ' SOURCES CURRENT · AS OF ' + clockText(h.lastSweep).toUpperCase(), delayed: false };
+      return { text: 'ALL ' + h.sourcesTotal + ' SOURCES CURRENT · AS OF ' + stampText(h.lastSweep).toUpperCase(), delayed: false };
     }
     delayed.sort(function (a, b) { return (a.lastOk || 0) - (b.lastOk || 0); });
     var named = delayed.slice(0, 2).map(function (s) {

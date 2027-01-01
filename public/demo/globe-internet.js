@@ -18,7 +18,7 @@
    - Methodology line ships on the panel: IODA measures BGP / active
      probing / telescope signals; a state means those signals dropped,
      not a census of users.
-   OFF by default (Joshua's layer discipline: calm globe, opt-in depth). */
+   OFF by default (the operator's layer discipline: calm globe, opt-in depth). */
 (function () {
   'use strict';
   var STATES = {

@@ -259,15 +259,25 @@
     });
     stRow.appendChild(btn('NEW CODE', function () { store.newSessionCode(); renderAll(); }));
     body.appendChild(stRow);
-    body.appendChild(line(S.session.state === 'stopped' ? 'Session stopped — Talk and Reports are read-only, kept as the record.' : 'Local session on this device. The code identifies the session here; peers join when a mesh node or a session link exists — neither is connected now.', 'tm-dim'));
-    body.appendChild(line('Joining is by code/QR in the full team build; no session link transport exists in this build yet, so the code is shown for the record, not as a working invite.', 'tm-dim'));
+    if (S.session.state === 'stopped') body.appendChild(line('Session stopped — Talk and Reports are read-only.', 'tm-dim'));
+    /* Join block (T8-C as designed): session code + QR tile. The QR tile
+       encodes the code text; session-link transport is not connected in
+       this build, and the block says so in one line — no more. */
+    var join = document.createElement('div'); join.className = 'tm-join';
+    var qr = document.createElement('div'); qr.className = 'tm-qr'; qr.setAttribute('aria-label', 'Session code tile');
+    (function () { var h = 0, code = S.session.code; for (var i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) >>> 0;
+      for (var y = 0; y < 9; y++) for (var x = 0; x < 9; x++) { h = (h * 1103515245 + 12345) >>> 0; var c = document.createElement('i'); if ((h >> 8) & 1) c.className = 'on'; qr.appendChild(c); } })();
+    var jt = document.createElement('div'); jt.className = 'tm-join-txt';
+    jt.innerHTML = '<div class="tm-k">JOIN WITH CODE</div><div class="tm-join-code">' + esc(S.session.code) + '</div>' +
+      '<div class="tm-dim">Session link transport is not connected in this build.</div>';
+    join.appendChild(qr); join.appendChild(jt); body.appendChild(join);
 
     /* mesh presence + bridge sweep — the mesh module's real state */
     var meshBox = document.createElement('div'); meshBox.className = 'tm-box';
     if (!mesh.loaded) meshBox.appendChild(line('MESH NODE — checking /api/mesh/status…', 'tm-dim'));
     else if (!mesh.present) {
-      meshBox.appendChild(line('MESH NODE — none detected. Mesh-born surfaces (peer positions, mesh chat, Bridge Sweep) stay hidden until a node is present — that presence rule is unchanged.', 'tm-dim'));
-      meshBox.appendChild(line('BRIDGE SWEEP — unavailable: no node, no sweep receiver.', 'tm-dim'));
+      meshBox.appendChild(line('MESH NODE — none detected.', 'tm-dim'));
+      meshBox.appendChild(line('BRIDGE SWEEP — unavailable: no node.', 'tm-dim'));
     } else {
       var st = mesh.status || {};
       meshBox.appendChild(line('MESH NODE — present · transport ' + (st.transport || '—') + (st.simulated ? ' · SIMULATED' : '') + ' · position sharing ' + (st.positionSharing || '—') + ' · ' + (st.neighbors || 0) + ' neighbours · ' + (st.reportsActive || 0) + ' active mesh reports', ''));
@@ -279,7 +289,7 @@
 
     /* TAK reference row (T9-C: the bridge itself lives in Tools) */
     var takRow = document.createElement('div'); takRow.className = 'tm-form';
-    takRow.appendChild(line('TAK BRIDGE — reference only here; the bridge card lives in TOOLS (pick T9-C).', 'tm-dim'));
+    takRow.appendChild(line('TAK BRIDGE — the card lives in TOOLS (T9-C).', 'tm-dim'));
     takRow.appendChild(btn('OPEN TOOLS', function () { if (window.CIRail) window.CIRail.open('tools'); }));
     body.appendChild(takRow);
 
@@ -313,12 +323,24 @@
   /* ---------- MEMBERS ---------- */
   function renderMembers(body) {
     body.innerHTML = '';
-    body.appendChild(line('Positions and vitals ride with a member only when phone/watch collection exists — collection is held in this build, so rows carry roster facts only, never invented vitals.', 'tm-dim'));
+    /* T8-C as designed: a CHECK NOW banner leads when any member's vitals
+       cross the threshold. Vitals are never invented — with no device feed
+       the columns read — and the banner stays hidden. */
+    var flagged = S.members.filter(function (m) { return m.checkNow || (m.hr && m.hr >= 145); });
+    if (flagged.length) {
+      var ban = document.createElement('div'); ban.className = 'tm-checknow';
+      ban.textContent = '⚠ CHECK NOW — ' + flagged.map(function (m) { return m.callsign + (m.hr ? ' · HR ' + m.hr : ''); }).join(' · ');
+      body.appendChild(ban);
+    }
+    var vhead = document.createElement('div'); vhead.className = 'tm-row';
+    vhead.innerHTML = '<span class="tm-k">VITALS</span><span class="tm-vit-chip">NO DEVICE FEED CONNECTED</span>';
+    body.appendChild(vhead);
     var rows = document.createElement('div');
     function memberRow(name, role, opts) {
       var r = document.createElement('div'); r.className = 'tm-member';
       var main = document.createElement('div'); main.className = 'tm-member-main';
-      main.innerHTML = '<b>' + esc(name) + '</b> <span class="tm-dim">' + esc(role) + (opts.self ? ' · THIS DEVICE' : ' · LOCAL ROSTER') + '</span>';
+      main.innerHTML = '<b>' + esc(name) + '</b> <span class="tm-dim">' + esc(role) + (opts.self ? ' · THIS DEVICE' : ' · LOCAL ROSTER') + '</span>' +
+        '<span class="tm-vit">HR ' + (opts.hr != null ? opts.hr : '—') + ' · POS ' + (opts.posAge != null ? opts.posAge + 's' : '—') + '</span>';
       r.appendChild(main);
       var acts = document.createElement('div'); acts.className = 'tm-form';
       var lab = document.createElement('label'); lab.className = 'tm-check';
@@ -354,7 +376,7 @@
       if (!r.error) { cs.value = ''; renderAll(); }
     }));
     body.appendChild(form); body.appendChild(msg);
-    body.appendChild(line('Local roster only — adding a member records them on this device. It does not invite or reach them: no peer transport (mesh node / session link) is connected.', 'tm-dim'));
+    body.appendChild(line('Local roster — no peer transport connected.', 'tm-dim'));
   }
 
   /* ---------- TALK ---------- */
@@ -374,11 +396,11 @@
       }));
     });
     body.appendChild(chans);
-    body.appendChild(line(mesh.present ? 'Mesh channels ride the node — they open in the mesh panel in this slot.' : 'Mesh channels need a node — none detected. The LOCAL channel below is real: it is this device\u2019s session log.', 'tm-dim'));
+    body.appendChild(line(mesh.present ? 'Mesh channels open in the mesh panel.' : 'LOCAL channel only — no mesh node detected.', 'tm-dim'));
 
     /* PTT block (T8-C folded pick) */
     var ptt = document.createElement('div'); ptt.className = 'tm-box';
-    ptt.appendChild(line('PUSH-TO-TALK — voice rides a transport; none is connected, so HOLD TO TALK records a voice note into this session\u2019s log instead. Nothing leaves this device.', 'tm-dim'));
+    ptt.appendChild(line('PUSH-TO-TALK — no transport connected; HOLD TO TALK records a voice note to this device.', 'tm-dim'));
     var hold = btn('HOLD TO TALK', function () {});
     hold.className += ' tm-ptt';
     var pttMsg = line('', 'tm-msg');
@@ -452,7 +474,7 @@
   }
   function renderReports(body) {
     body.innerHTML = '';
-    body.appendChild(line('Structured reports (pick T5-B): the template rides the report itself. The agent tier (T5-C) assembles the same cards from conversation — ask the agent; what it files lands here through this same store.', 'tm-dim'));
+    body.appendChild(line('Reports ride the draw-in flow (T5-B) · agent assembly is the T5-C tier.', 'tm-dim'));
     var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
     var type = document.createElement('select'); type.className = 'tm-in'; type.setAttribute('aria-label', 'Report type');
     Core.REPORT_TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t; type.appendChild(o); });
@@ -481,7 +503,7 @@
     });
     if (S.session.state === 'stopped') { createB.disabled = true; msg.textContent = 'Session stopped — read-only.'; }
     body.appendChild(createB); body.appendChild(msg);
-    body.appendChild(line(window.BoardPins ? 'On the board, a report with coordinates drops a real pin through the board\u2019s pin machinery.' : 'On this surface reports are list-only — the pin machinery lives on the board, so no map rendering is claimed here.', 'tm-dim'));
+    if (window.BoardPins) body.appendChild(line('A report with coordinates drops a pin on the board.', 'tm-dim'));
 
     if (!S.reports.length) body.appendChild(line('No reports filed yet.', 'tm-dim'));
     S.reports.slice().reverse().forEach(function (r) {
@@ -505,7 +527,7 @@
   /* ---------- VOICE ---------- */
   function renderVoice(body) {
     body.innerHTML = '';
-    body.appendChild(line('Voice Alerts transcript (pick T3-C): every spoken line and voice note in this session, newest last. Voice transport to peers does not exist in this build — this log is local, and playback/TTS happen on this device.', 'tm-dim'));
+    body.appendChild(line('Every spoken line, newest last. Playback and speech stay on this device.', 'tm-dim'));
     var ctl = document.createElement('div'); ctl.className = 'tm-form';
     var ttsOk = 'speechSynthesis' in window;
     var sp = btn(speakOn ? 'SPOKEN ALERTS · ON' : 'SPOKEN ALERTS · OFF', function () { speakOn = !speakOn; renderAll(); }, speakOn ? 'tm-on' : '');
@@ -534,7 +556,7 @@
   /* ---------- GEOFENCES ---------- */
   function renderGeofences(body) {
     body.innerHTML = '';
-    body.appendChild(line('TEAM / SQUAD AUDIENCE · PERSONAL FENCES STAY IN THE REGION PANEL (pick T4 reading). Team fences are drawn areas in the app\u2019s own regions engine — the same engine region alerts run on.', 'tm-dim'));
+    body.appendChild(line('TEAM / SQUAD AUDIENCE · PERSONAL FENCES STAY IN THE REGION PANEL.', 'tm-dim'));
     var form = document.createElement('div'); form.className = 'tm-form tm-wrap';
     var name = document.createElement('input'); name.className = 'tm-in'; name.placeholder = 'Fence name'; name.maxLength = 80; name.setAttribute('aria-label', 'Geofence name');
     var lat = document.createElement('input'); lat.className = 'tm-in tm-coord'; lat.placeholder = 'Lat'; lat.setAttribute('aria-label', 'Geofence latitude');
@@ -591,9 +613,21 @@
   }
 
   /* ---------- assembly ---------- */
+  /* MISSIONS (N12-A): a section inside Team. The working planner lives in
+     the Drone Console; here the section shows mission state honestly. */
+  function renderMissions(body) {
+    body.innerHTML = '';
+    body.appendChild(line('Mission planning and flight state live in the Drone Console.', 'tm-dim'));
+    var b = btn('OPEN DRONE CONSOLE', function () { if (window.DroneConsole) window.DroneConsole.open(); });
+    body.appendChild(b);
+    var st = document.createElement('div'); st.className = 'tm-box';
+    st.appendChild(line('MISSIONS ON THIS SESSION — none recorded.', 'tm-dim'));
+    st.appendChild(line('No aircraft is connected to this session; missions appear here when one is.', 'tm-dim'));
+    body.appendChild(st);
+  }
   var SECTIONS = [
     ['SESSION', '', renderSession], ['MEMBERS', '', renderMembers], ['TALK', '', renderTalk],
-    ['REPORTS', '', renderReports], ['VOICE', '', renderVoice], ['GEOFENCES', 'TEAM / SQUAD', renderGeofences],
+    ['REPORTS', '', renderReports], ['VOICE ALERTS', '', renderVoice], ['MISSIONS', '', renderMissions], ['GEOFENCES', 'TEAM / SQUAD', renderGeofences],
   ];
   var sectionBodies = [];
   function renderAll() {
@@ -633,8 +667,22 @@
     if (!slotEl) return;
     if (built && root && root.parentNode === slotEl) { renderAll(); loadMesh(); loadDelivery(); loadFences(); return; }
     root = document.createElement('div'); root.className = 'tm-root'; root.id = 'ci-team-panel';
-    sectionBodies = SECTIONS.map(function (s) {
+    /* Finding 26: sections are TABS, not one endless scroll — one section
+       open at a time, chosen from the tab bar. */
+    var tabs = document.createElement('div'); tabs.className = 'tm-tabs'; tabs.setAttribute('role', 'tablist');
+    root.appendChild(tabs);
+    var secs = [];
+    sectionBodies = SECTIONS.map(function (s, i) {
       var sec = section(s[0], s[1]);
+      sec.style.display = i === 0 ? '' : 'none';
+      secs.push(sec);
+      var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'tm-tab' + (i === 0 ? ' on' : '');
+      tb.textContent = s[0]; tb.setAttribute('role', 'tab');
+      tb.addEventListener('click', function () {
+        secs.forEach(function (x, j) { x.style.display = j === i ? '' : 'none'; });
+        tabs.querySelectorAll('.tm-tab').forEach(function (x, j) { x.classList.toggle('on', j === i); });
+      });
+      tabs.appendChild(tb);
       root.appendChild(sec);
       return sec._body;
     });

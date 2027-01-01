@@ -1,5 +1,5 @@
 /* BOARD MESH LAYER — Meshtastic/LoRa mesh on the FLAT BOARD (MapLibre).
-   This is the evidence surface for the mesh layer (Joshua, Dec 29 2026:
+   This is the evidence surface for the mesh layer (the operator, Dec 29 2026:
    screenshot evidence comes from the flat board only, never the globe).
  *
  * PRESENCE RULE: nothing here exists until /api/mesh/status answers

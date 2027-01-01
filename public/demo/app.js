@@ -3,8 +3,8 @@
 'use strict';
 const $ = s => document.querySelector(s);
 /* HOME (item 23, 2026-12-30): a per-user setting (CIHome, home-setting.js),
-   NOT a shipped constant. Null until the user sets one; the personal edition
-   seeds Sanford via /api/health (src/home.js), public installs seed nothing.
+   NOT a shipped constant. Null until the user sets one; the operator edition
+   seeds the home area via /api/health (src/home.js), public installs seed nothing.
    Every use below is null-guarded: no home -> no marker, label, rings or
    distance readout. */
 let HOME = (window.CIHome && CIHome.get()) || null;
@@ -14,7 +14,7 @@ const state = {
   snap: null, stage: { focus: null, highlightEventId: null, hiddenDomains: [], presentedTiles: [], seq: 0, working: null },
   lastStageSeq: null, /* stage contract v2: last applied seq; stale/out-of-order events are ignored */
   stageFocusSeen: false, fitted: false, es: null, esBackoff: 1000, lastOkAt: 0,
-  layersOn: { events: true, clusters: true, routes: true, aircraft: true, civilAircraft: false, posture: true, graticule: true }, /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): core event indicators + mil air + routes ON; civil air OFF. Operator toggles are client-local state and win once touched. */
+  layersOn: { events: true, clusters: true, routes: true, aircraft: true, civilAircraft: false, posture: true, graticule: true }, /* CALM DEFAULTS (Dec 28, the operator 1:14 PM): core event indicators + mil air + routes ON; civil air OFF. Operator toggles are client-local state and win once touched. */
   userHiddenDomains: new Set(), userHiddenSources: new Set(), userHiddenSevs: new Set(), /* advanced layers panel, client-local */
   tileEls: new Map(), /* tileId -> {el, sig} */
   tileActed: new Set(), /* tileIds whose one-shot map/dossier action already fired */
@@ -178,7 +178,7 @@ loadPostureFills();
 let focusRing = null;
 const eventMarkers = new Map(); /* event id -> marker */
 
-/* Compass widget REMOVED (Joshua, Dec 28 3:12 AM — the top-left cluster
+/* Compass widget REMOVED (the operator, Dec 28 3:12 AM — the top-left cluster
    does not carry into the new UI). The SVG-driving code stays, null-guarded,
    so nothing else in this file changes; the region/coordinate readout moved
    into the topbar sub-line (same element ids, still updated below). */
@@ -476,13 +476,13 @@ function drawWedges(){
   g.innerHTML = s;
 }
 
-/* ---------- Viewport-aware feed scope (Joshua, 2026-12-29) ----------
+/* ---------- Viewport-aware feed scope (the operator, 2026-12-29) ----------
    The Intel feed follows the map: deep zoom = a 50-100 km bubble, mid zoom
    = the visible region, full zoom-out = global. Scope math/naming/partition
    live in feed-scope.js (pure, unit-tested); here we own the viewport
    (Cesium camera), the watchlist, and the rendering. Recompute happens on
    camera move-END behind a 300 ms debounce — never per pan frame. */
-try { localStorage.removeItem('ci-feed-scope-mode'); } catch (_) {} /* the old persisted FOLLOW/GLOBAL toggle mode is deleted, never read again (Joshua, Dec 29 evening — no feed modes, the feed simply follows the map) */
+try { localStorage.removeItem('ci-feed-scope-mode'); } catch (_) {} /* the old persisted FOLLOW/GLOBAL toggle mode is deleted, never read again (the operator, Dec 29 evening — no feed modes, the feed simply follows the map) */
 const feedScope = {
   peekWire: false,
   scope: { mode: 'global' },   /* effective scope; global until the camera first reports */
@@ -637,7 +637,7 @@ function renderFeedRows(opts){
       html += '<div class="feed-wire-divider mono">NO LOCATION — WIRE ITEMS</div>' + wireRows.map(f => feedRowHTML(f, false)).join('');
   }
   $('#feed-count').textContent = total ? `(${total})` : '';
-  /* No-flicker (Joshua, Note 7): an unchanged row set is never re-assigned —
+  /* No-flicker (the operator, Note 7): an unchanged row set is never re-assigned —
      the wholesale innerHTML swap + listener re-wire on every snapshot poll
      was the home feed's vanish-reappear. Only a real change re-renders. */
   const rowsHtml = html || '<div class="feed-title" style="color:var(--dim)">No feed items in this snapshot.</div>';
@@ -656,7 +656,7 @@ function renderFeedRows(opts){
   updateFeedScopeChip();
   loadFeedScopeData();
 })();
-window.__crucixFeedScope = { state: feedScope, refresh: scheduleFeedScope, viewport: globeViewport, resolve: resolveFeedRow }; /* QA hook, same pattern as __crucixGlobeCam — no setMode: there is no mode anymore (Joshua, Dec 29 evening) */
+window.__crucixFeedScope = { state: feedScope, refresh: scheduleFeedScope, viewport: globeViewport, resolve: resolveFeedRow }; /* QA hook, same pattern as __crucixGlobeCam — no setMode: there is no mode anymore (the operator, Dec 29 evening) */
 
 /* ---------- Panels / stats ---------- */
 function renderPanels(){
@@ -682,7 +682,7 @@ function renderPanels(){
   $('#domain-rows').innerHTML = dRows.map(d=>{ const sev = d.sev?sevNorm(d.sev):sevNorm(Math.max(0,...events.filter(e=>e.domain===d.name).map(e=>{const s=sevNorm(e.severity); return s==='critical'?4:s==='high'?3:s==='medium'?2:s==='low'?1:0;}))||'none'); return `<div class="data-row"><span class="dot sev-${sev}"></span><span>${esc(d.name)}</span><span class="cnt">${d.count}</span></div>`; }).join('') || '<div class="data-row">—</div>';
   /* sources */
   $('#source-rows').innerHTML = sources.map(s=>`<div class="data-row"><span class="dot ${esc(s.status||'gated')}"></span><span class="src-name">${esc(s.name||'')}</span><span class="src-meta">${s.items ?? '—'} · ${ageStr(s.lastOk)}</span></div>${s.status==='gated'&&s.note?`<div class="src-note">${esc(s.note)}</div>`:''}`).join('') || '<div class="data-row">No sources reported.</div>';
-  /* stats — the four bottom tiles were REMOVED (Joshua, Dec 28 12:57 PM);
+  /* stats — the four bottom tiles were REMOVED (the operator, Dec 28 12:57 PM);
      these writers are guarded so the render loop survives their absence.
      The numbers live in the top bar pills + the slim coverage line. */
   if ($('#st-events')) {
@@ -706,7 +706,7 @@ function renderPanels(){
   if (spark){ sw.hidden=false; const w=600,h=16,mx=Math.max(...spark,1),mn=Math.min(...spark,0); const pts=spark.map((v,i)=>`${(i/(spark.length-1)*w).toFixed(1)},${(h-2-((v-mn)/Math.max(1,mx-mn))*(h-4)).toFixed(1)}`).join(' '); $('#spark').setAttribute('viewBox',`0 0 ${w} ${h}`); $('#spark').innerHTML=`<polyline points="${pts}" fill="none" stroke="#7FCEF0" stroke-width="1.4" opacity="0.85"/>`; }
   else sw.hidden = true;
   }
-  /* PRICE TICKER REMOVED (Joshua prices-OUT rule; flow audit GAP-2,
+  /* PRICE TICKER REMOVED (the operator prices-OUT rule; flow audit GAP-2,
      Dec 28): the bottom-left stress/markets ticker rendered index, metal
      and crypto prices whenever meta.stress/meta.markets existed. The
      render path is deleted and the #ticker element is gone from
@@ -736,7 +736,7 @@ function updateLiveInd(){
      this server process completes, the picture is the persisted last-good
      store — the badge says so, with the data's real age, never "LIVE". */
   const storeState=state.snap.boot&&state.snap.boot.storeState;
-  /* J4 (Joshua, Dec 28 1:29 PM): the hyphenated last-good label is removed
+  /* J4 (the operator, Dec 28 1:29 PM): the hyphenated last-good label is removed
      at his order — the badge still states the data's real age and that a
      refresh is running, and the stale state below still says STALE
      plainly. The honesty signal stays; only the label he disliked is gone. */
@@ -933,7 +933,7 @@ document.querySelectorAll('.layer-btn[data-layer]').forEach(b=>b.addEventListene
   syncLayerButtons(); renderMapLayers(); renderGlobeEntities(); renderLayersPanel();
 }));
 
-/* ---------- Advanced layers panel (NOTHING GETS BURIED, Joshua 11:46 PM) ----------
+/* ---------- Advanced layers panel (NOTHING GETS BURIED, the operator 11:46 PM) ----------
    Every geo-located class is showable/hideable here: render classes, domains,
    source packs + sources, severity. State is client-local (the Sets + layersOn
    above); snapshot refreshes re-render rows with fresh counts while checkbox
@@ -1069,7 +1069,7 @@ $('#layers-body') && $('#layers-body').addEventListener('change', e => {
 { const lb = $('#layers-btn'); if (lb) lb.addEventListener('click', ()=>{ $('#layers-panel').hidden ? openLayersPanel() : closeLayersPanel(); }); }
 { const lc = $('#layers-close'); if (lc) lc.addEventListener('click', closeLayersPanel); }
 
-/* ---------- Flat parent map: REMOVED (Dec 28, Joshua's reversal) ----------
+/* ---------- Flat parent map: REMOVED (Dec 28, the operator's reversal) ----------
    The MapLibre flat parent surface is gone as a surface: no #map element, no
    init, no toggle. The Cesium globe below is the global view; daughter boards
    keep their own flat MapLibre (board.js, untouched). The guarded flat-render
@@ -1221,7 +1221,7 @@ async function showGlobe(){
 /* Lane P (2026-12-29) — NO-FLICKER GLOBE ENTITIES. This function used to
    open with entities.removeAll() and rebuild every event/cluster/arc on
    EVERY snapshot push: the whole indicator set vanished and reappeared
-   each sweep (Joshua's flicker note). Now it builds the DESIRED set with
+   each sweep (the operator's flicker note). Now it builds the DESIRED set with
    a visual signature per entity and reconciles: an entity whose key and
    signature are unchanged is never touched — it stays on screen while
    its replacement data is already in hand. Only true deltas (new,
@@ -1386,5 +1386,5 @@ window.__crucixSetView = mode => { if (mode === 'globe') showGlobe(); }; /* scre
 window.__crucixGlobeCam = (lon, lat, altM) => { if (cesiumViewer){ /* honest zoom floor (globe-imagery.js): never frame the globe deeper than its loaded imagery can render sharp */ const fl = (window.CIGlobeImagery && window.CIGlobeImagery.floorM()) || 0; const alt = Math.max(altM || 9200000, fl); cesiumViewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, alt) }); renderGlobeEntities(); } }; /* screenshot hook: frame the globe (lon/lat/altitude), re-render so label declutter uses the framed height */
 
 /* boot: the Cesium globe is the global surface (flat parent removed Dec 28,
-   Joshua's reversal) — open on it, then stage, snapshot, stream */
+   the operator's reversal) — open on it, then stage, snapshot, stream */
 (async()=>{ showGlobe(); await fetchStage(); await fetchSnapshot(); connectStream(); })();

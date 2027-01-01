@@ -1,4 +1,4 @@
-/* VIEW TOGGLE — globe ⇄ flat board (Joshua, 2026-12-29 evening).
+/* VIEW TOGGLE — globe ⇄ flat board (the operator, 2026-12-29 evening).
    His gap, in his words: wired capabilities need a way to be reached —
    and the two map views had no toggle. The globe reached a board only
    through the BOARDS ▾ picker or the zoom-floor chip; the board reached
@@ -48,7 +48,7 @@
         window.CIGlobeImagery.handoff();
         return;
       }
-      location.href = '/board.html'; /* no id: board.js opens the first configured board, or states plainly that none exist (item 23) */
+      location.href = 'board.html'; /* RELATIVE (M1, 2026-12-31): an origin-absolute '/board.html' escaped the demo's path and ejected visitors to the marketing site (audit A §8). Relative keeps the flip inside whatever path serves this surface — production root or /demo/. No id: board.js opens the first configured board, or states plainly that none exist (item 23) */
     });
     cluster.appendChild(b);
     return true;
@@ -79,7 +79,13 @@
           }));
         }
       } catch (e) { /* carry-over is a courtesy — the flip itself must never fail */ }
-      location.href = '/';
+      /* RELATIVE (M1, 2026-12-31 — finding 6): this was location.href='/',
+         the ORIGIN root — in the demo that is the antarctic-labs.com
+         marketing homepage, so the GLOBE button crashed the visitor out
+         of the demo entirely. 'index.html' is the globe surface beside
+         this page in every serving layout (production root and /demo/),
+         so the flip now switches views in place. */
+      location.href = 'index.html';
     });
     cluster.appendChild(b);
     return true;

@@ -1,4 +1,4 @@
-/* GLOBE MARKUP — the operator's own ink on the Cesium globe (Joshua,
+/* GLOBE MARKUP — the operator's own ink on the Cesium globe (the operator,
    2026-12-28; sibling of board-markup.js). Same contract as the boards:
    GEO-ANCHORED strokes (lat/lon paths) with GROUND-METER widths (wM) —
    drawn fine zoomed-in, broad zoomed-out, converted back to screen pixels

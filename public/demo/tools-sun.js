@@ -1,5 +1,5 @@
 /* SUN & DARKNESS — Tools suite pane (FIELD group, 2026-12-30).
- * Joshua's pick: Option C (The Planner) as the home view + Option A
+ * the operator's pick: Option C (The Planner) as the home view + Option A
  * (The Day Strip) as the drill-in — selecting a night in the week
  * view opens that night's full banded day strip with its figures.
  * Mocks: ux-exploration-2026-12-29/sun-a.png + sun-c.png; figures +
@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 // SUN & DARKNESS CORE (2026-12-30) — sun + moon planning math for the
-// Tools suite's Sun & Darkness pane (FIELD group; Joshua's pick:
+// Tools suite's Sun & Darkness pane (FIELD group; the operator's pick:
 // Option C planner home + Option A day-strip drill-in, see
 // ux-exploration-2026-12-29/sun-options-2026-12-30.md).
 //

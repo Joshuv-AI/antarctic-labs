@@ -3,7 +3,7 @@
 // edition, loopback loads only). This script reads it and attaches it
 // to same-origin /api/ requests so the app's own UI can use its
 // mutation/operator endpoints, while a third-party process — which
-// never receives the credential — cannot. In the personal edition no
+// never receives the credential — cannot. In the operator edition no
 // meta tag is injected and this script is a no-op. The credential is
 // never stored (no cookie, no localStorage): it lives only in this
 // page's memory and rotates on every server boot.

@@ -1,4 +1,4 @@
-/* BOARD PINS — the operator's saved places on a daughter board (Joshua,
+/* BOARD PINS — the operator's saved places on a daughter board (the operator,
    2026-12-28: "PIN ANYTHING" — the one suggestion of six he took).
    SAVE FAST, ORGANIZE LATER (Google Maps): a pin exists server-side the
    moment it's dropped — default name = coordinates, zero required fields.

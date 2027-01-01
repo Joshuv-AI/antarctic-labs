@@ -33,8 +33,8 @@ const routeLines = {}; // plan id -> { bounds }
 const routeBounds = {}; // plan id -> [[w,s],[e,n]]
 // Layer visibility — defaults: movement-critical + ground-truth core ON,
 // context minority (bridges, parent layer, radar) OFF. The board opens calm.
-const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth + weather core ON; cameras and every heavy catalog (sites/military/science/bunkers/archaeology/camps/universities/wrecks/UNESCO/landmarks) OFF — each one checkbox away in this same panel.
-  ENERGY DEFAULTS OFF (Dec 29, Lane R — Joshua demo feedback Note 2): the whole ENERGY group (generation by fuel, turbines, grid lines, pipelines, interconnectors) plus the energy-sector facility rows (power plants, substations) now default OFF. Joshua, first-hand on the demo: energy layers are "important but not absolutely crucial" and the stack of default-on layers made the board heavy and slow to load. Every one is one checkbox away in this same panel, and an explicit toggle now overrides the zoom floors (see manualVis) so the click is always visible. */
+const vis = { /* CALM DEFAULTS (Dec 28, the operator 1:14 PM): movement + ground-truth + weather core ON; cameras and every heavy catalog (sites/military/science/bunkers/archaeology/camps/universities/wrecks/UNESCO/landmarks) OFF — each one checkbox away in this same panel.
+  ENERGY DEFAULTS OFF (Dec 29, Lane R — the operator demo feedback Note 2): the whole ENERGY group (generation by fuel, turbines, grid lines, pipelines, interconnectors) plus the energy-sector facility rows (power plants, substations) now default OFF. the operator, first-hand on the demo: energy layers are "important but not absolutely crucial" and the stack of default-on layers made the board heavy and slow to load. Every one is one checkbox away in this same panel, and an explicit toggle now overrides the zoom floors (see manualVis) so the click is always visible. */
   routes: true, gauges: true, cameras: false, transit: true, raillines: true, metrolines: true, livetrains: true,
   fuel: true, hospital: true, pharmacy: true, airfields: true, wx: true, aircraft: true, milair: true, power: false,
   vessels: true, vessels_naval: true, vessels_cargo: true, vessels_tanker: true,
@@ -45,13 +45,23 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
   alerts: true, fires: true, marine: true, seismic: true,
   tradepoints: false,
   trails_hiking: true, trails_bike: false, parks: true,
-  trailheads: false, campsites: false, peaks: false,
-  ancient: false, military: false, milclosed: false, science: false, bunkers: false, bunkersgone: false, doomsday: false,
-  arch_rockart: false, arch_pyramids: false, arch_observatory: false, arch_underwater: false,
-  arch_battlefields: false, arch_ghosttowns: false, arch_roads: false, arch_necropolis: false,
-  arch_wonders: false, arch_fortresses: false,
-  camps: false,
-  universities: false, wrecks: false, unesco: false,
+  trailheads: true, campsites: true, peaks: true,
+  /* MAP DOCTRINE (M1 fix pass, 2026-12-31 — walkthrough findings 3 + audit
+     A §7): the point catalogs below (sites classes, humanitarian camps,
+     outdoor POI, universities/wrecks/UNESCO, and every lm_* landmark class
+     further down) now default ON. They were the audit's "absent by
+     default" pattern — a visitor at default settings saw zero of the
+     39,701 landmarks at any zoom. Their ZOOM floors (z12, famous/ranked
+     tier z10.5) and span gates still govern WHEN they paint, so the board
+     still opens calm; what changed is that zooming in now reveals them
+     without a checkbox hunt — the map behaves like Apple/Google Maps:
+     detail loads because you went there, not because you enabled it. */
+  ancient: true, military: true, milclosed: true, science: true, bunkers: true, bunkersgone: true, doomsday: true,
+  arch_rockart: true, arch_pyramids: true, arch_observatory: true, arch_underwater: true,
+  arch_battlefields: true, arch_ghosttowns: true, arch_roads: true, arch_necropolis: true,
+  arch_wonders: true, arch_fortresses: true,
+  camps: true,
+  universities: true, wrecks: true, unesco: true,
   evacroutes: true, evaczones: true, shelters: true, closures: true, fireperims: true,
   wxpoly: true, wxoutlook: true, lightning: true,
   gen_wind: false, gen_solar: false, gen_hydro: false, gen_nuclear: false, gen_geothermal: false,
@@ -59,11 +69,11 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
   turbines: false, gridlines: false, interconnectors: false, pipelines: false,
   bridges: false, parent: false, radar: false, usgs: false,
   hillshade: true, terrain3d: false, satfloor: false, /* TERRAIN (Integration Wave 1, 2026-12-31) — Mapterhorn ground: hillshade ON by default so relief reads on the flat board; 3D extrusion + satellite floor are opt-in */
-  lm_crater: false, lm_volcano: false, lm_embassy: false, lm_wonders: false, lm_curiosity: false,
-  lm_monument: false, lm_sacred: false, lm_lighthouse: false, lm_crossing: false, lm_waterfall: false,
-  lm_cave: false, lm_summit: false, lm_canyon: false, lm_sinkhole: false, lm_geyser: false,
-  lm_glacier: false, lm_dam: false, lm_bridge: false, lm_tunnel: false, lm_lock: false,
-  lm_structure: false, lm_mine: false, lm_cemetery: false,
+  lm_crater: true, lm_volcano: true, lm_embassy: true, lm_wonders: true, lm_curiosity: true,
+  lm_monument: true, lm_sacred: true, lm_lighthouse: true, lm_crossing: true, lm_waterfall: true,
+  lm_cave: true, lm_summit: true, lm_canyon: true, lm_sinkhole: true, lm_geyser: true,
+  lm_glacier: true, lm_dam: true, lm_bridge: true, lm_tunnel: true, lm_lock: true,
+  lm_structure: true, lm_mine: true, lm_cemetery: true,
   satellite: false, rings: false, markup: true, pins: true };
 /* ESSENTIAL preset snapshot (fidelity item 30 / audit A2): the shipped calm
    defaults above, captured before any toggle can mutate `vis`. "Essential"
@@ -71,7 +81,7 @@ const vis = { /* CALM DEFAULTS (Dec 28, Joshua 1:14 PM): movement + ground-truth
    and heavy catalogs off — never a second, drifting definition. */
 const ESSENTIAL_VIS = { ...vis };
 /* ---------- explicit-toggle override (Dec 29, Lane R — Note 3) ----------
-   THE BUG JOSHUA HIT: layer checkboxes flipped `vis`, but two silent
+   THE BUG THE OPERATOR HIT: layer checkboxes flipped `vis`, but two silent
    gates sat between the checkbox and the pixels — the ZOOM_MIN floors
    (applyZoomGates force-disables a layer for every render below its
    floor; energy floors are z12 while boards open at z5–z7) and the span
@@ -125,9 +135,16 @@ function destPt(lat, lon, distKm, brgDeg) { const d = distKm / 6371, br = brgDeg
    here; every call site guards on their presence and falls back to the
    raw MapLibre call / no preview, so a failed module load can never
    break the board. */
-for (const _ui3src of ['flyto.js', 'hover-preview.js']) {
+for (const _ui3src of ['flyto.js', 'hover-preview.js', 'board-dial.js']) {
   const _sc = document.createElement('script'); _sc.src = _ui3src; _sc.async = true;
   document.head.appendChild(_sc);
+}
+/* M1 fix pass (2026-12-31): the radial dial's chrome + the night-mode
+   re-skin live in their own stylesheets, loaded the same head-injection
+   way so board.html stays untouched by this lane. */
+for (const _ui3css of ['board-dial.css', 'board-night.css']) {
+  const _lk = document.createElement('link'); _lk.rel = 'stylesheet'; _lk.href = _ui3css;
+  document.head.appendChild(_lk);
 }
 function ciFlyTo(opts) { if (window.CIFly && map) CIFly.to(map, opts); else if (map) map.flyTo(opts); }
 function ciFitBounds(bounds, opts) { if (window.CIFly && map) CIFly.fit(map, bounds, opts); else if (map) map.fitBounds(bounds, opts); }
@@ -157,6 +174,23 @@ function previewFromPopup(html, cls) {
 }
 
 function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 45), sw = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 225);
+
+/* Fetch scope (2026-12-31, S1 data lane, on M1's flag): the standing
+   catalogs (infra, sites, landmarks, humanitarian) used to be fetched
+   with the board's own radius as the bbox, so their markers stopped at
+   the board circle — an invisible fence in the DATA even after the
+   drawn ring and the render gates were removed (M1). The map doctrine
+   is one continuous map: Regions are jump-to shortcuts, not fences.
+   Catalog fetches now cover 3x the board radius (floor 75 km, cap
+   250 km) around the region center, so panning well outside the circle
+   still has content; rendering stays viewport-culled. Cameras and
+   transit stops already fetch viewport-scoped and are unchanged. The
+   board SNAPSHOT itself remains radius-scoped server-side by design
+   (boards.js: "the board's contract is the circle") — the feed and the
+   snapshot-carried layers are the region's own set; the widening here
+   covers the standing-catalog families a panning visitor sees. */
+function fetchRadiusKm(b) { return Math.min(Math.max((b.radiusKm || 25) * 3, 75), 250); }
+function fetchBoundsForBoard(b) { return boundsForRadius(b.center, fetchRadiusKm(b)); }
   return [[sw[1], sw[0]], [ne[1], ne[0]]]; }
 // Basemap extract per board: the detailed Florida extracts cover home; a
 // New York metro board rides the metro extracts; any other board rides
@@ -177,9 +211,11 @@ function tilesetFor(b) { const c = b.center;
   return 'pmtiles:///maps/world.pmtiles'; }
 
 /* ---------- detail tileset policy (Lane N, 2026-12-29) ----------
-   florida.pmtiles carries native geometry to z14 but covers only Central
-   Florida (header bounds below); florida-wide.pmtiles covers the whole
-   state but only to z11. A wide Florida board (Sanford 500) therefore
+   florida.pmtiles carries native geometry to z11 (its file header —
+   an earlier version of this comment claimed z14; audit A §10 proved
+   that false and the M1 pass corrected the constants below) and covers
+   only Central Florida (header bounds below); florida-wide.pmtiles
+   covers the whole state but only to z9. A wide Florida board (the home board) therefore
    used to spend its street zooms overzooming z11 geometry — generalized
    roads, no minor-street network, coarse curves — even over ground the
    z14 archive covers in full. Policy: when the operator zooms INTO the
@@ -241,7 +277,10 @@ const ARCHIVE_BOUNDS = {
   [NY_WIDE_URL]: NY_WIDE_BOX, // new-york-wide.pmtiles header bounds
   [RT_DETAIL_URL]: RT_DETAIL_BOX, // rotterdam.pmtiles header bounds
 };
-const ARCHIVE_MAXZOOM = { [FL_DETAIL_URL]: 14, [FL_WIDE_URL]: 11, [WORLD_URL]: 6,
+/* Values are the archives' own header maxzooms (audit A §2/§10 tile-level
+   probe, 2026-12-31): florida 11, florida-wide 9 — earlier code claimed
+   14/11, which sized the jump-prep prefetch on a false premise. */
+const ARCHIVE_MAXZOOM = { [FL_DETAIL_URL]: 11, [FL_WIDE_URL]: 9, [WORLD_URL]: 6,
   [NY_DETAIL_URL]: 14, [NY_WIDE_URL]: 12, [RT_DETAIL_URL]: 14 };
 /* Detail-swap rules for syncDetailTileset (defined above; evaluated at
    call time, after every const here exists). */
@@ -261,7 +300,22 @@ function addWorldUnderlay(style) {
   // are global already and must NOT be retargeted — a hillshade layer
   // pointed at a vector source fails style validation and takes the
   // whole style down with it.
-  for (const l of style.layers) if (l.source === 'basemap') clones.push({ ...l, id: 'wb-' + l.id, source: 'worldbase' });
+  /* GHOSTING FIX (M1, 2026-12-31 — audit A §5): the ground-coverage fills
+     (background, earth, water, landcover) are NEVER cloned. They tile the
+     whole plane, so the clone stack and the board's own stack painted two
+     independently-generalized copies of the same ground at once during
+     every underlay transition — the doubled/tripled coastlines and labels
+     in the operator's zoom-out footage. The board's own layers always paint
+     these fills; the underlay now clones only the LINE and LABEL sheet
+     (roads, boundaries, places), which is what a jump outside home
+     coverage actually needs to not be a void. One copy of the ground
+     paints, ever. */
+  const NO_CLONE_FILL = new Set(['background', 'earth', 'water', 'landcover']);
+  for (const l of style.layers) {
+    if (l.source !== 'basemap') continue;
+    if (NO_CLONE_FILL.has(l.id) || NO_CLONE_FILL.has(l['source-layer'])) continue;
+    clones.push({ ...l, id: 'wb-' + l.id, source: 'worldbase' });
+  }
   const idx = style.layers.findIndex(l => l.source);
   style.layers.splice(idx < 0 ? style.layers.length : idx, 0, ...clones);
   worldLayerIds = clones.map(c => c.id);
@@ -426,7 +480,7 @@ const VESSEL_CLASSES = ['naval', 'cargo', 'tanker', 'passenger', 'fishing', 'ple
    Draw functions build markers for the whole BOARD snapshot, but at
    street zoom the viewport shows a tiny fraction of the board — the rest
    were invisible DOM nodes the renderer still had to transform on every
-   frame (901 markers at z14/z16 on Sanford 500, most offscreen). Now a
+   frame (901 markers at z14/z16 on the home board, most offscreen). Now a
    render pass computes a cull box (viewport + 75% margin); markers
    outside it are created and registered (bookkeeping, popups, click
    handlers all intact) but never added to the map, so they cost no DOM
@@ -438,7 +492,7 @@ let cullBox = null;
    renderMapBody used to clearGroups() — removing EVERY marker and
    GeoJSON source — then rebuild ~25 draw passes from scratch, on every
    zoomend and every 90 s data refresh. The whole overlay set visibly
-   vanished and reappeared each time (Joshua's flicker note). Now a pass
+   vanished and reappeared each time (the operator's flicker note). Now a pass
    POOLS the existing markers by visual signature (group + position +
    class + rendered html): a draw call whose marker already exists
    claims the pooled marker untouched — same DOM node, same popup, same
@@ -783,7 +837,7 @@ const LAYER_DEFS = [
   { group: 'LANDMARKS', key: 'lm_curiosity', name: 'Curiosities & extremes', icon: 'signpost',
     count: () => lmCount('curiosity') },
 ];
-/* ---------- ADVANCED — ALL LAYERS (2026-12-28, Joshua: NOTHING GETS BURIED) ----------
+/* ---------- ADVANCED — ALL LAYERS (2026-12-28, the operator: NOTHING GETS BURIED) ----------
    Every geo-located thing in the store must be SHOWABLE. The curated groups
    above cover the classes they name; EVERY other class in the snapshot —
    every snapshot.classes entry, every snapshot.layers key, every OSM
@@ -1002,6 +1056,16 @@ function ensureMap(b) {
     map.addControl(ctl, 'top-left');
     map.on('zoomend', () => renderMap());
     map.on('zoomend', () => syncZoomTags()); /* floor tags follow the zoom (Note 3) */
+    /* DETAIL SWAP TIMING (M1, 2026-12-31 — audit A §4): the swap used to
+       be evaluated only on moveend (debounced), so it fired one
+       interaction late and then stuck over ground the detail archive
+       doesn't cover. It now follows the zoom itself: throttled during
+       'zoom' so the tileset changes on the gesture that crosses the
+       threshold, and again on 'zoomend' as the settle pass. */
+    let detailZoomTimer = null;
+    map.on('zoom', () => { if (detailZoomTimer) return;
+      detailZoomTimer = setTimeout(() => { detailZoomTimer = null; syncDetailTileset(); }, 120); });
+    map.on('zoomend', () => syncDetailTileset());
     // Camera layer follows the viewport: pans/zooms refetch bbox-scoped
     // (debounced inside syncCamLayer); the preview card tracks its camera.
     let camMoveTimer = null;
@@ -1022,7 +1086,7 @@ function ensureMap(b) {
     let wuMoveTimer = null;
     map.on('move', () => { if (wuMoveTimer) return; wuMoveTimer = setTimeout(() => { wuMoveTimer = null; syncWorldUnderlay(); }, 120); });
     map.on('moveend', () => { scheduleBoardFeedScope(); }); /* viewport feed scope: move-END only, debounced inside */
-    /* Region anchor release (Joshua, Dec 29 evening): the feed is FULLY
+    /* Region anchor release (the operator, Dec 29 evening): the feed is FULLY
        automatic — a region selected at the top anchors the feed, and the
        user's first DIRECT map gesture releases the anchor so the feed
        follows the viewport again. Only genuine gestures count: dragstart
@@ -1144,6 +1208,15 @@ function wireDossierGesture(m) {
     noteCtx(e.lngLat, stamp);
   });
   // Long-press: pointer held >= 650 ms without a drag (touch + mouse).
+  /* M1 (2026-12-31 — finding 25, NOCTVRN pick N8-A): the hold gesture now
+     opens the RADIAL DIAL (board-dial.js) on an EMPTY map spot — the
+     Location Debrief no longer owns this gesture. "Empty" = the press
+     did not land on a drawn indicator: DOM markers never reach this
+     canvas listener (they are sibling elements), and the GeoJSON
+     indicator lines (routes, links, trunks, measure) are hit-tested
+     here. A hit falls back to the debrief, which also remains on
+     double-right-click above. If the dial module failed to load, the
+     debrief is the fallback — the gesture never goes dead. */
   const canvas = m.getCanvas();
   let lpTimer = null, lpPoint = null, lpMoved = false;
   const cancelLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
@@ -1153,7 +1226,20 @@ function wireDossierGesture(m) {
       lpTimer = null;
       if (lpMoved || !lpPoint) return;
       const rect = canvas.getBoundingClientRect();
-      try { openDossier(m.unproject([lpPoint.x - rect.left, lpPoint.y - rect.top])); } catch (err) {}
+      let lngLat = null;
+      try { lngLat = m.unproject([lpPoint.x - rect.left, lpPoint.y - rect.top]); } catch (err) {}
+      if (!lngLat) return;
+      let onIndicator = false;
+      try {
+        const ids = Object.keys(routeLines).map(id => 'route-line-' + id)
+          .concat(['link-line', 'trunk-line', 'measure-line']).filter(id => m.getLayer(id));
+        if (ids.length) onIndicator = m.queryRenderedFeatures([lpPoint.x - rect.left, lpPoint.y - rect.top], { layers: ids }).length > 0;
+      } catch (err) {}
+      if (!onIndicator && window.CIMapDial && typeof CIMapDial.openAt === 'function') {
+        CIMapDial.openAt(lngLat, { x: lpPoint.x, y: lpPoint.y });
+      } else {
+        openDossier(lngLat);
+      }
     }, 650);
   });
   canvas.addEventListener('pointermove', e => {
@@ -1164,9 +1250,40 @@ function wireDossierGesture(m) {
   m.on('dragstart', cancelLp);
 }
 
+/* ---------- VIEW CLUSTER WIRING (M1, 2026-12-31 — finding 6, audit A §8) ----------
+   rail.js owns the bottom-left cluster's buttons and dispatches two
+   events that, until this pass, had ZERO listeners anywhere in the
+   build — MAP/SAT and DAY/RED/WP/P43 lit up and changed nothing. The
+   map-side application lives here, where the map is.
+   · ci:view-style — MAP returns to the vector sheet; SAT raises the
+     real satellite floor (ci-satfloor + ci-naip, the same layers the
+     Layers panel's satfloor toggle drives, via applyTerrainStates).
+   · ci:night-mode — NOCTVRN pick N11-A: the whole product re-skins, map
+     included. The re-skin is board-night.css keyed off the
+     html[data-night-mode] attribute rail.js already sets, plus a blend
+     veil over the full viewport; this listener only has to make sure
+     the veil exists. Boot state is applied from the same attribute. */
+document.addEventListener('ci:view-style', e => {
+  const style = e && e.detail && e.detail.style;
+  if (style !== 'map' && style !== 'sat') return;
+  vis.satfloor = style === 'sat';
+  if (map) applyTerrainStates();
+  if (layerCtlEl) renderLayerControl(); // the Layers satfloor checkbox follows the button
+});
+(function wireNightMode() {
+  const veil = () => {
+    let v = document.getElementById('ci-night-veil');
+    if (!v) { v = document.createElement('div'); v.id = 'ci-night-veil'; v.setAttribute('aria-hidden', 'true'); document.body.appendChild(v); }
+    return v;
+  };
+  document.addEventListener('ci:night-mode', () => veil());
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', veil);
+  else veil();
+})();
+
 /* ---------- live road cameras (/api/cameras) — zoom-gated layer ----------
    The standing catalog (26k+ cameras, 17 networks) is NOT snapshot data:
-   it is fetched bbox-scoped as the operator zooms. Joshua's spec (Dec 28):
+   it is fetched bbox-scoped as the operator zooms. the operator's spec (Dec 28):
    cameras appear only when zoomed in far enough — they fade in as the
    viewport narrows through ~40 km across and are fully on by ~30 km. The
    curated 'cameras' layer toggle governs availability; zoom governs
@@ -1381,7 +1498,7 @@ $('cam-img').onclick = () => { if (camCard && window.CICamView) CICamView.open(c
 /* ---------- public transit stops (/api/transit-stops) — zoom-gated layer ----------
    Same catalog pattern as the cameras: the GTFS stop catalog is NOT
    snapshot data; it is fetched bbox-scoped as the operator zooms. Stops
-   are far denser than cameras, so the gate is tighter (Joshua's spec,
+   are far denser than cameras, so the gate is tighter (the operator's spec,
    Dec 28): fade in as the viewport narrows through ~15 km across, fully
    on by ~10 km. Clicking a stop opens a card on the map with the routes
    serving it and its next departures — GTFS-RT LIVE where the network
@@ -1590,17 +1707,13 @@ $('stop-card-close').onclick = () => closeStopCard();
 /* ---------- map rendering ---------- */
 function drawGeo(b) {
   const g = group('geo'), c = [b.center.lat, b.center.lon];
-  // Radius ring as a GeoJSON polygon (~128-pt circle), old style carried
-  // over: #7FCEF0, weight 1.4, dash 7 6 (MapLibre dasharray is in
-  // line-width units: 7/1.4 ≈ 5, 6/1.4 ≈ 4.3), fill opacity 0.025.
-  const ring = [];
-  for (let i = 0; i <= 128; i++) { const p = destPt(b.center.lat, b.center.lon, b.radiusKm, i * 360 / 128); ring.push([p[1], p[0]]); }
-  addGeoLayer('geo', 'ci-radius', { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} },
-    { type: 'fill', paint: { 'fill-color': '#7FCEF0', 'fill-opacity': 0.025 } });
-  addGeoLayer('geo', 'ci-radius-line', { type: 'Feature', geometry: { type: 'LineString', coordinates: ring }, properties: {} },
-    { type: 'line', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#7FCEF0', 'line-width': 1.4, 'line-dasharray': [5, 4.3] } });
-  // Distance rings (10/25/50/100 km) — scale reference around the center,
-  // solid thin glacier so they never read as the dashed radius ring itself.
+  /* MAP DOCTRINE (M1, 2026-12-31 — findings 2+3, audit A §6): the board
+     radius ring is GONE — no circle polygon, no dashed line, no
+     "RADIUS · N KM" label. A region is a jump-to shortcut, not a fence:
+     nothing on this map is drawn or gated by the board's radius. The
+     opt-in distance rings below survive because they are a scale tool
+     the operator turns on deliberately (vis.rings, default OFF) — they
+     are not the board's boundary and gate nothing. */
   if (vis.rings) {
     for (const r of [10, 25, 50, 100]) {
       const rr = [];
@@ -1611,17 +1724,24 @@ function drawGeo(b) {
       mkMarker('geo', lp[0], lp[1], 'ring-wrap', `<div class="ring-label">${r} KM</div>`, { anchor: 'top-left', zIndex: 900, interactive: false });
     }
   }
-  // Radius label riding the ring at NE.
-  const th = 50 * Math.PI / 180, rLat = b.center.lat + (b.radiusKm * Math.sin(th)) / 111.2,
-    rLon = b.center.lon + (b.radiusKm * Math.cos(th)) / (111.2 * Math.cos(b.center.lat * Math.PI / 180));
-  mkMarker('geo', rLat, rLon, 'ring-wrap', `<div class="ring-label">RADIUS · ${b.radiusKm} KM</div>`, { anchor: 'top-left', zIndex: 900, interactive: false });
-  // Labeled center.
-  mkMarker('geo', c[0], c[1], 'center-wrap', `<div class="center-pin"><div class="center-dot"></div><div class="center-label"><b>${esc((b.center.label || b.name).split(',')[0].toUpperCase())}</b><span>BOARD CENTER</span></div></div>`,
-    { anchor: 'top-left', offset: [-7, -7], zIndex: 1000, popupHtml: `<div class="pop-title">${esc(b.center.label || b.name)}</div><div class="pop-sub">Board center — radius ${b.radiusKm} km</div>` });
-  // City + water labels that fall inside (or just at) the ring.
+  // Labeled center — a place marker now, not the middle of a fence.
+  mkMarker('geo', c[0], c[1], 'center-wrap', `<div class="center-pin"><div class="center-dot"></div><div class="center-label"><b>${esc((b.center.label || b.name).split(',')[0].toUpperCase())}</b><span>REGION CENTER</span></div></div>`,
+    { anchor: 'top-left', offset: [-7, -7], zIndex: 1000, popupHtml: `<div class="pop-title">${esc(b.center.label || b.name)}</div><div class="pop-sub">Region center — the map is continuous from here; zoom anywhere and the detail loads</div>` });
+  // City + water labels: VIEWPORT-scoped, like every other catalog on
+  // this board (the radius × 1.12 filter is removed — audit A §6). A
+  // place label paints when it is in (or just outside) what the operator
+  // is looking at; tier-2 places additionally wait for a street-ward
+  // zoom instead of a wide board radius.
+  const vb = map ? map.getBounds() : null;
+  const inView = (lat, lon) => {
+    if (!vb) return true;
+    const padLat = (vb.getNorth() - vb.getSouth()) * 0.25, padLon = (vb.getEast() - vb.getWest()) * 0.25;
+    return lat >= vb.getSouth() - padLat && lat <= vb.getNorth() + padLat &&
+           lon >= vb.getWest() - padLon && lon <= vb.getEast() + padLon;
+  };
   for (const [name, lat, lon, tier] of PLACES) {
-    if (havKm(c, [lat, lon]) > b.radiusKm * 1.12) continue;
-    if (tier === 2 && b.radiusKm < 90) continue;
+    if (!inView(lat, lon)) continue;
+    if (tier === 2 && map && map.getZoom() < 8) continue;
     mkMarker('geo', lat, lon, 'geo-wrap', `<div class="geo-label${tier === 2 ? ' t2' : ''}">${name}</div>`, { anchor: 'top-left', zIndex: 900, interactive: false });
   }
   // The Atlantic label is Florida-board furniture — only place it where it is true.
@@ -1803,7 +1923,7 @@ const INFRA_SPAN_KM = 320;
 let infraItems = [];
 let infraBoardKey = '';
 async function fetchInfra(b) {
-  const bb = boundsForRadius(b.center, b.radiusKm);
+  const bb = fetchBoundsForBoard(b);
   const bbox = [bb[0][0], bb[0][1], bb[1][0], bb[1][1]].join(',');
   try {
     const all = [];
@@ -1875,7 +1995,7 @@ async function fetchSitesCatalog(ep, bbox, arrKey) {
   return all.filter(r => r.lat != null && r.lon != null);
 }
 async function fetchSites(b) {
-  const bb = boundsForRadius(b.center, b.radiusKm);
+  const bb = fetchBoundsForBoard(b);
   const bbox = [bb[0][0], bb[0][1], bb[1][0], bb[1][1]].join(',');
   try {
     sitesData = {
@@ -2072,7 +2192,7 @@ let lmData = { records: [] };
 let lmBoardKey = '';
 function lmCount(cls) { return lmData.records.filter(r => r.cls === cls).length; }
 async function fetchLandmarks(b) {
-  const bb = boundsForRadius(b.center, b.radiusKm);
+  const bb = fetchBoundsForBoard(b);
   const bbox = [bb[0][0], bb[0][1], bb[1][0], bb[1][1]].join(',');
   try {
     const all = [];
@@ -2140,7 +2260,7 @@ const HUM_SPAN_KM = 700;
 let humData = { camps: [] };
 let humBoardKey = '';
 async function fetchHumanitarian(b) {
-  const bb = boundsForRadius(b.center, b.radiusKm);
+  const bb = fetchBoundsForBoard(b);
   const bbox = [bb[0][0], bb[0][1], bb[1][0], bb[1][1]].join(',');
   try {
     const all = [];
@@ -2244,13 +2364,13 @@ async function fetchEnergy(b) {
     const r = await fetch('/api/energy/pipelines');
     if (r.ok) { const j = await r.json(); trunkPipesAll = j.links || []; }
   } catch (e) { trunkPipesAll = []; }
-  const c = b.center;
-  const near = l => {
-    const mid = [(l.from.lat + l.to.lat) / 2, (l.from.lon + l.to.lon) / 2];
-    return havKm([l.from.lat, l.from.lon], [c.lat, c.lon]) <= b.radiusKm * 1.3
-      || havKm([l.to.lat, l.to.lon], [c.lat, c.lon]) <= b.radiusKm * 1.3
-      || havKm(mid, [c.lat, c.lon]) <= b.radiusKm * 1.3;
-  };
+  /* MAP DOCTRINE (M1, 2026-12-31 — audit A §6): the radius × 1.3 filter
+     that used to decide which energy links exist on a board is REMOVED.
+     The named-link set is global reference data; the lines are geography
+     and paint wherever the operator is looking (the renderer's viewport
+     culling bounds the cost). A region jump no longer deletes the grid
+     outside its old fence. */
+  const near = () => true;
   energyLinksBoard = energyLinksAll.filter(near);
   for (const l of energyLinksBoard) linkById[l.id] = l;
   energyLinkCount = energyLinksBoard.length;
@@ -2413,8 +2533,7 @@ function drawEnergy(s, z) {
       const c = s.board.center;
       for (const l of trunkPipesBoard) {
         const mid = [(l.from.lat + l.to.lat) / 2, (l.from.lon + l.to.lon) / 2];
-        if (havKm(mid, [c.lat, c.lon]) <= s.board.radiusKm)
-          pinLabel('energy', mid[0], mid[1], l.name.toUpperCase(), mid[1] <= c.lon);
+        pinLabel('energy', mid[0], mid[1], l.name.toUpperCase(), mid[1] <= c.lon); // radius gate removed (M1 doctrine)
       }
       if (!drawEnergy._trunkBound && map.getLayer('trunk-line')) {
         drawEnergy._trunkBound = true;
@@ -2440,12 +2559,11 @@ function drawEnergy(s, z) {
     for (const l of energyLinksBoard) {
       // Mixed layer: the link LINES are geography (stay at every zoom);
       // only their endpoint pin markers floor — z12, per ZOOM_MIN.
+      // Radius gates (× 1.02 pins, × 1.0 labels) removed — M1 doctrine.
       if (zoomOk('interconnectors', z)) for (const end of [l.from, l.to])
-        if (havKm([end.lat, end.lon], [c.lat, c.lon]) <= s.board.radiusKm * 1.02)
-          pinMarker('energy', end.lat, end.lon, 'cable', 16, linkPopup(l));
+        pinMarker('energy', end.lat, end.lon, 'cable', 16, linkPopup(l));
       const mid = [(l.from.lat + l.to.lat) / 2, (l.from.lon + l.to.lon) / 2];
-      if (havKm(mid, [c.lat, c.lon]) <= s.board.radiusKm)
-        pinLabel('energy', mid[0], mid[1], l.name.toUpperCase(), mid[1] <= c.lon);
+      pinLabel('energy', mid[0], mid[1], l.name.toUpperCase(), mid[1] <= c.lon);
     }
     if (!drawEnergy._linkBound && map.getLayer('link-line')) {
       drawEnergy._linkBound = true;
@@ -3075,7 +3193,7 @@ function drawCables(s) {
   }
 }
 
-/* ---------- ZOOM-GATING — ONE central policy (Joshua item 15, pass D) ----------
+/* ---------- ZOOM-GATING — ONE central policy (the operator item 15, pass D) ----------
    Every board layer class that renders individual MARKERS has a minimum
    MapLibre zoom below which those markers do not render. Lines and
    polygons that read as geography (routes, evac lines/zones, rail/metro
@@ -3703,7 +3821,7 @@ function selectRoute(id, fit) {
   if (selectedRoute && fit && routeBounds[selectedRoute]) ciFitBounds(routeBounds[selectedRoute],
     { padding: { left: 270, top: 100, right: 280, bottom: 255 } });
 }
-/* ---------- No-flicker swaps (Joshua, Note 7 — feed/panel half, 2026-12-29) ----------
+/* ---------- No-flicker swaps (the operator, Note 7 — feed/panel half, 2026-12-29) ----------
    The snapshot re-renders this page every 90 s and every pan/zoom re-scopes
    the feed + panel. Wholesale innerHTML replacement made unchanged content
    repaint (the vanish-reappear flicker). Rule: current content stays until
@@ -3721,7 +3839,7 @@ function setText(el, txt) {
   el.__ciText = txt; el.textContent = txt; return true;
 }
 
-/* ---------- Local feed composition (Joshua, Note 8, 2026-12-29) ----------
+/* ---------- Local feed composition (the operator, Note 8, 2026-12-29) ----------
    The feed is what's HAPPENING: events, alerts, closures, movements,
    weather. Standing catalog inventories — shelters, parks/POI, cameras,
    trails, OSM facility/energy/grid inventories, evac-route geometry, tide
@@ -3796,9 +3914,9 @@ function renderEvacPanel(s) {
   setHTML(el, rows.join(''));
 }
 
-/* ---------- Viewport-aware local feed (Joshua, 2026-12-29) ----------
+/* ---------- Viewport-aware local feed (the operator, 2026-12-29) ----------
    Same law as the home Intel feed, over the board's own items, and FULLY
-   AUTOMATIC (Joshua, Dec 29 evening — the FOLLOW MAP / BOARD toggle
+   AUTOMATIC (the operator, Dec 29 evening — the FOLLOW MAP / BOARD toggle
    buttons were removed by his direct order; no manual mode switching,
    ever): the feed follows the map viewport (deep zoom = the 50-100 km
    bubble, mid zoom = the visible region, full zoom-out = the whole
@@ -3918,6 +4036,16 @@ function renderLocalFeed(preserveScroll){
   const renderList = (scope.mode !== 'global' && boardFeedScope.peekWire) ? [...shownItems, ...wireItems] : shownItems;
   boardFeedShown = renderList.map(x => x.row);
   setText($('feed-count'), String(shownItems.length));
+  /* Feed freshness stamp (2026-12-31, S1 / RC-3): the feed column never
+     showed the age of the board snapshot it renders. Stamp the snapshot's
+     own asOf next to the count — the payload's real time, never "now". */
+  {
+    const fc = $('feed-count');
+    if (fc && current && current.asOf) {
+      const d = new Date(current.asOf);
+      if (!isNaN(d)) fc.textContent += ' · DATA AS OF ' + d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase();
+    }
+  }
   /* Occurrence-suffixed keys: server ids are not unique (truncated wire
      ids repeat per outlet), so the Nth row sharing a base key gets #N —
      stable across renders while the item order is stable. */
@@ -3968,10 +4096,10 @@ function renderLocalFeed(preserveScroll){
   if (window.FeedScope) fetch('/assets/places-lite.json').then(r => r.json()).then(j => { boardFeedScope.places = j; updateBoardFeedChip(); }).catch(() => {});
   updateBoardFeedChip();
 })();
-window.__crucixBoardFeedScope = { state: boardFeedScope, refresh: scheduleBoardFeedScope, sync: syncBoardFeedScope, anchorRegion: anchorRegionFeed, releaseRegion: releaseRegionFeedAnchor, regionAnchored: regionFeedAnchored }; /* QA hook — no setMode: there is no mode anymore (Joshua, Dec 29 evening) */
+window.__crucixBoardFeedScope = { state: boardFeedScope, refresh: scheduleBoardFeedScope, sync: syncBoardFeedScope, anchorRegion: anchorRegionFeed, releaseRegion: releaseRegionFeedAnchor, regionAnchored: regionFeedAnchored }; /* QA hook — no setMode: there is no mode anymore (the operator, Dec 29 evening) */
 window.__crucixLayers = { vis, manualVis, ZOOM_MIN }; /* QA hook (Lane R): layer defaults + explicit-toggle state, asserted by the toggle proof pass */
 
-/* ---------- Right panel follows the map (Joshua, Note 10, 2026-12-29) ----------
+/* ---------- Right panel follows the map (the operator, Note 10, 2026-12-29) ----------
    The density column describes the area being VIEWED, not only the board's
    home circle: on pan/zoom it re-derives for the view center + scope radius
    in the same move-end beat as the feed re-scope (scheduleBoardFeedScope
@@ -4045,7 +4173,7 @@ function viewScopeInfo(){
 function schedulePanelView(){ refreshPanelForView(); }
 function refreshPanelForView(){
   if (!map || !current) return;
-  /* No modes anymore (Joshua, Dec 29 evening): the panel always follows
+  /* No modes anymore (the operator, Dec 29 evening): the panel always follows
      the view, exactly like the feed. There is no whole-board hand-back. */
   const v = viewScopeInfo(); if (!v) return;
   const sig = v.lat.toFixed(3) + '|' + v.lon.toFixed(3) + '|' + v.radiusKm + '|' + (current.board && current.board.id);
@@ -4174,7 +4302,7 @@ async function refreshTvForView(v, gen){
 }
 /* The density strip that used to render here (in-view locally-native
    figures into #density-view) was REMOVED with the rest of the density
-   display (Joshua, 2026-12-29 — standing exclusion; see board.html).
+   display (the operator, 2026-12-29 — standing exclusion; see board.html).
    Its shelter figures survive in the EVACUATION section. */
 window.__crucixPanelView = { state: panelView, refresh: refreshPanelForView }; /* QA hook */
 
@@ -4290,7 +4418,7 @@ async function renderAll() {
       <div class="inb-eff">→ ${esc(e.expectedEffect)}</div>
       <div class="inb-meta"><span>${esc(e.horizonText || '')}</span><span class="inb-grade">${esc(e.grades.label)} · ${esc(e.grades.confidence)}</span>${e.force.distanceKm != null ? `<span>${e.force.distanceKm} km out</span>` : ''}</div>
     </div>`).join(''));
-  // Density accounting display REMOVED (Joshua, 2026-12-29 — standing
+  // Density accounting display REMOVED (the operator, 2026-12-29 — standing
   // exclusion): s.density is still computed and shipped; nothing in the
   // UI renders it anymore. Do not re-add a renderer for it.
   renderRoutePanel();
@@ -4299,7 +4427,7 @@ async function renderAll() {
   setHTML($('cost-rows'), cost.localFetchers.map(f => `<div class="cost-row"><span>${esc(f.name)}</span><span class="mono">${Math.round(f.intervalMs / 60000)}m</span></div>`).join('') +
     `<div class="cost-row"><span>Total local poll load</span><span class="mono">${cost.pollsPerHour}/hr</span></div>` +
     `<div class="cost-note">Global filter: ${esc(cost.globalFilter.note)}</div>`);
-  // Local feed: EVENTS ONLY (Joshua, Note 8) — standing catalog classes
+  // Local feed: EVENTS ONLY (the operator, Note 8) — standing catalog classes
   // never enter the feed base (FEED_STANDING_CLS, above renderRoutePanel);
   // they stay on the map, in the legend counts and in the panels.
   // Rendering + viewport filtering live in renderLocalFeed() (feed-scope

@@ -45,7 +45,7 @@
     var cb = document.querySelector('#layers-body input[data-kind="layer"][data-key="' + key + '"]');
     return cb ? cb.checked : true;
   }
-  /* Zoom gating (Joshua item 15): military aircraft are a core layer —
+  /* Zoom gating (the operator item 15): military aircraft are a core layer —
      always. Civil aircraft are dense and secondary → REGION band (B2).
      Live AIS vessels → CONTINENT band (B1). Live trains → B2. Reported
      (USNI) positions are not named in the policy and stay as they were

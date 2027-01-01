@@ -33,7 +33,7 @@
      below: the shim keeps exactly one key of its own in it — the
      visitor's current board view ('ci-demo-view') — so the Terminal
      switch round-trip can restore the board the visitor left. Tab
-     session only: it dies with the tab, holds no personal data (a
+     session only: it dies with the tab, holds no visitor data (a
      public board id + map center/zoom), and the app code never sees
      it (the app gets the in-memory store, per the demo contract). */
   var realSession = null;
@@ -48,9 +48,8 @@
      overlay only scrollable panel content, never a title. */
   try {
     var badgeCss = document.createElement('style');
-    badgeCss.textContent = '@media (max-width: 760px){' +
-      '#demo-badge{ top:auto !important; bottom:48px; font-size:9px; white-space:nowrap; }' +
-      '#demo-live-stamp{ top:auto !important; bottom:80px; } }';
+    badgeCss.textContent = '#demo-badge{ top:auto !important; bottom:14px; font-size:9px; white-space:nowrap; }' +
+      '#demo-live-stamp{ top:auto !important; bottom:44px; }' /* fix pass I1 (finding 18): badge at the very bottom at ALL widths — it sat on the drone console tab row on desktop */;
     (document.head || document.documentElement).appendChild(badgeCss);
   } catch (e) {}
 
@@ -68,15 +67,17 @@
   } catch (e) { /* if a browser refuses, the demo still runs; writes land in real storage only where the platform forces it */ }
   if (window.CESIUM_BASE_URL === undefined) window.CESIUM_BASE_URL = BASE + 'vendor/cesium/';
 
-  /* ------------- public-edition personalization strip -------------
+  /* ------------- public-edition owner-data strip -------------
    * The app ships with the owner's home board baked in as its default
-   * (board.js / board-nav.js fall back to 'sanford-500', debrief.js
-   * hardcodes a "HOME — SANFORD, FL" option, and the gazetteer export
-   * carries Sanford as the HOME place). The public demo carries none of
-   * it: the board default is forced to a public board here, the HOME
-   * gazetteer entry is filtered out of places-lite.json, and the HOME
-   * option is removed from any dropdown that renders it. The app source
-   * is untouched; these are demo-layer overrides only. */
+   * (board.js / board-nav.js fall back to the home board id, debrief.js
+   * renders a "HOME — <place>" option from the gazetteer, and the
+   * gazetteer export carries the home as a 'local' place). The public
+   * demo carries none of it: the board default is forced to a public
+   * board here, the HOME gazetteer entry is filtered out of
+   * places-lite.json, and the HOME option is removed from any dropdown
+   * that renders it. The snapshot itself is scrubbed at capture time
+   * (demo-scrub.mjs); these are demo-layer overrides as a second line
+   * of defense. The app source is untouched. */
   var DEMO_DEFAULT_BOARD = 'new-york-25';
   try {
     if (/\/board\.html$/.test(location.pathname)) {
@@ -90,13 +91,11 @@
   function isHomePlace(p) {
     if (!p) return false;
     var aliases = (p.aliases || []).map(function (a) { return String(a).toLowerCase(); });
-    return (String(p.name || '').toLowerCase() === 'sanford' && String(p.kind || '') === 'local') || aliases.indexOf('home') >= 0;
+    return String(p.kind || '') === 'local' || aliases.indexOf('home') >= 0;
   }
   function stripHomeOptions() {
     try {
-      document.querySelectorAll('option[value="home"]').forEach(function (o) {
-        if (/sanford/i.test(o.textContent || '')) o.remove();
-      });
+      document.querySelectorAll('option[value="home"]').forEach(function (o) { o.remove(); });
     } catch (e) {}
   }
   try {
@@ -118,7 +117,7 @@
   function textResponse(text, status) {
     return new Response(text, { status: status || 200, headers: { 'Content-Type': 'application/json' } });
   }
-  var DEMO_WRITE_ERROR = { error: 'Public demo — read-only. The demo reads live data but saves nothing, so this change is disabled. It works in the desktop app.', demo: true };
+  var DEMO_WRITE_ERROR = { error: 'Public demo — read-only. The demo shows a recorded snapshot of the live system and saves nothing, so this change is disabled. It works in the desktop app.', demo: true };
   var DEMO_MISSING = { error: 'Not available in this demo snapshot.', demo: true };
 
   /* Snapshot/catalog files are stored gzip-compressed (the refresh script
@@ -156,70 +155,75 @@
     var s = pairs.map(function (kv) { return kv[0] + '=' + kv[1]; }).join('&');
     return s ? p + '?' + s : p;
   }
-  /* ---------------- demo source-set curation (2026-12-30, D-2) ----------------
-     The demo presents the WORKING system: its source-health surfaces
-     (/api/health, /api/ingestion) list only the sources that were live
-     producers at snapshot time (status 'ok'). Sources that were delayed,
-     down, gated or not yet checked are simply not part of the demo's
-     presented set — never shown to a visitor as failures. No values are
-     invented: the presented sources keep their real records, the counts
-     are recomputed over the presented set, and each kept source's lastOk
-     is shifted by the snapshot's own age so its age reads exactly as it
-     did at capture instead of rotting against the visitor's clock.
-     Demo-only: the desktop app serves its full, unfiltered health. */
+  /* ---------------- source health: served verbatim (2026-12-31, S1) ----------------
+     The 2026-12-30 curation filtered /api/health + /api/ingestion to
+     ok-only sources and recomputed the counts over the kept set, so the
+     demo's alert bar permanently read "ALL N SOURCES CURRENT" while the
+     real system had stale and gated sources — false calm, and the exact
+     "sources don't visibly work" complaint from the Dec 31 walkthrough.
+     The demo now serves the captured health payload EXACTLY as recorded:
+     real ok/stale/gated mix, real counts, real sweep time. The alert bar
+     and Under the Hood then tell the same truth the desktop app tells. */
   function curateSourceSet(pathAndQuery, text) {
-    var p = pathAndQuery.split('?')[0];
-    if (p !== '/api/health' && p !== '/api/ingestion') return text;
+    return text;
+  }
+  /* Alert prefs (2026-12-31, S1): the captured /api/regions/alerts/prefs
+     carries the owner's edition entitlement (tier pro via the owner
+     edition) and his recorded alert deliveries. A public demo
+     presents the free/public view: tier rewritten to free/demo and the
+     owner's delivery history cleared. Preference VALUES (quiet hours
+     etc.) are the shipped defaults and pass through unchanged. */
+  function curatePrefs(pathAndQuery, text) {
+    if (pathAndQuery.split('?')[0] !== '/api/regions/alerts/prefs') return text;
     try {
       var j = JSON.parse(text);
-      if (!j || !Array.isArray(j.sources)) return text;
-      var tsOf = function (v) { if (v == null) return null; if (typeof v === 'number') return v; var t = Date.parse(v); return isNaN(t) ? null : t; };
-      var ref = null;
-      if (typeof j.lastSweep === 'number') ref = j.lastSweep;
-      if (ref == null) (j.sources || []).forEach(function (s) { var t = tsOf(s && s.lastOk); if (t != null && (ref == null || t > ref)) ref = t; });
-      /* Presented = live by the hood's own classify() rules at capture:
-         status 'ok' AND age within twice the source's own poll interval.
-         (A few sources carry status 'ok' with a lastOk already beyond
-         that window — the server's status lags its freshness math; those
-         are not presented either.) */
-      var kept = j.sources.filter(function (s) {
-        if (!s || s.status !== 'ok') return false;
-        var t = tsOf(s.lastOk);
-        if (t == null || ref == null || !s.intervalMs) return true;
-        return (ref - t) <= 2 * s.intervalMs;
-      });
-      if (ref != null) {
-        var shift = Date.now() - ref;
-        if (shift > 0) kept.forEach(function (s) { var t = tsOf(s.lastOk); if (t != null) s.lastOk = (typeof s.lastOk === 'number') ? t + shift : new Date(t + shift).toISOString(); });
-        if (typeof j.lastSweep === 'number') j.lastSweep = j.lastSweep + shift;
-      }
-      j.sources = kept;
-      if (p === '/api/health') {
-        j.sourcesTotal = kept.length;
-        j.sourcesLive = kept.length;
-        j.sourcesStale = 0;
-        j.sourcesGated = 0;
-      }
+      if (!j || typeof j !== 'object') return text;
+      j.tier = { tier: 'free', via: 'demo' };
+      j.lastDeliveries = {};
       return JSON.stringify(j);
     } catch (e) { return text; }
   }
   /* Public board list (2026-12-31): the captured /api/boards carries
-     the owner's personal boards (sanford-*) and internal QA boards
-     (qa-*) — neither belongs in a public demo's board list, and the
-     app falls back to boards[0] for any unknown id, so an unfiltered
-     list could open a personal board by default. The demo presents
-     only the generic public boards; order otherwise unchanged. */
+     the owner's own boards and internal QA boards — neither belongs in
+     a public demo's board list, and the app falls back to boards[0]
+     for any unknown id, so an unfiltered list could open a non-public
+     board by default. The demo presents only the public boards, by
+     ALLOWLIST (fail-closed: a board captured in the future ships only
+     once it is added here AND in demo-scrub.mjs); order otherwise
+     unchanged. */
+  var PUBLIC_BOARD_IDS = ['rotterdam-100', 'new-york-25'];
   function curateBoards(pathAndQuery, text) {
     if (pathAndQuery.split('?')[0] !== '/api/boards') return text;
     try {
       var j = JSON.parse(text);
       if (!j || !Array.isArray(j.boards)) return text;
-      j.boards = j.boards.filter(function (b) { return b && !/^(sanford|qa)-/.test(String(b.id || '')); });
+      j.boards = j.boards.filter(function (b) { return b && PUBLIC_BOARD_IDS.indexOf(String(b.id || '')) >= 0; });
+      return JSON.stringify(j);
+    } catch (e) { return text; }
+  }
+  /* Health + capabilities (2026-12-31, P1): the captured /api/health
+     carries the owner's home preset (the homeDefault field) and the
+     owner-edition marker, and /api/tools/capabilities carries the
+     same edition marker. A public demo ships NO home preset — a fresh
+     visitor has no home until they set one — and presents the public
+     edition. Only those fields are touched: source states, counts and
+     sweep times in the health payload serve exactly as recorded (the
+     S1 verbatim rule above is about source truth, and it stands). The
+     snapshot itself is scrubbed at capture time; this is the second
+     line of defense if a raw capture is ever served. */
+  function curateHealth(pathAndQuery, text) {
+    var base = pathAndQuery.split('?')[0];
+    if (base !== '/api/health' && base !== '/api/tools/capabilities') return text;
+    try {
+      var j = JSON.parse(text);
+      if (!j || typeof j !== 'object') return text;
+      if ('homeDefault' in j) delete j.homeDefault;
+      if ('edition' in j) j.edition = 'public';
       return JSON.stringify(j);
     } catch (e) { return text; }
   }
   function present(pathAndQuery, text) {
-    return curateBoards(pathAndQuery, curateSourceSet(pathAndQuery, text));
+    return curatePrefs(pathAndQuery, curateBoards(pathAndQuery, curateHealth(pathAndQuery, curateSourceSet(pathAndQuery, text))));
   }
   function recorded(pathAndQuery) {
     return manifest().then(function (m) {
@@ -446,6 +450,41 @@
         return jsonResponse({ total: cat.total, matched: items.length, returned: p.returned, updatedAt: cat.updatedAt, sources: cat.sources, counts: cat.counts, removedLastRun: cat.removedLastRun || 0, records: p.slice });
       });
     }
+    if (path === '/api/radio/near') {
+      /* LISTEN HERE (2026-12-31, S1): board.js re-asks for the stations
+         nearest the view center on every map move, and this was the ONE
+         media endpoint with no demo route — its 404 wiped the working
+         board-basis list and left "No geo-located stations within N km".
+         The bundle's own radio.json holds the full catalog (490 stations
+         within 25 km of the New York board center), so the route is
+         computed client-side with the production route's exact shape:
+         {lat, lon, km, total, geoTotal, matched, updatedAt, stations[]}
+         with haversine distanceKm, nearest first. */
+      return catalog('radio.json').then(function (cat) {
+        var lat = Number(q.get('lat')), lon = Number(q.get('lon'));
+        var km = Math.min(500, Math.max(1, Number(q.get('km') || 25)));
+        var limit = Math.min(500, Math.max(1, Number(q.get('limit') || 50)));
+        var recs = cat.records || [];
+        var geo = recs.filter(function (x) { return x.lat != null && x.lon != null; });
+        if (!isFinite(lat) || !isFinite(lon)) {
+          return jsonResponse({ lat: lat, lon: lon, km: km, total: cat.total, geoTotal: geo.length, matched: 0, updatedAt: cat.updatedAt, stations: [] });
+        }
+        var rad = function (d) { return d * Math.PI / 180; };
+        var st = [];
+        geo.forEach(function (r) {
+          var h = Math.sin(rad(r.lat - lat) / 2) * Math.sin(rad(r.lat - lat) / 2) +
+            Math.cos(rad(lat)) * Math.cos(rad(r.lat)) * Math.sin(rad(r.lon - lon) / 2) * Math.sin(rad(r.lon - lon) / 2);
+          var d = 2 * 6371 * Math.asin(Math.sqrt(h));
+          if (d <= km) {
+            var c = fixMediaFields(Object.assign({}, r), ['stream', 'urlResolved', 'favicon']);
+            c.distanceKm = Math.round(d * 10) / 10;
+            st.push(c);
+          }
+        });
+        st.sort(function (a, b) { return a.distanceKm - b.distanceKm; });
+        return jsonResponse({ lat: lat, lon: lon, km: km, total: cat.total, geoTotal: geo.length, matched: st.length, updatedAt: cat.updatedAt, stations: st.slice(0, limit) });
+      });
+    }
     if (path === '/api/radio') {
       return catalog('radio.json').then(function (cat) {
         var items = (cat.records || []).map(function (r) { return fixMediaFields(r, ['stream', 'urlResolved', 'favicon']); });
@@ -611,12 +650,23 @@
         if (rec) return appliedFeed ? transformLiveResponse(rel, rec) : rec;
         var cr = catalogRoute(rel, u.searchParams);
         if (cr) return cr;
+        /* Honest-unavailable routes (2026-12-31, S1): these have no data
+           source on the real system either — production answers 404
+           "no such terminal route" (calendar) and 400 "setup required"
+           (journal patterns). The generic demo-miss body would falsely
+           imply the snapshot merely skipped them, so they answer with
+           the plain truth in the app's own error-envelope shape. */
+        var unavail = {
+          '/api/terminal/calendar': 'Calendar has no data source — this view is not connected to a feed on the live system yet.',
+          '/api/terminal/journal/patterns': 'Journal patterns are not set up on the live system yet.'
+        }[rel];
+        if (unavail) return jsonResponse({ error: unavail, demo: true, unavailable: true });
         return jsonResponse(DEMO_MISSING, 404);
       });
     }
     if (rel === '/assets/places-lite.json' && method === 'GET') {
       // Gazetteer export with the owner's HOME place filtered out (see
-      // the personalization strip above). Served from the bundle copy.
+      // the owner-data strip above). Served from the bundle copy.
       var plTarget = inDemo ? raw : BASE + 'assets/places-lite.json';
       return realFetch(plTarget).then(function (r) { return r.json(); }).then(function (j) {
         if (Array.isArray(j)) j = j.filter(function (p) { return !isHomePlace(p); });
@@ -890,7 +940,7 @@
     d.id = 'demo-badge';
     d.textContent = 'DEMO · LIVE DATA · SAVES NOTHING';
     d.title = 'Public demo: reads live sources and published snapshots, but saves nothing — pins, trades and notes reset when you leave. The full system is the desktop app.';
-    d.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;' +
+    d.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99999;' +
       'font:600 10px/1.5 "DM Mono",ui-monospace,monospace;letter-spacing:.14em;' +
       'color:#bfe3ef;background:rgba(7,16,24,.82);border:1px solid rgba(120,200,230,.45);' +
       'border-radius:999px;padding:3px 12px;pointer-events:none;backdrop-filter:blur(6px);';

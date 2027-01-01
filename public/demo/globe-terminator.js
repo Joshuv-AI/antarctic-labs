@@ -15,7 +15,7 @@
   var DAY_ALT = 1.0, NIGHT_ALT = -14.0; // degrees of sun altitude bounding the twilight band
   var TEX_W = 1024, TEX_H = 512;
   var store = { viewer: null, built: false, layer: null, sunPts: null, sunLbl: null, timer: null, sub: null };
-  var on = { night: true };      // default ON (Joshua's spec) at ALPHA strength
+  var on = { night: true };      // default ON (the operator's spec) at ALPHA strength
   try { var saved = JSON.parse(localStorage.getItem('gtLayers.v1') || '{}');
     if (typeof saved.night === 'boolean') on.night = saved.night; } catch (e) {}
   function saveOn() { try { localStorage.setItem('gtLayers.v1', JSON.stringify(on)); } catch (e) {} }

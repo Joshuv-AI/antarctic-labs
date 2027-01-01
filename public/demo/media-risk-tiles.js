@@ -17,7 +17,7 @@
  *     the country under the view center, transit agencies in the bbox),
  *     fetched from the same public catalog endpoints the lists use.
  *   - REGION AT RISK (#risk-col): the always-visible risk glance from
- *     Joshua's Option 3 pick — instability score + band, top driver,
+ *     the operator's Option 3 pick — instability score + band, top driver,
  *     chokepoints inside, active alerts, and the held-reason when a
  *     score cannot be shown — for the region in view (the entered
  *     region wins; otherwise the curated region whose MEMBER LIST
@@ -224,7 +224,7 @@
      NOT limited to the bbox candidates: North America's bbox is
      derived from member centroids (src/regions.js bboxFor) and ends
      at −91°, east of Florida, so North America never appears in the
-     bbox candidate list for a Sanford view at all — limiting the
+     bbox candidate list for a home-area view at all — limiting the
      search to those candidates ratified the wrong Caribbean pick.
      If no member list claims the country by name, a geometric
      centre-point test runs over the bbox candidates (spellings can
@@ -260,7 +260,7 @@
     return false;
   }
   /* Water centre: a coastal board's default framing can sit over
-     open water (the Sanford board centres offshore of Cape
+     open water (the home board centres offshore of Cape
      Canaveral), where the centre point names no country and the
      member verification below cannot run — the smallest-bbox sync
      pick then stood unverified, which kept the Caribbean on a
@@ -306,7 +306,7 @@
        alone does not disambiguate: the Arctic Council list also
        names the United States, so among ALL claiming regions the
        winner is the one whose centre is nearest the view centre
-       (North America ~2,500 km from Sanford; the Arctic ~6,800 km)
+       (North America ~2,500 km from the home area; the Arctic ~6,800 km)
        — the geographically specific claimant, not the first in
        registry order. */
     const ordered = [...c.inside.slice(0, 3), ...regs.filter(r => !c.inside.includes(r))];

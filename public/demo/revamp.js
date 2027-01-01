@@ -116,13 +116,13 @@
       var sp = $('#signal-pill');
       if (sp && snap) {
         /* the SIGNAL pill used to copy the bottom SIGNAL INDEX tile; the
-           tiles are removed (Joshua, Dec 28 12:57 PM), so compute the
+           tiles are removed (the operator, Dec 28 12:57 PM), so compute the
            same value here: mean of the top-10 event scores. */
         var sc = (snap.events || []).map(function (e) { return Number(e.score); })
           .filter(function (v) { return isFinite(v); }).sort(function (a, b) { return b - a; }).slice(0, 10);
         sp.textContent = sc.length ? (sc.reduce(function (a, b) { return a + b; }, 0) / sc.length).toFixed(1) : '—';
       }
-      /* EVENTS TRACKED pill (Joshua, Dec 28 1:32 PM): the bottom-left stat
+      /* EVENTS TRACKED pill (the operator, Dec 28 1:32 PM): the bottom-left stat
          block is deleted entirely; events tracked was the one number not
          already in the top bar, so it lives here now as a pill. The old
          #coverage-line strip is gone from the DOM with the block. */
@@ -236,12 +236,12 @@
     });
   });
 
-  /* ---------------- ADVANCED SEARCH (Joshua item 13, Dec 28) ---------------
+  /* ---------------- ADVANCED SEARCH (the operator item 13, Dec 28) ---------------
      Server-backed: GET /api/search indexes places, stories (snapshot +
      archive), boards, layers, cameras and every catalog in memory on the
      server. Grouped type-ahead tiles; selecting a result flies to it,
      opens it, enables it, or plays it, per type. Natural patterns like
-     "cameras in Sanford" / "earthquakes today" resolve server-side.
+     "cameras in the home area" / "earthquakes today" resolve server-side.
      Recent searches (localStorage) show when the field is focused empty. */
   var sInput = $('#global-search'), sBox = $('#search-results'), sTimer = null;
   var srCache = {};
@@ -439,7 +439,7 @@
     $('#legend-chev').textContent = lg.classList.contains('closed') ? '▸' : '▾';
   });
 
-  /* ---------------- LIVE LEGEND (Dec 28, Joshua 1:14 PM) --------------------
+  /* ---------------- LIVE LEGEND (Dec 28, the operator 1:14 PM) --------------------
      The legend shows ONLY layers currently active. It is DERIVED from the
      same state the layers panel toggles use: every panel checkbox is
      rendered from that state (app.js layersOn for the core keys, each

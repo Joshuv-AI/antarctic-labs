@@ -1,4 +1,4 @@
-/* LOCATION DEBRIEF — panel (Joshua, 2026-12-28). One assembly, one view:
+/* LOCATION DEBRIEF — panel (the operator, 2026-12-28). One assembly, one view:
    this module only fetches GET /api/debrief (src/debrief.js) and renders it.
    The ranking, the weather guards, and the coverage honesty all live server-
    side; nothing here re-sorts or re-words a line. Used by the parent
@@ -39,7 +39,7 @@
   }
   async function populateLocations() {
     /* HOME option (item 23): only when a home is actually set — the
-       per-user CIHome setting (personal edition seeds one). No home set:
+       per-user CIHome setting (operator edition seeds one). No home set:
        no HOME option at all, and the brief defaults to a board instead. */
     try { homePlace = window.CIHome ? await CIHome.ready : null; } catch (e) { homePlace = null; }
     var opts = [];

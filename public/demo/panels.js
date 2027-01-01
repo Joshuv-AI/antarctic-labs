@@ -10,6 +10,17 @@
    unchanged and panels-loader.js is untouched. Each module's source is
    reproduced verbatim under its banner. */
 
+/* Human-readable timestamp for panel as-of stamps (2026-12-31, S1):
+   panels used to print raw ISO machine strings ("as of
+   2026-12-31T18:58:57.069Z") straight to the reader. CIHumanTime renders
+   the same instant readably; the underlying value is never altered. */
+window.CIHumanTime = function (v) {
+  if (v == null || v === '') return '';
+  var d = (typeof v === 'number') ? new Date(v) : new Date(String(v));
+  if (isNaN(d.getTime())) return String(v);
+  return d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
+
 /* ===== panels/risk-overview.js ===== */
 // Strategic Risk Overview panel — frontend. Vanilla DOM, textContent for
 // every data value, classes prefixed pn-risk-, palette from public/style.css
@@ -160,7 +171,7 @@
       }
       root.appendChild(sbox);
     }
-    if (body.asOf) root.appendChild(el('div', 'pn-risk-note pn-risk-asof', 'Picture as of ' + body.asOf));
+    if (body.asOf) root.appendChild(el('div', 'pn-risk-note pn-risk-asof', 'Picture as of ' + window.CIHumanTime(body.asOf)));
   }
   window.CIPanels = window.CIPanels || {};
   window.CIPanels['risk-overview'] = { title: 'Strategic Risk Overview', render: render };
@@ -566,6 +577,20 @@ window.CIPanels['regions'] = {
       empty.textContent = 'No regional stories in the current store.';
       root.appendChild(empty); el.appendChild(root); return;
     }
+    /* T6-C (fix pass I1): conflict lives as a SECTION on region surfaces
+       only — no board layer. Counts ride the same payload when the source
+       carries them; otherwise the section states its basis honestly. */
+    const conflictSec = document.createElement('section'); conflictSec.className = 'pn-reg-section pn-conflict';
+    const ch = document.createElement('div'); ch.className = 'pn-reg-head';
+    const cn = document.createElement('span'); cn.className = 'pn-reg-name'; cn.textContent = 'CONFLICT'; ch.appendChild(cn);
+    const cc = (body && body.conflict) || null;
+    const ccount = document.createElement('span'); ccount.className = 'pn-reg-count';
+    ccount.textContent = cc && cc.events24h != null ? String(cc.events24h) + ' events / 24 h' : 'region pages only';
+    ch.appendChild(ccount); conflictSec.appendChild(ch);
+    const cbody = document.createElement('div'); cbody.className = 'pn-conflict-body';
+    cbody.textContent = cc ? ('Air alerts: ' + (cc.airAlerts != null ? cc.airAlerts : '—') + ' · reports are unverified until a second source carries them. Source: GDELT + public feeds, updated hourly.')
+                           : 'Conflict events fold the GDELT, air-alert and infrastructure feeds this system already carries — no separate board layer. Counts appear here when the region payload carries them.';
+    conflictSec.appendChild(cbody); root.appendChild(conflictSec);
 
     function chip(text, cls, title) {
       const c = document.createElement('span'); c.className = 'pn-reg-chip ' + (cls || '');
@@ -790,7 +815,7 @@ window.CIPanels['chokepoints'] = {
     if (body.asOf) {
       const asof = document.createElement('div');
       asof.className = 'pn-choke-asof mono';
-      asof.textContent = 'as of ' + body.asOf;
+      asof.textContent = 'as of ' + window.CIHumanTime(body.asOf);
       el.appendChild(asof);
     }
 
@@ -1072,7 +1097,7 @@ window.CIPanels['livenews'] = {
     if (body.asOf) {
       const asof = document.createElement('div');
       asof.className = 'pn-live-asof mono';
-      asof.textContent = 'as of ' + body.asOf;
+      asof.textContent = 'as of ' + window.CIHumanTime(body.asOf);
       el.appendChild(asof);
     }
 
@@ -1126,8 +1151,8 @@ window.CIPanels['livenews'] = {
       const note = document.createElement('span');
       note.className = 'pn-live-status-note';
       note.textContent = c.liveNow === true
-        ? 'Live confirmed at ' + (c.probedAt || 'last probe') + '. Press play in the player to watch.'
-        : 'STANDBY — no live stream confirmed' + (c.probedAt ? ' (last probe ' + c.probedAt + ')' : '') + '. The player shows the channel\u2019s current stream if one is running.';
+        ? 'Live confirmed ' + (c.probedAt ? window.CIHumanTime(c.probedAt) : 'at last probe') + '. Press play in the player to watch.'
+        : 'STANDBY — no live stream confirmed' + (c.probedAt ? ' (last probe ' + window.CIHumanTime(c.probedAt) + ')' : '') + '. The player shows the channel\u2019s current stream if one is running.';
       status.appendChild(note);
     }
 
@@ -1169,14 +1194,26 @@ window.CIPanels['livenews'] = {
     // appears only if the catalog answers with channels; a failed fetch
     // leaves the panel exactly as it was (no fake row).
     if (window.CIBroadcast && typeof fetch === 'function') {
-      fetch('/api/tv?news=1&limit=10').then(r => (r.ok ? r.json() : null)).then(d => {
-        const chans = (d && d.records) || [];
+fetch('/api/tv?news=1&limit=40').then(r => (r.ok ? r.json() : null)).then(d => {
+        /* This row is the WORLDWIDE news catalog (news-first, then name) —
+           it is not scoped to the board's country, and it used to sit
+           unlabeled under the country-scoped WATCH HERE block so its
+           global chips contradicted that block's claim (walkthrough
+           finding 9). It is now labeled as what it is, and duplicate
+           catalog entries (e.g. "24 Horas" x3) are collapsed by name. */
+        const seenNames = new Set();
+        const chans = ((d && d.records) || []).filter(ch => {
+          const k = String(ch.name || ch.id || '').trim().toLowerCase();
+          if (!k || seenNames.has(k)) return false;
+          seenNames.add(k);
+          return true;
+        }).slice(0, 10);
         if (!chans.length) return;
         const row = document.createElement('div');
         row.className = 'ln-watch-row';
         const lab = document.createElement('span');
         lab.className = 'pn-live-status-note';
-        lab.textContent = 'WATCH LIVE (TV CATALOG):';
+        lab.textContent = 'WATCH LIVE \u2014 WORLDWIDE NEWS (TV CATALOG):';
         row.appendChild(lab);
         chans.slice(0, 8).forEach(ch => {
           const chip = document.createElement('button');
@@ -1213,7 +1250,7 @@ window.CIPanels['energy'] = {
     const wrap = document.createElement('div'); wrap.className = 'pn-nrg-wrap';
     if (body.asOf) {
       const asof = document.createElement('div'); asof.className = 'pn-nrg-asof';
-      asof.textContent = 'AS OF ' + body.asOf;
+      asof.textContent = 'AS OF ' + window.CIHumanTime(body.asOf).toUpperCase();
       wrap.appendChild(asof);
     }
     for (const sec of (body.sections || [])) {

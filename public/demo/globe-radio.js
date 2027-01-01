@@ -24,7 +24,7 @@
                            // a slow re-fetch can never blank the layer
   var prims = null, labels = null, pickHandler = null, renderFn = null;
   var viewerRef = null;
-  var on = false; /* CALM DEFAULT (Dec 28, Joshua 1:14 PM): radio is a catalog layer, OFF at first boot; saved ci.radio wins */
+  var on = false; /* CALM DEFAULT (Dec 28, the operator 1:14 PM): radio is a catalog layer, OFF at first boot; saved ci.radio wins */
   try { var savedRadio = localStorage.getItem('ci.radio'); if (savedRadio !== null) on = savedRadio !== 'off'; } catch (e) { /* private mode */ }
 
   var esc = window.GlobeKit.esc; /* canonical copy lives in globe-kit.js */

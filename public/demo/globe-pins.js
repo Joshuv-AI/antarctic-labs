@@ -1,5 +1,5 @@
 /* GLOBE PINS — the operator's saved places on the Cesium parent globe
-   (Joshua, 2026-12-28: "PIN ANYTHING"). Same store as the boards
+   (the operator, 2026-12-28: "PIN ANYTHING"). Same store as the boards
    (src/pins.js, /api/pins) — a pin dropped on a board shows here and
    vice versa. Additive module in the globe-wanted pattern: own primitive
    collections, so app.js's entities.removeAll() never touches them;

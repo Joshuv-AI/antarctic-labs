@@ -186,6 +186,7 @@
         document.dispatchEvent(new CustomEvent('ci:system-action', { detail: { action: action } }));
         /* Doors that already have a working target tonight: */
         if (action === 'hood') { location.href = 'hood.html'; }
+        if (action === 'sources') { location.href = 'hood.html'; } /* fix pass I1: Sources & Data IS the sources surface (hood.html, 'Sources & Health') — it was an unwired event on the board (finding 12/14) */
         if (action === 'pro' && window.CILicense && typeof window.CILicense.open === 'function') window.CILicense.open();
         if (action === 'layouts') {
           /* layouts.js exposes CILayouts on every surface it loads on
@@ -251,6 +252,15 @@
   nightBtns.forEach(function (b) {
     b.addEventListener('click', function () { setNight(b.getAttribute('data-night-mode')); });
   });
+  /* N11-A (fix pass I1): the pick puts the night switcher in the TOP BAR,
+     not the bottom-left view cluster. Move the wired group node up. */
+  (function () {
+    var grp = document.querySelector('#ci-view-cluster .ci-vc-group[aria-label="Night mode"]');
+    if (!grp) return;
+    var bar = document.createElement('div'); bar.id = 'ci-night-top'; bar.setAttribute('aria-label', 'Night mode');
+    bar.appendChild(grp);
+    document.body.appendChild(bar);
+  })();
   var savedNight = 'day';
   try { savedNight = localStorage.getItem('ci-night-mode') || 'day'; } catch (e) {}
   if (nightBtns.length) setNight(savedNight, true);

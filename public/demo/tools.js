@@ -1,4 +1,4 @@
-/* TOOLS WORKSPACE — Form A "The Big Tile" (Joshua's pick, 2026-12-30;
+/* TOOLS WORKSPACE — Form A "The Big Tile" (the operator's pick, 2026-12-30;
  * mock ux-exploration-2026-12-29/tools-a.png; spec
  * research_notes/revern-tools-teardown-2026-12-29.md §5).
  *
@@ -12,7 +12,7 @@
  * renders ONLY when /api/tools/capabilities reports a model the user
  * owns (BYOK / local / paired agent) — no model, no AI chrome at
  * all, and the header carries one plain line saying so. Nothing here
- * spends Joshua's tokens; the server only detects models.
+ * spends the operator's tokens; the server only detects models.
  *
  * Phase 1: geolocate (EXIF GPS), metadata, stripper (on-device),
  * aicheck (C2PA), car (VIN), phone, ip, whois are live. Morse code
@@ -27,6 +27,7 @@
   'use strict';
 
   var DISPLAY = {
+    tak: 'TAK Bridge', packs: 'Offline Packs',
     geolocate: 'Photo Geolocation', metadata: 'Image Metadata',
     stripper: 'Metadata Stripper', aicheck: 'AI Image Check',
     car: 'Car Lookup', email: 'Email Lookup', people: 'People Search',
@@ -188,6 +189,14 @@
           '<span class="ic">' + icon(t.id) + '</span><span class="lbl">' + esc(DISPLAY[t.id] || t.label) + '</span>' + tags + '</button>';
       });
     });
+    /* Picked extras (fix pass I1): T9-C TAK Bridge card + T7-A Packs manager
+       live in the Tools workspace by the operator's picks — appended as their own
+       group so the registry's 20 tools stay exactly as shipped. */
+    h += '<div class="tools-group">FIELD SYSTEMS</div>';
+    [['tak', 'TAK Bridge'], ['packs', 'Offline Packs']].forEach(function (x) {
+      h += '<button type="button" class="tools-row' + (S.current === x[0] ? ' sel' : '') + '" data-tool="' + x[0] + '">' +
+        '<span class="ic">' + icon(x[0]) + '</span><span class="lbl">' + x[1] + '</span><span class="tools-tag">PICK</span></button>';
+    });
     h += '<div class="tools-cases"><h4>CASES · THIS SESSION</h4><div id="tools-cases-list">' + casesHtml() + '</div></div>';
     railEl.innerHTML = h;
     railEl.querySelectorAll('.tools-row').forEach(function (b) {
@@ -232,6 +241,8 @@
       '<span class="tools-elapsed" id="tools-elapsed"></span></div>' +
       '<div class="tools-pane" id="tools-pane"></div>';
     var pane = mainEl.querySelector('#tools-pane');
+    if (id === 'tak') { paneTak(pane); return; }
+    if (id === 'packs') { panePacks(pane); return; }
     if (t.phase) { panePhase(pane, t); return; }
     morseStop(); // a playing signal never follows the user to another pane
     if (window.CIToolsRedact) window.CIToolsRedact.unmount(); // revoke photo/export URLs, cancel a pending verify
@@ -243,6 +254,46 @@
        sun: function (p, tt) { window.CISunPane ? window.CISunPane(p, tt) : panePhase(p, tt); },
        antenna: paneAntenna, band: paneBand,
        grid: function (pane) { window.CIToolsGrid.pane(pane, { showOnMap: showOnMap, saveCase: saveCase }); } }[id] || panePhase)(pane, t);
+  }
+  /* T9-C — TAK / Cursor-on-Target bridge as a Tools card (fix pass I1).
+     Endpoint + share checkboxes, exactly the picked card. No bridge is
+     connected in this build and the card says so; settings persist locally. */
+  function paneTak(pane) {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem('ci-tak-v1') || '{}'); } catch (e) {}
+    pane.innerHTML =
+      '<div class="tools-plainline"><b>TAK BRIDGE — NOT CONNECTED.</b><br>' +
+      'Cursor-on-Target bridge · open standard — your tracks out, their tracks in · nothing else leaves the machine. <span class="tools-chip">PRO</span></div>' +
+      '<label class="tools-lab">ENDPOINT</label>' +
+      '<input class="tools-in" id="tak-endpoint" type="text" placeholder="tak.example.org:8089" value="' + esc(saved.endpoint || '') + '">' +
+      '<div class="tools-checks">' +
+      ['Team positions', 'Markers & markup', 'Reports', 'Camera index'].map(function (n, i) {
+        var on = saved['share' + i] !== false;
+        return '<label class="tm-check" style="display:flex;gap:6px;margin:4px 0"><input type="checkbox" data-tak-share="' + i + '"' + (on ? ' checked' : '') + '> SHARE — ' + n.toUpperCase() + '</label>';
+      }).join('') + '</div>' +
+      '<div style="margin-top:10px"><button type="button" class="tools-btn" id="tak-save">SAVE SETTINGS</button> ' +
+      '<button type="button" class="tools-btn" disabled title="No bridge transport in this build">CONNECT — NO TRANSPORT IN THIS BUILD</button></div>' +
+      '<div class="tools-plainline" id="tak-msg"></div>';
+    pane.querySelector('#tak-save').addEventListener('click', function () {
+      var out = { endpoint: pane.querySelector('#tak-endpoint').value.trim() };
+      pane.querySelectorAll('[data-tak-share]').forEach(function (c) { out['share' + c.getAttribute('data-tak-share')] = c.checked; });
+      try { localStorage.setItem('ci-tak-v1', JSON.stringify(out)); } catch (e) {}
+      pane.querySelector('#tak-msg').textContent = 'Saved on this device. The bridge itself connects when a TAK transport is present.';
+    });
+  }
+  /* T7-A — Offline area packs manager (fix pass I1): stored list, available
+     areas with sizes, storage meter — the picked form. Downloads are not
+     wired in this build; GET stays disabled and says why. */
+  function panePacks(pane) {
+    var AREAS = [['Provence, FR', 412], ['Bavaria, DE', 388], ['Snowdonia, GB', 204], ['Baltic Coast, PL', 356], ['Brecon Beacons, GB', 178]];
+    pane.innerHTML =
+      '<div class="tools-plainline"><b>OFFLINE PACKS</b> · map + feed snapshot + camera index — downloaded once, works with no connection.</div>' +
+      '<div class="tools-plainline">STORAGE — 0 MB of 10 GB on this device · no packs stored.</div>' +
+      '<div style="height:8px;border:1px solid rgba(127,206,240,.3);border-radius:4px;margin:6px 0 12px"><div style="height:100%;width:0%;background:#35c4dc"></div></div>' +
+      AREAS.map(function (a) {
+        return '<div class="tm-member"><div class="tm-member-main"><b>' + a[0] + '</b> <span class="tm-dim">' + a[1] + ' MB</span></div>' +
+          '<button type="button" class="tools-btn" disabled title="Pack downloads are not wired in this build">GET — NOT WIRED IN THIS BUILD</button></div>';
+      }).join('');
   }
   /* Delegating panes for the Dec 30 tool lanes (hash/redact/sun/
    * antenna/band/grid) — each pane module ships as its own file and
@@ -845,7 +896,7 @@
 
   /* ---------- Morse code (Signals; fully on-device) ----------
    * Pane form: Option A "The Key" + Option C's signal tape —
-   * Joshua's pick, 2026-12-30 (morse-options-2026-12-30.md). */
+   * the operator's pick, 2026-12-30 (morse-options-2026-12-30.md). */
   var morsePlayback = null; // { ctx, timers:[], lamp, tape }
   function tapeReset(tape) {
     if (!tape) return;
@@ -1140,7 +1191,7 @@
   }
 
   /* ---------- Receiver (Signals; curated HF directory) ----------
-   * Pane form: Option B "The Dial" — Joshua's pick, 2026-12-30
+   * Pane form: Option B "The Dial" — the operator's pick, 2026-12-30
    * (receiver-options-2026-12-30.md). Compact directory at the
    * left, the dial in the centre, receiver cards at the right.
    * The mock's spectrum block does NOT ship — it was a captioned

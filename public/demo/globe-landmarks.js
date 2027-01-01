@@ -110,7 +110,7 @@
     applyVisibility();
   }
 
-  /* Zoom gating (Joshua item 15): this module fetches ONLY the famous
+  /* Zoom gating (the operator item 15): this module fetches ONLY the famous
      tier (?famous=1) — the full OSM catalog is board-scale and never
      reaches the globe — so the tier as a whole is the top tier: visible
      from CONTINENT band (B1) down, nothing drawn at full-global (B0).

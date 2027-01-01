@@ -166,7 +166,7 @@
     return getJSON(API + '/quote?symbols=' + encodeURIComponent(watchlist.join(','))).then(function (r) {
       (r.quotes || []).forEach(function (q) { wlQuotes[q.symbol] = q; });
       var any = (r.quotes || []).some(function (q) { return !q.error; });
-      setFeed(any, r.stale ? 'TERMINAL — STALE · SERVING LAST GOOD QUOTES (' + ago(new Date(Date.now() - (r.staleAgeMs || 0)).toISOString()) + ') · UPSTREAM SLOW/UNREACHABLE' : any ? 'TERMINAL — QUOTES AS OF ' + new Date(r.asOf).toLocaleTimeString() + ' · SOURCE: YAHOO (DELAYED)' : 'TERMINAL — DATA SOURCE UNREACHABLE FROM THIS HOST RIGHT NOW');
+      setFeed(any, r.stale ? 'TERMINAL — STALE · SERVING LAST GOOD QUOTES (' + ago(new Date(Date.now() - (r.staleAgeMs || 0)).toISOString()) + ') · UPSTREAM SLOW/UNREACHABLE' : any ? 'TERMINAL — QUOTES AS OF ' + new Date(r.asOf).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' · SOURCE: YAHOO (DELAYED)' : 'TERMINAL — DATA SOURCE UNREACHABLE FROM THIS HOST RIGHT NOW');
       renderWatchlist(); renderTape(); renderPortfolio();
     }).catch(function () { setFeed(false); });
   }

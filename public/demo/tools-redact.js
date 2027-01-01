@@ -1,5 +1,5 @@
 /* Photo Redaction pane — Tools suite, Photo group, Form A "The Editor"
- * (Joshua's pick, Dec 30 2026). Self-contained pane module: the
+ * (the operator's pick, Dec 30 2026). Self-contained pane module: the
  * integration pass registers it in tools.js (see
  * ux-exploration-2026-12-29/wiring-redact.md). Everything runs on
  * this device: the photo is decoded into memory, treatments are

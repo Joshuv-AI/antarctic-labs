@@ -1,4 +1,4 @@
-/* JUMP GATE — no-void camera moves (Joshua, Dec 29 evening, "No-void
+/* JUMP GATE — no-void camera moves (the operator, Dec 29 evening, "No-void
  * jumps" workstream). Removable: delete this file + the board.html mount
  * + the CrucixJump call sites in regions.js / board-nav.js /
  * command-bar.js (each falls back to the raw camera call) + the
@@ -8,7 +8,7 @@
  * archive for Florida boards), so any camera move that lands outside that
  * archive's bounds paints the style background — a black void — forever.
  *
- * The fix, per Joshua's direction ("hold the camera move until the
+ * The fix, per the operator's direction ("hold the camera move until the
  * destination tiles are loaded, then move — the user just doesn't see
  * it"), in three parts:
  *
@@ -32,7 +32,7 @@
  *      view as a snapshot overlay, cuts the camera to the destination
  *      underneath it, and lifts the snapshot (short fade) only when
  *      the destination's sources report loaded. The user sees exactly
- *      what Joshua specified: the old view holds, then the new view is
+ *      what the operator specified: the old view holds, then the new view is
  *      simply there — no flight through unloaded space, no void at any
  *      instant. A generous 25 s cap bounds the hold as a last resort
  *      (a tap skips it sooner); on expiry the snapshot fades anyway

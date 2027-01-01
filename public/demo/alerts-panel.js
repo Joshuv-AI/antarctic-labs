@@ -1,4 +1,4 @@
-/* ALERTS C — ALERT DELIVERY (2026-12-29, Joshua's photographed pick:
+/* ALERTS C — ALERT DELIVERY (2026-12-29, the operator's photographed pick:
  * Alerts C "List With Drawers"; an earlier lane recommendation for A
  * is superseded by his pick). iOS-Settings grammar: one row per region
  * (name, live instability, a one-line summary of how it will reach

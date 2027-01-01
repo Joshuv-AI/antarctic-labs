@@ -88,6 +88,7 @@
     if (panelHosts[id]) { move(panelHosts[id].wrap, slot); return panelHosts[id]; }
     var wrap = document.createElement('section');
     wrap.className = 'rh-panel-sec';
+    wrap.dataset.panelId = id;   // fix pass I2: lets sectionize file this section by panel id
     wrap.innerHTML = '<div class="rh-panel-title"></div><div class="rh-panel-host"></div>';
     wrap.querySelector('.rh-panel-title').textContent = title;
     slot.appendChild(wrap);
@@ -223,6 +224,7 @@
               inw.hidden = !(cards && cards.children.length);
             }
           }
+          sectionize('feed', SEC_DEFS.feed);
         },
         close: function () {
           if (PAGE === 'board') { var inw = $('inbound-wrap'); if (inw) inw.hidden = true; }
@@ -243,6 +245,7 @@
           }
           if (!recs) { recs = BRIEF_PANELS.map(function (p) { return panelSection(slot.brief, p[0], p[1]); }); }
           recs.forEach(renderPanel);
+          sectionize('brief', SEC_DEFS.brief);
         },
         close: function () {},
       });
@@ -263,6 +266,7 @@
             live = panelSection(slot.media, 'livenews', 'LIVE NEWS');
           }
           renderPanel(live);
+          sectionize('media', SEC_DEFS.media);
         },
         close: function () {},
       });
@@ -290,6 +294,7 @@
           var rp = $('region-panel'); if (rp) rp.hidden = false;
           var rc = $('region-col'); if (rc && rc.innerHTML.trim()) rc.hidden = false;
           renderPanel(news);
+          sectionize('regions', SEC_DEFS.regions);
         },
         close: function () {
           if (PAGE === 'board' && window.CIRegions) window.CIRegions.togglePanel(false);
@@ -324,10 +329,29 @@
               });
             }
             wanted = panelSection(slot.alerts, 'wanted', 'MOST WANTED');
+            /* Finding 29 (fix pass I1): Most Wanted lives BEHIND A CLICK —
+               a tab inside ALERTS. Its body stays collapsed (and unrendered)
+               until the visitor opens it; scrolling happens inside it. */
+            if (wanted && wanted.host) {
+              wanted.host.style.display = 'none';
+              var wt = document.createElement('button'); wt.type = 'button'; wt.className = 'rh-wanted-tab';
+              wt.textContent = 'OPEN ▸'; wt.setAttribute('aria-expanded', 'false');
+              wt.addEventListener('click', function () {
+                var openNow = wanted.host.style.display !== 'none';
+                wanted.host.style.display = openNow ? 'none' : '';
+                wanted.host.style.maxHeight = openNow ? '' : '62vh';
+                wanted.host.style.overflowY = openNow ? '' : 'auto';
+                wt.textContent = openNow ? 'OPEN ▸' : 'CLOSE ▾';
+                wt.setAttribute('aria-expanded', String(!openNow));
+                if (!openNow) renderPanel(wanted);
+              });
+              var wtitle = wanted.wrap.querySelector('.rh-panel-title');
+              if (wtitle) { wtitle.appendChild(document.createTextNode(' ')); wtitle.appendChild(wt); }
+            }
           }
           if (PAGE === 'board' && window.CIAlertsPanel) window.CIAlertsPanel.setOpen(true);
           var ap = $('alerts-panel'); if (ap) ap.hidden = false;
-          renderPanel(wanted);
+          /* wanted renders on first open of its tab, not on panel open */
         },
         close: function () {
           if (PAGE === 'board' && window.CIAlertsPanel) window.CIAlertsPanel.setOpen(false);
@@ -343,16 +367,15 @@
           if (built) return; built = true;
           if (PAGE === 'board') {
             doorBtn(slot.tools, 'TOOLS WORKSPACE — ALL 20 TOOLS', function () { click($('tools-open-btn')); });
-            head(slot.tools, 'rh-subhead', 'MAP WORK');
-            doorBtn(slot.tools, 'MEASURE DISTANCE', function () { if (window.BoardMeasure) window.BoardMeasure.toggle(); });
-            doorBtn(slot.tools, 'FIELD PLANNER', function () { if (window.FieldPlan) window.FieldPlan.open(); });
-            /* Pins & Markup doors live HERE now (WIRING-MAP §7: the
-               layers-panel tail doors retired to TOOLS Map Work —
-               gate-prod fix lane 2026-12-31). Real module APIs, not a
-               bounce back into LAYERS. */
-            doorBtn(slot.tools, 'MARKUP — DRAW ON THE MAP', function () { if (window.BoardMarkup) window.BoardMarkup.toggle(); });
-            doorBtn(slot.tools, 'DROP A PIN', function () { if (window.BoardPins) window.BoardPins.setPinMode(true); });
-            doorBtn(slot.tools, 'YOUR PIN LISTS', function () { if (window.BoardPins) window.BoardPins.setPanel(true); });
+            /* MAP WORK DOORS REMOVED (M1, 2026-12-31 — finding 25):
+               MEASURE DISTANCE, DROP A PIN, FIELD PLANNER, MARKUP and
+               YOUR PIN LISTS used to live here, mixing map work into the
+               tools tab. Map work now starts where it belongs — the
+               press-and-hold RADIAL DIAL on the map (board-dial.js,
+               NOCTVRN pick N8-A): + MARKER and MEASURE fire from the
+               dial directly, and markup / field planner / pin lists keep
+               their own map surfaces (Layers markup row, the on-map PLAN
+               button, the Layers YOUR PINS section). Tools is tools only. */
             move($('ground-sim-col'), slot.tools);   // Ground-Like-This results (§7 Map Work)
           } else {
             head(slot.tools, 'rh-subhead', 'MAP WORK — GLOBE');
@@ -383,6 +406,149 @@
         close: function () { if (window.MeshPanel) window.MeshPanel.toggle(false); },
       });
     })();
+
+    /* ================= section navigation (finding 26, fix pass I2) ====
+       FEED / BRIEF / MEDIA / REGIONS get the Team treatment (I1): a tab
+       bar at the head of the slot, ONE section open at a time, scroll
+       inside the open section only — never one endless column. Structure
+       only: existing nodes are MOVED into section wrappers, never cloned
+       or re-rendered, so every id-addressed writer keeps working.
+       Idempotent: called at the end of each panel's open(), it files any
+       late-arriving children into their section and hides tabs whose
+       section carries nothing visible. */
+    function rhGroupTest(g) { return g.test; }
+    function sectionize(cat, def) {
+      var s = slot[cat];
+      if (!s) return;
+      var body = s.closest ? s.closest('.ci-panel-body') : null;
+      if (body) body.classList.add('rh-host');
+      var bar = s.querySelector(':scope > .rh-tabs');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'rh-tabs'; bar.setAttribute('role', 'tablist');
+        /* pinned heads (time chips, readout pills) stay above the tabs */
+        var anchor = null;
+        Array.prototype.forEach.call(s.children, function (ch) {
+          if (def.pin && def.pin(ch)) anchor = ch;
+        });
+        if (anchor && anchor.nextSibling) s.insertBefore(bar, anchor.nextSibling);
+        else if (anchor) s.appendChild(bar);
+        else s.insertBefore(bar, s.firstChild);
+        def.groups.forEach(function (g) {
+          var sec = document.createElement('div');
+          sec.className = 'rh-sec'; sec.dataset.rhSec = g.key; sec.hidden = true;
+          s.appendChild(sec);
+          var tb = document.createElement('button');
+          tb.type = 'button'; tb.className = 'rh-tab'; tb.dataset.rhSec = g.key;
+          tb.setAttribute('role', 'tab'); tb.textContent = g.label;
+          tb.addEventListener('click', function () { activateSection(cat, def, g.key); });
+          bar.appendChild(tb);
+        });
+      }
+      /* file every loose child into its group (pinned + ignored stay put) */
+      Array.prototype.slice.call(s.children).forEach(function (ch) {
+        if (ch === bar || ch.classList.contains('rh-sec')) return;
+        if (def.pin && def.pin(ch)) return;
+        if (def.ignore && def.ignore(ch)) return;
+        var g = null;
+        for (var i = 0; i < def.groups.length; i++) {
+          if (rhGroupTest(def.groups[i])(ch)) { g = def.groups[i]; break; }
+        }
+        if (!g) g = def.groups[def.groups.length - 1];
+        var sec = s.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        if (sec && ch.parentNode !== sec) sec.appendChild(ch);
+      });
+      refreshSectionTabs(cat, def);
+    }
+    function sectionHasContent(sec) {
+      if (!sec) return false;
+      var kids = sec.children;
+      for (var i = 0; i < kids.length; i++) { if (!kids[i].hidden) return true; }
+      return kids.length > 0 && sec.textContent.trim().length > 0 && !sec.hidden &&
+        Array.prototype.some.call(kids, function (k) { return !k.hidden; });
+    }
+    function refreshSectionTabs(cat, def) {
+      var s = slot[cat];
+      if (!s) return;
+      var bar = s.querySelector(':scope > .rh-tabs');
+      if (!bar) return;
+      var visible = [];
+      def.groups.forEach(function (g) {
+        var sec = s.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        var tb = bar.querySelector('.rh-tab[data-rh-sec="' + g.key + '"]');
+        var has = sectionHasContent(sec);
+        if (tb) tb.hidden = !has;
+        if (has) visible.push(g.key);
+      });
+      bar.hidden = visible.length < 2;   // one section needs no tab bar
+      var cur = s.dataset.rhActive;
+      if (!cur || visible.indexOf(cur) === -1) cur = visible[0];
+      if (cur) activateSection(cat, def, cur);
+    }
+    function activateSection(cat, def, key) {
+      var s = slot[cat];
+      if (!s) return;
+      s.dataset.rhActive = key;
+      def.groups.forEach(function (g) {
+        var sec = s.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        if (sec) sec.hidden = g.key !== key;
+      });
+      var bar = s.querySelector(':scope > .rh-tabs');
+      if (bar) bar.querySelectorAll('.rh-tab').forEach(function (tb) {
+        tb.classList.toggle('on', tb.dataset.rhSec === key);
+      });
+    }
+    function byId(id) { return function (el) { return el.id === id; }; }
+    function byPanel(id) { return function (el) { return el.dataset && el.dataset.panelId === id; }; }
+    function byClass(cls) { return function (el) { return el.classList && el.classList.contains(cls); }; }
+    var SEC_DEFS = {
+      feed: {
+        pin: byId('time-chips'),
+        groups: [
+          { key: 'feed', label: 'FEED', test: byId('feed-col') },
+          { key: 'inbound', label: 'INBOUND', test: byId('inbound-wrap') },
+          { key: 'debrief', label: 'DEBRIEF', test: byClass('rh-foot') },
+        ],
+      },
+      brief: {
+        pin: byClass('tb-pills'),
+        ignore: byId('today-panel'),   // kept hidden by design; its content renders as the sections
+        groups: [
+          { key: 'risk-overview', label: 'RISK', test: byPanel('risk-overview') },
+          { key: 'instability', label: 'INSTABILITY', test: byPanel('instability') },
+          { key: 'groups', label: 'GROUPS', test: byPanel('groups') },
+          { key: 'predictions', label: 'PREDICT', test: byPanel('predictions') },
+          { key: 'chokepoints', label: 'CHOKEPOINTS', test: byPanel('chokepoints') },
+          { key: 'social', label: 'SOCIAL', test: byPanel('social') },
+          { key: 'energy', label: 'ENERGY', test: byPanel('energy') },
+          { key: 'data', label: 'DATA', test: byId('data-col') },
+        ],
+      },
+      media: {
+        groups: [
+          { key: 'watch', label: 'WATCH & LISTEN', test: function (el) { return el.id === 'media-col' || (el.classList && el.classList.contains('rh-door')); } },
+          { key: 'livenews', label: 'LIVE NEWS', test: byPanel('livenews') },
+        ],
+      },
+      regions: {
+        groups: [
+          { key: 'regions', label: 'REGIONS', test: function (el) { return el.id === 'region-panel' || el.id === 'region-col' || (el.classList && el.classList.contains('view-tabs')); } },
+          { key: 'risk', label: 'AT RISK', test: byId('risk-col') },
+          { key: 'watchlist', label: 'WATCHLIST', test: byId('ground-watch-col') },
+          { key: 'news', label: 'NEWS', test: byPanel('regions') },
+        ],
+      },
+    };
+    /* the outer bodies scroller locks while a sectioned panel is open —
+       the open section owns the scroll (finding 26) */
+    document.addEventListener('ci:category', function (ev) {
+      var bodies = document.querySelector('.ci-panel-bodies');
+      if (!bodies) return;
+      var cat = ev && ev.detail && ev.detail.category;
+      var on = !!(ev.detail && ev.detail.open && SEC_DEFS[cat]);
+      bodies.classList.toggle('rh-lock', on);
+      if (on) refreshSectionTabs(cat, SEC_DEFS[cat]);
+    });
 
     /* ================= legacy chrome dissolution =================
        Everything still addressed by unguarded writers keeps its node —
@@ -437,7 +603,7 @@
     document.addEventListener('ci:system-action', function (ev) {
       var a = ev && ev.detail && ev.detail.action;
       if (a === 'sources') {
-        if (PAGE === 'home') { move($('data-col'), slot.brief); R.open('brief'); }
+        if (PAGE === 'home') { move($('data-col'), slot.brief); R.open('brief'); sectionize('brief', SEC_DEFS.brief); }
         else if (window.CIHood) { /* board: hood strip carries source state */ }
       }
     });

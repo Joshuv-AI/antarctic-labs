@@ -111,7 +111,7 @@
         for (const b of (j.boards || [])) { if (!b.center) continue; const d = hav(pl.lat, pl.lon, b.center.lat, b.center.lon); if (d < best) { best = d; board = b.id; } }
       } catch (e) {}
       if (!board) { const nb = card.querySelector('.nc-note'); if (nb) nb.textContent = 'No boards are configured on this install yet, so there is no board to carry this place to.'; return; }
-      location.href = '/board.html?id=' + encodeURIComponent(board) + '&navto=' + pl.lat + ',' + pl.lon +
+      location.href = 'board.html?id=' + encodeURIComponent(board) + '&navto=' + pl.lat + ',' + pl.lon + /* relative (M1): origin-absolute escaped the demo path, same defect as view-toggle */
         '&name=' + encodeURIComponent(pl.name || '') + '&cat=' + encodeURIComponent(pl.category || '') + '&addr=' + encodeURIComponent(pl.addressLine || '');
     };
     try {

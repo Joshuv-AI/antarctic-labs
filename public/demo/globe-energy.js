@@ -179,7 +179,7 @@
     applyVisibility();
   }
 
-  /* Zoom gating (Joshua item 15): plant points (the globe's ≥1 GW top
+  /* Zoom gating (the operator item 15): plant points (the globe's ≥1 GW top
      tier of the 34.9k catalog) and plant name labels render only from
      METRO band (B3) down. Interconnector LINES and pipeline LINES —
      including their endpoint dots — are geography, not points: always

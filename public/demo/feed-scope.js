@@ -1,4 +1,4 @@
-/* FeedScope — viewport-aware Intel feed scoping (Joshua, 2026-12-29).
+/* FeedScope — viewport-aware Intel feed scoping (the operator, 2026-12-29).
    Pure math + naming + partitioning, shared by the home surface (app.js,
    Cesium globe) and the daughter boards (board.js, MapLibre). No DOM, no
    fetch — UMD so the QA node tests can require the exact shipped code.
@@ -10,7 +10,7 @@
                                   R = clamp(halfDiagonalKm, 50, 100) km,
                                   halfDiagonalKm = 0.5 * sqrt(w^2 + h^2)
      otherwise                 -> BBOX: the viewport bounds themselves rule
-   Joshua's intent: deep zoom still shows a city-to-state bubble (50-100 km),
+   the operator's intent: deep zoom still shows a city-to-state bubble (50-100 km),
    mid zoom shows the visible region, full zoom-out is the global feed.
 
    PARTITION LAW (never hide by pan):

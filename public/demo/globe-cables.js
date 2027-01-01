@@ -1,6 +1,6 @@
 /* GLOBE CABLE LAYER — additive module for the Cesium parent globe.
    TeleGeography's published submarine-cable routes + landing points (the
-   /api/cables catalog, feeds/cables.js), drawn as HAIRLINES: Joshua's
+   /api/cables catalog, feeds/cables.js), drawn as HAIRLINES: the operator's
    spec (2026-12-28) — "thin but nice, smooth and clean." One calm glacier
    accent at low alpha, width 1, so bundled corridors brighten only where
    cables genuinely overlap; landing points are dots at the same weight.
@@ -11,7 +11,7 @@
    them from research; operators do not publish exact seabed routes) —
    the panel section and every cable card say so in one line. Data is
    TeleGeography's, CC BY-NC-SA 3.0, attributed in the panel.
-   SMOOTHING (Joshua, 2026-12-28: "thin, smooth, clean" — the geodesic
+   SMOOTHING (the operator, 2026-12-28: "thin, smooth, clean" — the geodesic
    chords read jagged): rendered lines are a centripetal Catmull-Rom
    spline THROUGH the published waypoints — every waypoint and landing
    point stays exact — sampled ~33 km, with two bounds that keep the

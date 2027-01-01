@@ -1,5 +1,5 @@
 /* BAND CONDITIONS PANE (2026-12-30) — Tools suite, Signals group.
- * Form = Option C "The Clock" (Joshua's pick, Dec 30): every
+ * Form = Option C "The Clock" (the operator's pick, Dec 30): every
  * frequency of the selected station as a 24-hour lane coloured by
  * predicted quality, a NOW line at the current UTC time, and the
  * selected lane's plain-language read beneath.

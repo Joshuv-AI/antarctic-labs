@@ -7,7 +7,7 @@
    bar under the globe reads the last leg (distance + initial bearing) and
    the total. Esc clears the points. Disarming clears too.
    RINGS: 10/25/50/100 km geodesic circles around the user's HOME (the
-   CIHome per-user setting; personal edition seeds it) with labels — a
+   CIHome per-user setting; operator edition seeds it) with labels — a
    scale reference that rides along when the camera dives. No home set:
    no rings, and the panel row says so plainly.
    Both live in scene.primitives (never entities), so the snapshot

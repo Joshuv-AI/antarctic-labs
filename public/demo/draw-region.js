@@ -1,4 +1,4 @@
-/* DRAW B — RADIUS REGION TOOL (2026-12-29, Joshua's photographed pick:
+/* DRAW B — RADIUS REGION TOOL (2026-12-29, the operator's photographed pick:
  * Draw B "Radius / Corridor"). One flow, shape tools in effort order:
  * RADIUS is the default and the live tool — tap the map to place a
  * center, drag the ring's edge handle (or the slider) to size it, name
