@@ -38,7 +38,14 @@
 // Dec 28 ET Googlebot entry 5xx 0.00% (n=617), canonical entry 5xx
 // ex-bots 0.05%, no quota blowout and no shell window in the Dec 28
 // error-watch record (canary samples that responded served real content;
-// the day's FAIL samples were VM-egress timeouts, site unmeasured). Only
+// the day's FAIL samples were VM-egress timeouts, site unmeasured). Batch 5
+// released 2027-01-01 under the sitemap queue gates: last complete day
+// Dec 31 ET Googlebot entry 5xx 0.00% (n=632), canonical entry 5xx
+// ex-bots 0.01%, no quota blowout in the Dec 31 error-watch record
+// (cleanest day in the series; canary ALL-PASS slots served real content,
+// Darwin .txt cached shell HITs judged INCIDENT-1119 residue not a
+// fail-open day, follow-up re-probe real, and this run's 9/9 batch-5
+// entry probes HTTP 200 with self-canonicals). Only
 // the advertised shards are generated: the remaining shards stay on the
 // on-demand function (functions/sitemap-entries/[n].js is KEPT), which
 // reads live catalog data for any other valid shard number. When a
@@ -68,7 +75,7 @@ const siteRoot = join(here, "..");
 const publicDir = join(siteRoot, "public");
 
 const SITE = "https://antarctic-labs.com";
-const ENTRY_SHARDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const ENTRY_SHARDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 function fail(message) {
   console.error(`[generate-sitemap-static] ERROR: ${message}`);
