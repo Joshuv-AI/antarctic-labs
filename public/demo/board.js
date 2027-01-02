@@ -173,7 +173,7 @@ function previewFromPopup(html, cls) {
   return { cls: cls || 'place', title: t ? t.textContent.trim() : 'Place', rows, mediaText: 'NO IMAGE' };
 }
 
-function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 45), sw = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 225);
+function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 45), sw = destPt(c.lat, c.lon, radiusKm * Math.SQRT2, 225); return [[sw[1], sw[0]], [ne[1], ne[0]]]; }
 
 /* Fetch scope (2026-12-31, S1 data lane, on M1's flag): the standing
    catalogs (infra, sites, landmarks, humanitarian) used to be fetched
@@ -191,7 +191,6 @@ function boundsForRadius(c, radiusKm) { const ne = destPt(c.lat, c.lon, radiusKm
    covers the standing-catalog families a panning visitor sees. */
 function fetchRadiusKm(b) { return Math.min(Math.max((b.radiusKm || 25) * 3, 75), 250); }
 function fetchBoundsForBoard(b) { return boundsForRadius(b.center, fetchRadiusKm(b)); }
-  return [[sw[1], sw[0]], [ne[1], ne[0]]]; }
 // Basemap extract per board: the detailed Florida extracts cover home; a
 // New York metro board rides the metro extracts; any other board rides
 // the world extract (z0–6 — coarse ground, full-fidelity overlay data;
@@ -1151,6 +1150,14 @@ function ensureMap(b) {
        if a future profile shows contention on small tiles, drop to 2. */
     try { if (maplibregl.setWorkerCount) maplibregl.setWorkerCount(3); } catch {}
     try { if (maplibregl.prewarm) maplibregl.prewarm(); } catch {}
+    /* MAP-WORLD VIEWPORT PRIORITY (2027-01-02, M-3/M-10): raster image
+       requests (DEM hillshade tiles, satellite floor) default to 16
+       parallel; raise to 32 so a slow DEM tile can never starve the
+       in-view queue behind it. Vector tiles ride the PMTiles range
+       path, not this queue — the SAT-vs-vector contrast (M-10) is that
+       SAT is plain browser images on this parallel queue while every
+       vector tile is a range request + worker parse; see lane report. */
+    try { if (maplibregl.config) maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS = 32; } catch {}
     map = new maplibregl.Map({
       container: 'map',
       style,
@@ -1207,7 +1214,12 @@ function ensureMap(b) {
     try {
       map.addSource('ci-satfloor', { type: 'raster',
         tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg'],
-        tileSize: 256, attribution: 'Sentinel-2 cloudless © EOX — Copernicus Sentinel data' });
+        /* M-9 (2027-01-02): Sentinel-2 is 10 m/px native — honest street
+           ceiling ≈ z15. maxzoom 15 makes MapLibre overzoom the z15
+           tiles past that instead of requesting deeper tiles the
+           source only upscales; fidelity past z15 is the source's own
+           ceiling, not a rendering bug. */
+        tileSize: 256, maxzoom: 15, attribution: 'Sentinel-2 cloudless © EOX — Copernicus Sentinel data' });
       map.addLayer({ id: 'ci-satfloor', type: 'raster', source: 'ci-satfloor',
         layout: { visibility: vis.satfloor ? 'visible' : 'none' }, paint: { 'raster-opacity': 1 } });
       map.addSource('ci-naip', { type: 'raster', tiles: ['/tiles/naip/{z}/{x}/{y}.png'], tileSize: 256,
@@ -1301,13 +1313,20 @@ function ensureMap(b) {
         for (const u of urls) {
           const reader = __pfReader(u);
           if (!reader) continue;
-          const maxz = ARCHIVE_MAXZOOM[u] || 6;
+          /* MAP-WORLD (2027-01-02, M-3): header-truth ceiling via
+             archiveMaxzoom() (the coded ARCHIVE_MAXZOOM fallbacks were
+             stale — florida.pmtiles actually carries z14, not z11), and
+             the per-idle prefetch budget is cut 48 -> 16 jobs: prefetch
+             must never compete with the in-view queue it exists to
+             serve. The zoom+1 centre warm-up only runs when the archive
+             actually carries that zoom (no overzoom prefetching). */
+          const maxz = archiveMaxzoom(u);
           const zz = Math.min(z, maxz);
           const x0 = lon2x(bnd.getWest(), zz) - 1, x1 = lon2x(bnd.getEast(), zz) + 1;
           const y0 = lat2y(bnd.getNorth(), zz) - 1, y1 = lat2y(bnd.getSouth(), zz) + 1;
           const lim = Math.pow(2, zz) - 1;
-          for (let x = x0; x <= x1 && jobs.length < 40; x++) {
-            for (let y = y0; y <= y1 && jobs.length < 40; y++) {
+          for (let x = x0; x <= x1 && jobs.length < 12; x++) {
+            for (let y = y0; y <= y1 && jobs.length < 12; y++) {
               if (x < 0 || y < 0 || x > lim || y > lim) continue;
               const inView = x > x0 && x < x1 && y > y0 && y < y1;
               if (inView && zz === z) continue; // ring only at current zoom
@@ -1317,8 +1336,8 @@ function ensureMap(b) {
           // zoom+1 centre tiles: the most predictable next gesture
           if (z + 1 <= maxz) {
             const cx = lon2x(map.getCenter().lng, z + 1), cy = lat2y(map.getCenter().lat, z + 1);
-            for (let dx = -1; dx <= 1 && jobs.length < 48; dx++)
-              for (let dy = -1; dy <= 1 && jobs.length < 48; dy++)
+            for (let dx = -1; dx <= 1 && jobs.length < 16; dx++)
+              for (let dy = -1; dy <= 1 && jobs.length < 16; dy++)
                 jobs.push([reader, z + 1, cx + dx, cy + dy]);
           }
         }
@@ -1993,7 +2012,12 @@ function drawGeo(b) {
     }
   }
   // Labeled center — a place marker now, not the middle of a fence.
-  mkMarker('geo', c[0], c[1], 'center-wrap', `<div class="center-pin"><div class="center-dot"></div><div class="center-label"><b>${esc((b.center.label || b.name).split(',')[0].toUpperCase())}</b><span>REGION CENTER</span></div></div>`,
+  // MAP-WORLD DECLUTTER (2027-01-02): the REGION CENTER pin is board
+  // furniture, not geography — below z8 (state/continental views) it is
+  // not drawn at all, so a zoomed-out map shows places, not the board's
+  // own label sitting on top of them. It returns on zoom-in (zoomend
+  // re-runs renderMap).
+  if (map && map.getZoom() >= 8) mkMarker('geo', c[0], c[1], 'center-wrap', `<div class="center-pin"><div class="center-dot"></div><div class="center-label"><b>${esc((b.center.label || b.name).split(',')[0].toUpperCase())}</b><span>REGION CENTER</span></div></div>`,
     { anchor: 'top-left', offset: [-7, -7], zIndex: 1000, popupHtml: `<div class="pop-title">${esc(b.center.label || b.name)}</div><div class="pop-sub">Region center — the map is continuous from here; zoom anywhere and the detail loads</div>` });
   // City + water labels: VIEWPORT-scoped, like every other catalog on
   // this board (the radius × 1.12 filter is removed — audit A §6). A
@@ -3264,26 +3288,31 @@ function drawRail(s, z) {
        (3.4/1.7 at every zoom) are street-level weights — at regional zoom
        they compress the whole capture box into a knot. Thin at region
        scale, full weight by street zoom. */
+    /* MAP-WORLD DECLUTTER (2027-01-02, the operator verdict round): board rail
+       geometry is invisible below regional zoom. At continental zoom the
+       NY snapshot's whole rail web painted at full casing width and read
+       as clutter over the whole map; rail belongs at z>=9, metro/tram at
+       z>=10 (city-regional), ties already sat at z12.3. */
     addGeoLayer('rail', 'rail-casing', both,
-      { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#0D1015', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.0, 10, 3.0, 13, 3.4], 'line-opacity': 0.9 } });
+      { type: 'line', minzoom: 9, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#0D1015', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.0, 10, 3.0, 13, 3.4], 'line-opacity': 0.9 } });
     addGeoLayer('rail', 'rail-core', both,
-      { type: 'line', filter: ['!=', ['get', 'usage'], 'freight'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#C9D2DE', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.9, 10, 1.4, 13, 1.7], 'line-opacity': 0.95 } });
+      { type: 'line', minzoom: 9, filter: ['!=', ['get', 'usage'], 'freight'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#C9D2DE', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 10, 1.4, 13, 1.7], 'line-opacity': 0.95 } });
     addGeoLayer('rail', 'rail-core-freight', both,
-      { type: 'line', filter: ['==', ['get', 'usage'], 'freight'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#93A0B4', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.9, 10, 1.4, 13, 1.7], 'line-opacity': 0.95, 'line-dasharray': [3, 2.2] } });
+      { type: 'line', minzoom: 9, filter: ['==', ['get', 'usage'], 'freight'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#93A0B4', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 10, 1.4, 13, 1.7], 'line-opacity': 0.95, 'line-dasharray': [3, 2.2] } });
   }
   if (vis.metrolines && (feats.metro.length || feats.tram.length)) {
     const both = { type: 'FeatureCollection', features: [...feats.metro, ...feats.tram] };
     addGeoLayer('rail', 'metro-casing', both,
-      { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#05070A', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.8, 10, 4.2, 13, 5], 'line-opacity': 0.85 } });
+      { type: 'line', minzoom: 10, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#05070A', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4.2, 13, 5], 'line-opacity': 0.85 } });
     addGeoLayer('rail', 'metro-core', both,
-      { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['case', ['!=', ['get', 'color'], ''], ['get', 'color'], '#B48CE8'], 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.4, 10, 2.3, 13, 2.8], 'line-opacity': 0.98 } });
+      { type: 'line', minzoom: 10, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['case', ['!=', ['get', 'color'], ''], ['get', 'color'], '#B48CE8'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.3, 13, 2.8], 'line-opacity': 0.98 } });
   }
-  if (z >= 6.5) {
+  if (z >= 9.5) {
     const labeled = rl.paths.filter(p => (p.kind === 'metro' || p.kind === 'railroute') && (p.name || p.ref) && ((p.kind === 'metro' && vis.metrolines) || (p.kind === 'railroute' && vis.raillines)));
     labeled.sort((a, b) => b.inBoardKm - a.inBoardKm);
     /* R1: fewer name chips at regional zoom (5) — the full set of 10
@@ -3727,11 +3756,40 @@ function activePreset() {
    vertical scale TRUE (exaggeration 1.0) — inflated relief is the cheap
    tell. Enabling 3D pitches the board so the ground reads immediately;
    disabling returns it flat. */
+/* SAT OVERLAYS (M-8, 2027-01-02): the satellite floor layers were added
+   AFTER (above) the whole vector sheet, so turning SAT on buried every
+   street line, label and POI under the photo — pretty, unusable. SAT is
+   a base-layer swap, not a different map: when it turns on, the photo
+   layers move BELOW the first line layer, the vector sheet's ground
+   FILLS (earth / landcover / landuse / water polygons — the photo now
+   shows that ground) hide, and every line / symbol / building layer
+   stays visible over the photo. When SAT turns off, the fills return.
+   DOM-marker overlays were never affected (they ride above the canvas). */
+const SAT_GROUND_FILLS = ['earth', 'landcover', 'water'];
+function satGroundFill(id) {
+  return SAT_GROUND_FILLS.includes(id) || id.startsWith('landuse_') ||
+    /^(wb|bu|be)-/.test(id) && (SAT_GROUND_FILLS.includes(id.slice(3)) || id.slice(3).startsWith('landuse_'));
+}
+function applySatOverlayState() {
+  if (!map || !map.getStyle) return;
+  const on = !!vis.satfloor;
+  const layers = (map.getStyle().layers || []);
+  for (const l of layers) {
+    if (satGroundFill(l.id)) { try { map.setLayoutProperty(l.id, 'visibility', on ? 'none' : 'visible'); } catch {} }
+  }
+  if (on) {
+    const firstLine = layers.find(l => l.type === 'line' || l.type === 'symbol');
+    for (const id of ['ci-satfloor', 'ci-naip']) {
+      if (map.getLayer(id) && firstLine) { try { map.moveLayer(id, firstLine.id); } catch {} }
+    }
+  }
+}
 function applyTerrainStates() {
   if (!map) return;
   try {
     if (map.getLayer('ci-hillshade')) map.setLayoutProperty('ci-hillshade', 'visibility', vis.hillshade ? 'visible' : 'none');
     for (const id of ['ci-satfloor', 'ci-naip']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis.satfloor ? 'visible' : 'none');
+    applySatOverlayState();
     if (vis.terrain3d && map.getSource('mapterhorn-dem')) { map.setTerrain({ source: 'mapterhorn-dem', exaggeration: 1.0 }); if (!map.getPitch()) map.easeTo({ pitch: 55, duration: 800 }); }
     else if (map.getTerrain && map.getTerrain()) { map.setTerrain(null); if (map.getPitch()) map.easeTo({ pitch: 0, duration: 600 }); }
   } catch (e) { console.error('terrain states:', e); }

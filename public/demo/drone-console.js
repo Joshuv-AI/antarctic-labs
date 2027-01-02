@@ -1,7 +1,14 @@
 'use strict';
-/* DRONE CONSOLE (Phase 0, 2026-12-31) — full-screen console entered
-   from the board (camview pattern: the board is untouched; close
-   restores it exactly). Locked picks DD1-A fleet-first home, DD2-A
+/* DRONE CONSOLE (Phase 0, 2026-12-31) — entered from the board.
+   VERDICT ROUND (2027-01-02, lane DRONE-OVERLAY, D-1..D-9): the
+   console is now an OVERLAY — the board map never leaves. The
+   console's private map is gone; panels float over the LIVE board
+   map, drone positions are pinpoints on that map, and opening the
+   console auto-frames the detected drones (CIFly, the board's own
+   camera helper). MISSIONS + AIRSPACE + PAYLOAD are ONE tiles
+   surface (the OPS tab); FLEET is carried over exactly as picked.
+   Close removes every marker/layer the console added, restoring
+   the board exactly. Locked picks DD1-A fleet-first home, DD2-A
    video-hero aircraft view, DD3-B split planning with blocked START +
    reason, DD4-C verdict-first airspace, DD5-B mosaic + C right rail,
    DD6-A raised-mode control dock.
@@ -18,7 +25,8 @@
     open: false, tab: 'fleet', sel: null, fleet: null, status: null,
     plan: null, log: [], map: null, markers: {}, layers: {},
     control: {}, staged: {}, holdTimers: {}, manifest: null,
-    planAlt: 45, timers: []
+    planAlt: 45, timers: [], framed: false,
+    formSize: null, formAlt: null, formMapref: null
   };
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -26,8 +34,16 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function api(path, body) {
+  function api(path, body, timeoutMs) {
     var opt = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {};
+    /* FIX-3 (2027-01-02): optional timeout. Without one, a fetch whose
+       completion is starved/dropped left callers pending forever with
+       no rejection to handle — the airspace verdict's eternal spinner. */
+    if (timeoutMs) {
+      var ctl = new AbortController();
+      opt.signal = ctl.signal;
+      setTimeout(function () { ctl.abort(); }, timeoutMs);
+    }
     return fetch(path, opt).then(function (r) { return r.json().catch(function () { return { error: 'bad response ' + r.status }; }); });
   }
   function sel() { return (S.fleet || []).find(function (a) { return a.id === S.sel; }) || null; }
@@ -112,13 +128,11 @@
     var sec = document.createElement('section');
     sec.id = 'drone-console'; sec.hidden = true;
     sec.innerHTML =
-      '<div id="dc-map"></div>' +
       '<div id="dc-top">' +
         '<button class="dc-back" id="dc-back">← BOARD</button>' +
         '<div class="brand"><span class="mark"><img src="assets/brand/mark-mono.svg" alt="Antarctic Labs"></span><span><span class="bt">ANTARCTIC LABS</span><br><span class="bs">DRONE CONSOLE</span></span></div>' +
         '<div class="dc-tabs" id="dc-tabs">' +
-          '<button data-tab="fleet" class="on">FLEET</button><button data-tab="missions">MISSIONS</button>' +
-          '<button data-tab="airspace">AIRSPACE</button><button data-tab="payload">PAYLOAD</button></div>' +
+          '<button data-tab="fleet" class="on">FLEET</button><button data-tab="ops">MISSIONS · AIRSPACE · PAYLOAD</button></div>' +
         '<span class="dc-simchip" id="dc-simchip">SIM FLEET</span>' +
         '<span class="dc-ctrlpill" id="dc-ctrlpill"><span class="cdot"></span>MONITOR ONLY</span>' +
         '<button class="dc-x" id="dc-close" aria-label="Close drone console">✕</button>' +
@@ -138,42 +152,96 @@
     document.addEventListener('keydown', function (e) { if (S.open && e.key === 'Escape') close(); });
   }
 
-  function initMap() {
-    if (S.map || typeof maplibregl === 'undefined') return;
-    S.map = new maplibregl.Map({
-      container: 'dc-map', style: '/assets/ci-style.json', center: [8.428, 51.4536], zoom: 14.5,
-      attributionControl: { compact: true }, pitch: 0
-    });
-    S.map.on('load', function () {
-      S.map.addSource('dc-track', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      S.map.addLayer({ id: 'dc-track-line', type: 'line', source: 'dc-track',
-        paint: { 'line-color': '#34E0C8', 'line-width': 2.5, 'line-opacity': 0.9 } });
-      S.map.addSource('dc-plan', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      S.map.addLayer({ id: 'dc-plan-line', type: 'line', source: 'dc-plan',
-        paint: { 'line-color': '#E8B33C', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': 0.95 },
-        filter: ['==', ['get', 'kind'], 'line'] });
-      S.map.addLayer({ id: 'dc-plan-pts', type: 'circle', source: 'dc-plan',
-        paint: { 'circle-radius': 5, 'circle-color': '#E8B33C', 'circle-stroke-color': '#04070D', 'circle-stroke-width': 1.5 },
-        filter: ['==', ['get', 'kind'], 'pt'] });
-      S.map.addSource('dc-mosaic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      S.map.addLayer({ id: 'dc-mosaic-fill', type: 'fill', source: 'dc-mosaic',
-        paint: { 'fill-color': '#57a773', 'fill-opacity': 0.45 } });
-      syncMap();
-    });
+  /* ---------- board-map integration (D-1/D-2/D-3) ----------
+     The console no longer owns a map. It borrows the board's live
+     map (window.__boardMap, the handle board.js publishes) and adds
+     namespaced dc-* sources/layers + pinpoint markers to it; close
+     removes them all, so the board is restored exactly. Auto-frame
+     reuses the board's own camera helper (window.CIFly — the same
+     helper board.js's ciFitBounds wraps). */
+  function boardMap() {
+    var m = window.__boardMap;
+    return (m && typeof m.addSource === 'function') ? m : null;
+  }
+  function addBoardLayers(m) {
+    if (m.getSource('dc-track')) return;
+    m.addSource('dc-track', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'dc-track-line', type: 'line', source: 'dc-track',
+      paint: { 'line-color': '#34E0C8', 'line-width': 2.5, 'line-opacity': 0.9 } });
+    m.addSource('dc-plan', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'dc-plan-line', type: 'line', source: 'dc-plan',
+      paint: { 'line-color': '#E8B33C', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': 0.95 },
+      filter: ['==', ['get', 'kind'], 'line'] });
+    m.addLayer({ id: 'dc-plan-pts', type: 'circle', source: 'dc-plan',
+      paint: { 'circle-radius': 5, 'circle-color': '#E8B33C', 'circle-stroke-color': '#04070D', 'circle-stroke-width': 1.5 },
+      filter: ['==', ['get', 'kind'], 'pt'] });
+    m.addSource('dc-mosaic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'dc-mosaic-fill', type: 'fill', source: 'dc-mosaic',
+      paint: { 'fill-color': '#57a773', 'fill-opacity': 0.45 } });
+  }
+  function ensureBoardLayers() {
+    var m = boardMap();
+    if (!m) { S.map = null; return false; }
+    S.map = m;
+    if (m.getSource('dc-track')) return true;
+    if (m.loaded() || (m.isStyleLoaded && m.isStyleLoaded())) { try { addBoardLayers(m); } catch (e) {} }
+    else m.once('load', function () { if (S.open) { try { addBoardLayers(m); } catch (e) {} syncMap(); } });
+    return !!m.getSource('dc-track');
+  }
+  function frameDrones() {
+    /* D-3: once per open, when at least one aircraft reports a real
+       position, move the board map to frame them all. No positions
+       reported -> no move and no pinpoints: the console never
+       invents a position to frame. */
+    if (S.framed) return;
+    var m = boardMap(); if (!m) return;
+    var pts = (S.fleet || []).filter(function (a) { return a.position; })
+      .map(function (a) { return [a.position.lon, a.position.lat]; });
+    if (!pts.length) return;
+    S.framed = true;
+    var pad = { top: 76, bottom: 76, left: 384, right: 428 };
+    if (pts.length === 1) {
+      if (window.CIFly) window.CIFly.to(m, { center: pts[0], zoom: 14.5 });
+      else m.flyTo({ center: pts[0], zoom: 14.5 });
+      return;
+    }
+    var b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+    pts.forEach(function (p) { b.extend(p); });
+    if (window.CIFly) window.CIFly.fit(m, b, { padding: pad, maxZoom: 15 });
+    else m.fitBounds(b, { padding: pad, maxZoom: 15 });
+  }
+  function teardownBoard() {
+    Object.keys(S.markers).forEach(function (k) { try { S.markers[k].remove(); } catch (e) {} });
+    S.markers = {};
+    var m = boardMap();
+    if (m) {
+      ['dc-track-line', 'dc-plan-line', 'dc-plan-pts', 'dc-mosaic-fill'].forEach(function (id) {
+        try { if (m.getLayer(id)) m.removeLayer(id); } catch (e) {}
+      });
+      ['dc-track', 'dc-plan', 'dc-mosaic'].forEach(function (id) {
+        try { if (m.getSource(id)) m.removeSource(id); } catch (e) {}
+      });
+    }
+    S.map = null; S.framed = false;
   }
 
   function syncMap() {
-    if (!S.map || !S.map.getSource('dc-track')) return;
+    if (!ensureBoardLayers()) return;
     var feats = [], planFeats = [], mosaic = [];
     (S.fleet || []).forEach(function (a) {
       var el = S.markers[a.id];
-      if (!el) {
+      /* D-2: a pinpoint exists ONLY where the aircraft reports a
+         real position. No position -> no marker (the old private
+         map parked markers at its default centre; on the shared
+         board map that would paint a fake drone position). */
+      if (!el && a.position) {
         var d = document.createElement('div'); d.className = 'dc-marker';
         d.innerHTML = '<span class="ring"><i></i></span><span class="lbl"></span>';
-        S.markers[a.id] = new maplibregl.Marker({ element: d }).setLngLat([8.428, 51.4536]).addTo(S.map);
+        S.markers[a.id] = new maplibregl.Marker({ element: d }).setLngLat([a.position.lon, a.position.lat]).addTo(S.map);
         el = S.markers[a.id];
       }
-      if (a.position) {
+      if (el && !a.position) { try { el.remove(); } catch (e) {} delete S.markers[a.id]; el = null; }
+      if (el && a.position) {
         el.setLngLat([a.position.lon, a.position.lat]);
         el.getElement().querySelector('.lbl').innerHTML =
           esc(a.id) + ' <span class="sim">SIM</span>' + (a.armed ? ' · ARMED' : '');
@@ -191,7 +259,7 @@
             coordinates: [[sg.from.lon, sg.from.lat], [sg.to.lon, sg.to.lat]] } });
         });
       }
-      if (S.tab === 'payload' && a.id === S.sel && a.coverage) {
+      if (S.tab === 'ops' && a.id === S.sel && a.coverage) {
         a.coverage.cells.forEach(function (c) {
           var h = 0.00045;
           mosaic.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon',
@@ -211,6 +279,7 @@
     S.map.getSource('dc-track').setData({ type: 'FeatureCollection', features: feats });
     S.map.getSource('dc-plan').setData({ type: 'FeatureCollection', features: planFeats });
     S.map.getSource('dc-mosaic').setData({ type: 'FeatureCollection', features: mosaic });
+    frameDrones();
   }
 
   /* ---------- shared bits ---------- */
@@ -468,8 +537,8 @@
     return { aircraft: a.id, alt: alt, size: size, items: pts.map(function (p) { return { lat: +p.lat.toFixed(7), lon: +p.lon.toFixed(7), alt: alt, action: 'waypoint' }; }),
       mapped_area_refs: [] };
   }
-  function renderMissions() {
-    var L = $('dc-left'), R = $('dc-right'), a = sel();
+  function renderMissions(L, R) {
+    var a = sel();
     if (!a) { L.innerHTML = '<div class="dc-p-head">MISSION — PLAN</div>' +
       '<div class="dc-honest">NO AIRCRAFT CONNECTED — connect or register an aircraft before planning. The planner below is shown in full; START stays blocked until an aircraft accepts a plan.</div>' +
       '<label class="dc-lab">SURVEY BLOCK SIZE (M)</label><input class="dc-inp wide" type="number" value="240" disabled>' +
@@ -480,9 +549,9 @@
     var m = a.mission || { state: 'none', uploadedItems: null };
     var plan = S.plan && S.plan.aircraft === a.id ? S.plan : null;
     L.innerHTML = '<div class="dc-p-head">MISSION — PLAN <span class="sub">' + esc(a.id) + ' · SIM</span></div>' +
-      '<label class="dc-lab">SURVEY BLOCK SIZE (M)</label><input class="dc-inp wide" id="dc-p-size" type="number" value="240" min="60" max="700">' +
-      '<label class="dc-lab">SURVEY ALTITUDE (M AGL)</label><input class="dc-inp wide" id="dc-p-alt" type="number" value="45" min="10" max="110">' +
-      '<label class="dc-lab">MAPPED AREA REF (SCAN-PACK VERSION — VPS SEAM)</label><input class="dc-inp wide" id="dc-p-mapref" type="text" placeholder="none — no scan pack for this area yet">' +
+      '<label class="dc-lab">SURVEY BLOCK SIZE (M)</label><input class="dc-inp wide" id="dc-p-size" type="number" value="' + esc(S.formSize || 240) + '" min="60" max="700">' +
+      '<label class="dc-lab">SURVEY ALTITUDE (M AGL)</label><input class="dc-inp wide" id="dc-p-alt" type="number" value="' + esc(S.formAlt || 45) + '" min="10" max="110">' +
+      '<label class="dc-lab">MAPPED AREA REF (SCAN-PACK VERSION — VPS SEAM)</label><input class="dc-inp wide" id="dc-p-mapref" type="text" value="' + esc(S.formMapref || '') + '" placeholder="none — no scan pack for this area yet">' +
       '<div style="margin-top:11px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<button class="dc-btn ghost" id="dc-gen">GENERATE BLOCK</button>' +
       '<button class="dc-btn" id="dc-upload"' + (plan ? '' : ' disabled') + '>UPLOAD TO ' + esc(a.id) + '</button></div>' +
@@ -564,8 +633,8 @@
   }
 
   /* ---------- AIRSPACE (DD4-C verdict-first) ---------- */
-  function renderAirspace() {
-    var L = $('dc-left'), R = $('dc-right'), a = sel();
+  function renderAirspace(L, R) {
+    var a = sel();
     var alt = S.planAlt;
     /* Fix pass I2: the 1.5 s refresh re-renders this tab, and the old
        code reset the verdict to "Reading the verdict…" on every cycle —
@@ -573,13 +642,29 @@
        loading line more often than not. The last verdict for the same
        ceiling now stays on screen while the refresh lands; the loading
        line shows only when no verdict for this ceiling exists yet. */
-    var cached = (S.airVerdict && S.airVerdict.alt === alt) ? S.airVerdict.html : null;
+    var cachedEnt = (S.airVerdict && S.airVerdict.alt === alt) ? S.airVerdict : null;
+    var cached = cachedEnt ? cachedEnt.html : null;
     L.innerHTML = '<div class="dc-p-head">AIRSPACE — VERDICT FIRST</div>' +
       '<label class="dc-lab">PLANNED CEILING (M AGL)</label><input class="dc-inp wide" id="dc-a-alt" type="number" value="' + alt + '" min="10" max="400">' +
       '<div id="dc-verdict" style="margin-top:12px">' + (cached || '<p style="color:var(--dim);font-size:12px">Reading the verdict…</p>') + '</div>';
-    $('dc-a-alt').addEventListener('change', function () { S.planAlt = parseFloat(this.value) || 45; renderAirspace(); });
-    api('/api/drones/airspace?alt=' + encodeURIComponent(alt)).then(function (r) {
-      if (S.tab !== 'airspace') return;
+    $('dc-a-alt').addEventListener('change', function () { S.planAlt = parseFloat(this.value) || 45; render(); });
+    /* FIX-3 (2027-01-02): the old code issued a NEW airspace fetch on
+       every 1.5 s refresh render, with no in-flight dedupe, no timeout
+       and no .catch. On a loaded box each fetch's completion callback
+       is starved for seconds by the board's main thread (measured:
+       14 ms on the wire, ~2 s to resolve in-page, tile paint later
+       still), the re-render kept resetting the tile to the loading
+       line, and a dropped/rejected fetch spun it forever. Now: one
+       fetch in flight per ceiling, a verdict (or failure) for a
+       ceiling is reused for 15 s, the fetch times out at 8 s, and a
+       failure paints an honest reason instead of the spinner. */
+    var stale = !cachedEnt || (Date.now() - (cachedEnt.at || 0) > 15000);
+    var inFlight = S.airFetch && S.airFetch.alt === alt;
+    if (stale && !inFlight) {
+    S.airFetch = { alt: alt };
+    api('/api/drones/airspace?alt=' + encodeURIComponent(alt), null, 8000).then(function (r) {
+      S.airFetch = null;
+      if (S.tab !== 'ops') return;
       var el = $('dc-verdict'); if (!el) return;
       var v = r.verdict || {};
       var html;
@@ -596,9 +681,21 @@
         }).join('') +
         '<div class="dc-honest blue">Named gap: no sourced local airspace dataset (controlled-airspace volumes) is loaded in this build, so no airspace geometry is drawn. The verdict covers only what it lists — fence readbacks and the 120 m ceiling.</div>';
       }
-      S.airVerdict = { alt: alt, html: html };
+      S.airVerdict = { alt: alt, html: html, at: Date.now() };
       el.innerHTML = html;
+    }).catch(function (e) {
+      /* FIX-3: a rejected/timed-out verdict fetch paints an honest,
+         specific failure (cached like a verdict, retried after 15 s)
+         instead of leaving the eternal spinner. */
+      S.airFetch = null;
+      var reason = (e && e.name === 'AbortError') ? 'the airspace check timed out after 8 s' : ('the airspace check failed (' + ((e && e.message) || e || 'network error') + ')');
+      var html = '<div class="dc-honest">Verdict unavailable — ' + esc(reason) + '. The server did not return a verdict for ceiling ' + esc(alt) + ' m; this tile retries on a later refresh rather than guessing.</div>' +
+        chk('Fence readbacks — not read (check failed)', false, true) + chk('120 m ceiling — standing limit', true, false) + chk('Local airspace dataset — not loaded in this build', false, true);
+      S.airVerdict = { alt: alt, html: html, at: Date.now(), fail: true };
+      if (S.tab !== 'ops') return;
+      var el = $('dc-verdict'); if (el) el.innerHTML = html;
     });
+    }
     var fleet = S.fleet || [];
     R.innerHTML = '<div class="dc-p-head">VOLUMES IN FORCE — READ BACK</div>' +
       (fleet.map(function (x) {
@@ -630,8 +727,8 @@
     }
     return '<div class="dc-micro" style="margin:10px 0 4px">FILMSTRIP — CAPTURED ALONG THE FLOWN TRACK</div><div class="dc-filmstrip">' + cells + '</div>';
   }
-  function renderPayload() {
-    var L = $('dc-left'), R = $('dc-right'), a = sel();
+  function renderPayload(L, R) {
+    var a = sel();
     var view = S.payloadView || 'colour';
     if (!a) { var g0 = ''; for (var gi = 0; gi < 140; gi++) g0 += '<i></i>';
       L.innerHTML = '<div class="dc-p-head">PAYLOAD — FEED</div>' +
@@ -691,14 +788,45 @@
     if (stage) { S.feedView = new FeedView(stage, feed, a); S.feedView.syncOverlay(); }
   }
 
+  /* ---------- OPS — the combined surface (D-5/D-6/D-7/D-8) ----------
+     MISSIONS + AIRSPACE + PAYLOAD on ONE surface, tiles style: the
+     left column carries the PLAN tile and the PAYLOAD FEED tile
+     (DD5-B: feed left), the right column carries EXECUTION, the
+     AIRSPACE tile and the ORTHOMOSAIC tile with its DD5-C rail
+     (DD5 un-swapped: mosaic/thermal/gimbal stay on the right).
+     Every control from the three old tabs renders here — the three
+     renderers are unchanged inside; only their targets moved from
+     full panels to tiles. Nothing was removed. */
+  function captureForm() {
+    var g = function (id) { var e = $(id); return e ? e.value : null; };
+    var sz = g('dc-p-size'), al = g('dc-p-alt'), mr = g('dc-p-mapref'), ce = g('dc-a-alt');
+    if (sz != null && sz !== '') S.formSize = sz;
+    if (al != null && al !== '') S.formAlt = al;
+    if (mr != null) S.formMapref = mr;
+    if (ce != null && ce !== '') S.planAlt = parseFloat(ce) || S.planAlt;
+  }
+  function renderOps() {
+    var L = $('dc-left'), R = $('dc-right');
+    L.innerHTML =
+      '<div class="dc-tile" id="dc-tile-mission"></div>' +
+      '<div class="dc-tile" id="dc-tile-feed"></div>';
+    R.innerHTML =
+      '<div class="dc-tile" id="dc-tile-exec"></div>' +
+      '<div class="dc-tile" id="dc-tile-air"></div>' +
+      '<div class="dc-tile" id="dc-tile-mosaic"></div>';
+    $('dc-tile-air').innerHTML = '<div id="dc-air-verdict"></div><div id="dc-air-volumes"></div>';
+    renderMissions($('dc-tile-mission'), $('dc-tile-exec'));
+    renderAirspace($('dc-air-verdict'), $('dc-air-volumes'));
+    renderPayload($('dc-tile-feed'), $('dc-tile-mosaic'));
+  }
+
   /* ---------- render / refresh ---------- */
   function render() {
     if (!S.open) return;
+    captureForm();
     renderStrip(); renderFailstrip();
     if (S.tab === 'fleet') renderFleet();
-    else if (S.tab === 'missions') renderMissions();
-    else if (S.tab === 'airspace') renderAirspace();
-    else if (S.tab === 'payload') renderPayload();
+    else renderOps();
     syncMap();
   }
   function refresh(rerender) {
@@ -717,8 +845,8 @@
     build();
     $('drone-console').hidden = false; S.open = true;
     document.body.classList.add('dc-open');
-    initMap();
-    if (S.map) setTimeout(function () { S.map.resize(); }, 60);
+    S.framed = false;
+    ensureBoardLayers();
     if (!S.manifest) fetch('/assets/drone-model-manifest.json').then(function (r) { return r.json(); })
       .then(function (m) { S.manifest = m; }).catch(function () { S.manifest = { models: [] }; });
     refresh(true);
@@ -729,6 +857,7 @@
     $('drone-console').hidden = true; S.open = false;
     document.body.classList.remove('dc-open');
     S.timers.forEach(clearInterval); S.timers = [];
+    teardownBoard();
   }
   window.DroneConsole = { open: open, close: close };
   function wireBtn() {

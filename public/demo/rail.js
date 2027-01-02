@@ -4,9 +4,16 @@
  *
  * CONTRACT (WIRING-MAP §0, SHIP-PLAN §4 UI-1):
  *   CIRail.registerPanel(category, {open, close})
- *     - category: layers|feed|brief|media|alerts|tools|team
+ *     - category: layers|feed|media|alerts|tools|team
  *       (REGIONS folded into FEED 2027-01-01, lane F1 — regions live at
- *       the top of the Feed panel now; there is no regions category.)
+ *       the top of the Feed panel now; there is no regions category.
+ *       BRIEF folded into FEED 2027-01-02, lane MERGE-BRIEF-FEED —
+ *       Brief's content is the spine of the merged FEED tab; there is
+ *       no brief category. 'brief' survives as an ALIAS: open/toggle/
+ *       registerPanel/setBadge/slot with 'brief' resolve to 'feed',
+ *       and open('brief') additionally fires 'ci:open-brief-section'
+ *       so saved layouts and old deep links land on the Brief section
+ *       inside FEED instead of a dead category.)
  *     - open(slotEl) is called when the category opens; slotEl is the
  *       category's body slot inside the wide panel shell (#ci-slot-<cat>).
  *     - close() is called when it closes (another category, toggle, Esc).
@@ -29,11 +36,14 @@
 (function () {
   'use strict';
 
-  var CATEGORIES = ['layers', 'feed', 'brief', 'media', 'alerts', 'tools', 'team'];
+  var CATEGORIES = ['layers', 'feed', 'media', 'alerts', 'tools', 'team'];
   var TITLES = {
-    layers: 'LAYERS', feed: 'FEED', brief: 'BRIEF', media: 'MEDIA',
+    layers: 'LAYERS', feed: 'FEED', media: 'MEDIA',
     alerts: 'ALERTS', tools: 'TOOLS', team: 'TEAM',
   };
+  /* BRIEF→FEED alias (lane MERGE-BRIEF-FEED): any caller still naming
+     the retired category lands on the merged tab. */
+  function norm(cat) { return cat === 'brief' ? 'feed' : cat; }
 
   /* ---------------- Mo5 Esc stack ---------------- */
   var escStack = [];
@@ -63,7 +73,7 @@
   var panel = document.getElementById('ci-panel');
   var titleEl = document.getElementById('ci-panel-title');
 
-  function slot(cat) { return document.getElementById('ci-slot-' + cat); }
+  function slot(cat) { return document.getElementById('ci-slot-' + norm(cat)); }
   function bodyEl(cat) { return document.querySelector('.ci-panel-body[data-body="' + cat + '"]'); }
 
   function showBody(cat) {
@@ -83,8 +93,13 @@
   }
 
   function open(cat) {
+    var wantBrief = cat === 'brief';
+    cat = norm(cat);
     if (CATEGORIES.indexOf(cat) === -1) return;
-    if (active === cat) return;
+    if (active === cat) {
+      if (wantBrief) document.dispatchEvent(new CustomEvent('ci:open-brief-section'));
+      return;
+    }
     if (active) closeCategory(active, true);
     active = cat;
     showBody(cat);
@@ -96,6 +111,7 @@
     }
     escPush('ci-panel', function () { closeAll(); });
     document.dispatchEvent(new CustomEvent('ci:category', { detail: { category: cat, open: true } }));
+    if (wantBrief) document.dispatchEvent(new CustomEvent('ci:open-brief-section'));
   }
 
   function closeCategory(cat, silent) {
@@ -117,17 +133,19 @@
   }
 
   function toggle(cat) {
+    cat = norm(cat);
     if (active === cat) closeAll();
     else open(cat);
   }
 
   function registerPanel(cat, h) {
+    cat = norm(cat);
     if (CATEGORIES.indexOf(cat) === -1 || !h) return;
     handlers[cat] = h;
   }
 
   function setBadge(cat, n) {
-    var btn = document.querySelector('.cir-cat[data-cat="' + cat + '"]');
+    var btn = document.querySelector('.cir-cat[data-cat="' + norm(cat) + '"]');
     if (!btn) return;
     var badge = btn.querySelector('.cir-badge');
     if (!badge) return;

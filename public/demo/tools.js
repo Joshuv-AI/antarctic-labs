@@ -28,7 +28,7 @@
   'use strict';
 
   var DISPLAY = {
-    tak: 'TAK Bridge', packs: 'Offline Packs',
+    packs: 'Offline Packs',
     photo: 'Photo Workspace', lookup: 'Lookup',
     geolocate: 'Photo Geolocation', metadata: 'Image Metadata',
     stripper: 'Metadata Stripper', aicheck: 'AI Image Check',
@@ -189,7 +189,8 @@
        six lookup panes into ONE Lookup row. The member panes retire
        from the rail; their engines and pane functions stay in this
        file and the workspaces drive them. */
-    var PHOTO_MERGED = ['geolocate', 'metadata', 'stripper', 'redact'];
+    var PHOTO_MERGED = ['geolocate', 'metadata', 'stripper', 'redact', 'aicheck'];
+    var CAR_MERGED = ['car']; // Car Lookup lives inside the Lookup workspace (verdict round, 2027-01-01)
     var LOOKUP_MERGED = ['email', 'people', 'phone', 'username', 'domain', 'whois', 'ip'];
     var photoRowDone = false, lookupRowDone = false;
     function mergedRow(id, label, tag) {
@@ -202,11 +203,12 @@
       h += '<div class="tools-group">' + esc(g.toUpperCase()) + '</div>';
       byGroup[g].forEach(function (t) {
         if (PHOTO_MERGED.indexOf(t.id) >= 0) {
-          if (!photoRowDone) { photoRowDone = true; h += mergedRow('photo', 'Photo Workspace', '4 IN 1'); }
+          if (!photoRowDone) { photoRowDone = true; h += mergedRow('photo', 'Photo Workspace', '5 IN 1'); }
           return;
         }
+        if (CAR_MERGED.indexOf(t.id) >= 0) { return; }
         if (LOOKUP_MERGED.indexOf(t.id) >= 0) {
-          if (!lookupRowDone) { lookupRowDone = true; h += mergedRow('lookup', 'Lookup', '6 IN 1'); }
+          if (!lookupRowDone) { lookupRowDone = true; h += mergedRow('lookup', 'Lookup', '7 IN 1'); }
           return;
         }
         var tags = '<span class="tools-tag">BASE</span>';
@@ -215,11 +217,11 @@
           '<span class="ic">' + icon(t.id) + '</span><span class="lbl">' + esc(DISPLAY[t.id] || t.label) + '</span>' + tags + '</button>';
       });
     });
-    /* Picked extras (fix pass I1): T9-C TAK Bridge card + T7-A Packs manager
+    /* Picked extra (fix pass I1): T7-A Packs manager
        live in the Tools workspace by the operator's picks — appended as their own
        group so the registry's 20 tools stay exactly as shipped. */
     h += '<div class="tools-group">FIELD SYSTEMS</div>';
-    [['tak', 'TAK Bridge'], ['packs', 'Offline Packs']].forEach(function (x) {
+    [['packs', 'Offline Packs']].forEach(function (x) {
       h += '<button type="button" class="tools-row' + (S.current === x[0] ? ' sel' : '') + '" data-tool="' + x[0] + '">' +
         '<span class="ic">' + icon(x[0]) + '</span><span class="lbl">' + x[1] + '</span><span class="tools-tag">PICK</span></button>';
     });
@@ -261,8 +263,8 @@
     });
     var t = toolDef(id);
     var chips;
-    if (id === 'photo') chips = '<span class="tools-chip">4 TOOLS · ONE PANE</span><span class="tools-chip ok">ON DEVICE</span>';
-    else if (id === 'lookup') chips = '<span class="tools-chip">6 LOOKUPS · ONE PANE</span>';
+    if (id === 'photo') chips = '<span class="tools-chip">5 TOOLS · ONE PANE</span><span class="tools-chip ok">ON DEVICE</span>';
+    else if (id === 'lookup') chips = '<span class="tools-chip">7 LOOKUPS · ONE PANE</span>';
     else {
       chips = '<span class="tools-chip">BASE · ' + (t.offline === 'full' ? 'ON DEVICE' : t.offline === 'partial' ? 'PARTLY ON DEVICE' : 'NETWORK') + '</span>';
       if (t.enhancedNeeds && enhancedFor(id)) chips += '<span class="tools-chip ai">ENHANCED AVAILABLE</span>';
@@ -272,7 +274,6 @@
       '<span class="tools-elapsed" id="tools-elapsed"></span></div>' +
       '<div class="tools-pane" id="tools-pane"></div>';
     var pane = mainEl.querySelector('#tools-pane');
-    if (id === 'tak') { paneTak(pane); return; }
     if (id === 'packs') { panePacks(pane); return; }
     if (id === 'photo') { panePhotoWs(pane); return; }
     if (id === 'lookup') { paneLookupWs(pane); return; }
@@ -287,59 +288,6 @@
        sun: function (p, tt) { window.CISunPane ? window.CISunPane(p, tt) : paneMissing(p, tt); },
        antenna: paneAntenna, band: paneBand,
        grid: function (pane) { window.CIToolsGrid.pane(pane, { showOnMap: showOnMap, saveCase: saveCase }); } }[id] || paneMissing)(pane, t);
-  }
-  /* T9-C — TAK / Cursor-on-Target bridge as a Tools card (fix pass I1).
-     Endpoint + share checkboxes, exactly the picked card. Settings
-     persist locally; the endpoint TEST below is real (the server
-     opens one TCP connection and reports whether anything answers).
-     Live position sharing needs a running TAK bridge service, which
-     is not part of this app — the card says exactly that. */
-  function paneTak(pane) {
-    var saved = {};
-    try { saved = JSON.parse(localStorage.getItem('ci-tak-v1') || '{}'); } catch (e) {}
-    /* T9-C form (restored, fidelity lane R-E): live-state rows on the
-       left (ENDPOINT / STATUS / FEEDS OUT / FEEDS IN / LAST MSG), the
-       pick's three-share set on the right. No bridge service runs in
-       this app, so the honest state is NOT CONNECTED with real zeros
-       and a dash — the rows exist in the pick's form and say so. */
-    var SHARES = ['Export my tracks + markers', 'Import partner tracks', 'Import partner chat'];
-    var SHARE_DEFAULTS = [true, true, false];
-    pane.innerHTML =
-      '<div class="tools-plainline"><b>TAK BRIDGE</b> · TOOL · CURSOR-ON-TARGET <span class="tools-chip">PRO</span><br>' +
-      'Cursor-on-Target bridge · open standard — your tracks out, their tracks in · nothing else leaves the machine.</div>' +
-      '<div class="ttak-grid">' +
-        '<div class="tools-kv ttak-kv">' +
-          '<div class="row"><span class="k">ENDPOINT</span><span class="v"><input class="tools-input ttak-in" id="tak-endpoint" type="text" placeholder="tak.example.org:8089" value="' + esc(saved.endpoint || '') + '"></span></div>' +
-          '<div class="row"><span class="k">STATUS</span><span class="v">NOT CONNECTED</span></div>' +
-          '<div class="row"><span class="k">FEEDS OUT</span><span class="v">0</span></div>' +
-          '<div class="row"><span class="k">FEEDS IN</span><span class="v">0</span></div>' +
-          '<div class="row"><span class="k">LAST MSG</span><span class="v">—</span></div>' +
-        '</div>' +
-        '<div class="ttak-share"><div class="tools-eyebrow" style="margin-top:0">SHARE</div>' +
-        SHARES.map(function (n, i) {
-          var on = (saved.shareVersion === 2 && saved['share' + i] !== undefined) ? !!saved['share' + i] : SHARE_DEFAULTS[i];
-          return '<label class="ttak-check"><input type="checkbox" data-tak-share="' + i + '"' + (on ? ' checked' : '') + '> ' + n + '</label>';
-        }).join('') + '</div>' +
-      '</div>' +
-      '<div style="margin-top:12px"><button type="button" class="tools-btn" id="tak-save">SAVE SETTINGS</button> ' +
-      '<button type="button" class="tools-btn" id="tak-test">TEST ENDPOINT</button></div>' +
-      '<div class="tools-plainline" id="tak-msg" style="margin-top:12px"></div>';
-    pane.querySelector('#tak-save').addEventListener('click', function () {
-      var out = { endpoint: pane.querySelector('#tak-endpoint').value.trim(), shareVersion: 2 };
-      pane.querySelectorAll('[data-tak-share]').forEach(function (c) { out['share' + c.getAttribute('data-tak-share')] = c.checked; });
-      try { localStorage.setItem('ci-tak-v1', JSON.stringify(out)); } catch (e) {}
-      pane.querySelector('#tak-msg').textContent = 'Saved on this device. Live sharing itself needs a TAK bridge service connected to the endpoint — that service is not part of this app.';
-    });
-    pane.querySelector('#tak-test').addEventListener('click', function () {
-      var msg = pane.querySelector('#tak-msg');
-      var endpoint = pane.querySelector('#tak-endpoint').value.trim();
-      msg.textContent = 'Testing ' + (endpoint || '…') + ' — one connection attempt from the server.';
-      postJson('/api/tools/tak/test', { endpoint: endpoint }).then(function (j) {
-        msg.textContent = j.reachable
-          ? 'Reachable — something answered at ' + j.endpoint + ' in ' + j.ms + ' ms. That proves a server is listening there; it does not prove it speaks TAK or would accept this client.'
-          : 'Not reachable — ' + (j.reason || 'no answer') + ' at ' + j.endpoint + '. Check the address, the port, and any firewall on the server.';
-      }).catch(function (e) { msg.textContent = e.message; });
-    });
   }
   /* T7-A — Offline area packs manager (fix pass I1): stored list,
      available areas, storage meter — the picked form. The pack
@@ -743,7 +691,7 @@
       ['Software', r.device.software],
       ['Lens', r.device.lens],
       ['Dimensions', r.dimensions ? r.dimensions.width + ' × ' + r.dimensions.height : null],
-      ['Content Credentials', r.c2pa && r.c2pa.present ? 'present — open AI Image Check for the full read' : 'none embedded'],
+      ['Content Credentials', r.c2pa && r.c2pa.present ? 'present — the AI & Authenticity Check below reads it in full' : 'none embedded'],
       ['Fields read', String(r.fieldsFound)],
     ];
     out.innerHTML = kvRows(rows) +
@@ -1303,7 +1251,12 @@
    * the original unless no stage processed it, and then it says so.
    * Skip doors per stage: a user who only wants the GPS read stops
    * after Inspect. Nothing is final until Export. */
-  var PW_STAGES = ['INSPECT', 'CLEAN', 'REDACT', 'EXPORT'];
+  var PW_STAGES = [
+    { short: 'INSPECT', name: 'INSPECT THE FILE', purpose: 'See what this photo itself reveals — the GPS position, camera, date and time, and every hidden metadata field written into it. Start here when you want to know where and when a photo was taken, or what it would give away if you shared it.' },
+    { short: 'CLEAN', name: 'STRIP LOCATION & DATA', purpose: 'Removes the hidden data from the photo — its GPS position, camera details and timestamps — by rebuilding the picture on this device without them. Do this before sharing a photo anywhere you do not want your location known.' },
+    { short: 'REDACT', name: 'COVER FACES & PLATES', purpose: 'Draw boxes over faces, number plates, screens, documents — anything in the picture that must not be seen. The cover is baked into the pixels themselves, so nobody who receives the file can peel it back.' },
+    { short: 'EXPORT', name: 'DOWNLOAD THE SAFE COPY', purpose: 'Shows exactly what is in the file now — what data was removed and what was covered — and downloads that finished copy. If no step changed the file, it says so plainly instead of pretending.' },
+  ];
   var PW_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
   function freshPhotoWs() {
     return {
@@ -1348,11 +1301,11 @@
   }
   function renderPhotoWs(pane, st) {
     destroyInset();
-    var steps = PW_STAGES.map(function (label, i) {
+    var steps = PW_STAGES.map(function (stageDef, i) {
       var n = i + 1;
       var cls = n === st.stage ? 'now' : (pwStageDone(st, n) ? 'done' : '');
-      return '<button type="button" class="tpw-step ' + cls + '" data-stage="' + n + '"' + (!st.file && n > 1 ? ' disabled' : '') + '>' +
-        '<span class="n">' + (pwStageDone(st, n) && n !== st.stage ? '✓' : n) + '</span>' + n + ' · ' + label + '</button>';
+      return '<button type="button" class="tpw-step ' + cls + '" data-stage="' + n + '" title="' + esc(stageDef.purpose) + '">' +
+        '<span class="n">' + (pwStageDone(st, n) && n !== st.stage ? '✓' : n) + '</span>' + n + ' · ' + stageDef.name + '</button>';
     }).join('');
     var strips = '';
     for (var n = 1; n <= 3; n++) {
@@ -1360,10 +1313,11 @@
     }
     pane.innerHTML =
       '<div class="tpw-steps">' + steps + '</div>' +
+      '<div class="tpw-purpose"><b>Step ' + st.stage + ' — ' + PW_STAGES[st.stage - 1].name + '.</b> ' + esc(PW_STAGES[st.stage - 1].purpose) + '</div>' +
       (strips ? '<div class="tpw-done-strip">' + strips + '</div>' : '') +
       '<div id="tpw-body"></div>' +
       '<div class="tpw-foot" id="tpw-foot"></div>' +
-      '<p class="tools-note" style="margin-top:10px">One stage on screen at a time. Finished stages stay one click back — nothing is final until Export. Skip any stage: a GPS read alone is a complete job.</p>';
+      '<p class="tools-note" style="margin-top:10px">Every step stands on its own — click any step, in any order, and use just that one. Doing all four in sequence still works: drop the photo once and it flows through. A GPS read alone is a complete job.</p>';
     pane.querySelectorAll('[data-stage]').forEach(function (b) {
       b.addEventListener('click', function () {
         var target = Number(b.getAttribute('data-stage'));
@@ -1371,6 +1325,13 @@
       });
     });
     var body = pane.querySelector('#tpw-body');
+    if (!st.file && st.stage > 1) {
+      body.innerHTML = '<div id="tpw-drop"></div>' +
+        '<p class="tools-note" style="margin-top:12px">This step works on its own — drop the photo here and it opens straight in <b>' + PW_STAGES[st.stage - 1].name + '</b>. You do not need to run the steps before it first.</p>';
+      dropzone(body.querySelector('#tpw-drop'), { hint: 'The photo opens in this step — the earlier steps stay untouched.' }, function (file) { pwLoadFile(pane, st, file); });
+      pwRenderFoot(pane, st);
+      return;
+    }
     if (st.stage === 1) pwStageInspect(pane, st, body);
     else if (st.stage === 2) pwStageClean(pane, st, body);
     else if (st.stage === 3) pwStageRedact(pane, st, body);
@@ -1380,16 +1341,16 @@
   function pwRenderFoot(pane, st) {
     var foot = pane.querySelector('#tpw-foot');
     if (!foot) return;
-    var back = st.stage > 1 ? '<button type="button" class="tools-btn" id="tpw-back">← BACK TO ' + PW_STAGES[st.stage - 2] + '</button>' : '';
+    var back = st.stage > 1 ? '<button type="button" class="tools-btn" id="tpw-back">← BACK TO ' + PW_STAGES[st.stage - 2].short + '</button>' : '';
     var right = '';
     if (st.stage === 1) {
-      right = '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.file && (st.meta || st.readErr) ? '' : ' disabled') + '>CONTINUE TO CLEAN →</button>';
+      right = '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.file ? '' : ' disabled') + '>CONTINUE TO CLEAN →</button>';
     } else if (st.stage === 2) {
       right = (st.cleaned ? '' : '<button type="button" class="tools-btn" id="tpw-skip">SKIP CLEAN</button>') +
-        '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.cleaned || st.cleanSkipped ? '' : ' disabled') + '>CONTINUE TO REDACT →</button>';
+        '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.file ? '' : ' disabled') + '>CONTINUE TO REDACT →</button>';
     } else if (st.stage === 3) {
       right = (st.redactBlob ? '' : '<button type="button" class="tools-btn" id="tpw-skip">SKIP REDACT</button>') +
-        '<button type="button" class="tools-btn primary" id="tpw-next"' + ((st.redactBlob && st.redactVerify && st.redactVerify.ok) || st.redactSkipped ? '' : ' disabled') + '>CONTINUE TO EXPORT →</button>';
+        '<button type="button" class="tools-btn primary" id="tpw-next"' + (st.file ? '' : ' disabled') + '>CONTINUE TO EXPORT →</button>';
     } else {
       right = '<button type="button" class="tools-btn" id="tpw-done">DONE — CLOSE</button>';
     }
@@ -1397,7 +1358,11 @@
     var b = foot.querySelector('#tpw-back');
     if (b) b.addEventListener('click', function () { st.stage--; renderPhotoWs(pane, st); });
     var nx = foot.querySelector('#tpw-next');
-    if (nx) nx.addEventListener('click', function () { st.stage++; renderPhotoWs(pane, st); });
+    if (nx) nx.addEventListener('click', function () {
+      if (st.stage === 2 && !st.cleaned) st.cleanSkipped = true;
+      if (st.stage === 3 && !st.redactBlob) st.redactSkipped = true;
+      st.stage++; renderPhotoWs(pane, st);
+    });
     var sk = foot.querySelector('#tpw-skip');
     if (sk) sk.addEventListener('click', function () {
       if (st.stage === 2) st.cleanSkipped = true;
@@ -1423,6 +1388,13 @@
     file.arrayBuffer().then(function (ab) {
       st.workBytes = new Uint8Array(ab);
       st.workKind = window.CIToolsStrip ? CIToolsStrip.sniff(st.workBytes) : null;
+      /* TL-3 (FIX-2): the synchronous renderPhotoWs below runs BEFORE the
+         bytes land, so a drop made while standing on stage 2/3/4 rendered
+         that stage with no bytes — Redact showed "bytes are not ready"
+         and nothing re-rendered when they arrived, so #tpw-canvas never
+         mounted. Re-render the current stage once the bytes are in
+         (stage 1 keeps its own metadata-driven re-render). */
+      if (st.file === file && st.stage > 1 && document.body.contains(pane)) renderPhotoWs(pane, st);
     }).catch(function () {});
     renderPhotoWs(pane, st);
     var t0 = Date.now();
@@ -1462,7 +1434,7 @@
       ['Software', r.device.software],
       ['Lens', r.device.lens],
       ['Dimensions', r.dimensions ? r.dimensions.width + ' × ' + r.dimensions.height : null],
-      ['Content Credentials', r.c2pa && r.c2pa.present ? 'present — open AI Image Check for the full read' : 'none embedded'],
+      ['Content Credentials', r.c2pa && r.c2pa.present ? 'present — the AI & Authenticity Check below reads it in full' : 'none embedded'],
       ['Fields read', String(r.fieldsFound)],
     ];
   }
@@ -1512,7 +1484,20 @@
     }
     h += secTitle('EVERYTHING IN THE FILE · IMAGE METADATA') + kvRows(pwMetaRows(st)) +
       (r.note ? '<p class="tools-note" style="margin-top:10px">' + esc(r.note) + '</p>' : '');
+    h += secTitle('AI & AUTHENTICITY CHECK · IS THIS IMAGE WHAT IT CLAIMS TO BE?') +
+      '<div class="tools-plainline">Reads this same photo for signs of how it was made: a signed <b>Content Credentials (C2PA)</b> manifest if one is embedded, plus the generation settings and tool credits that AI image software writes into the file itself. It reports the signals it finds — it never stamps a bare AI / REAL verdict.</div>' +
+      '<div style="margin-top:10px"><button type="button" class="tools-btn primary" id="tpw-aicheck-go">RUN THE AI & AUTHENTICITY CHECK ON THIS PHOTO</button></div>' +
+      '<div id="ta-out"></div>';
     res.innerHTML = h;
+    var aiBtn = res.querySelector('#tpw-aicheck-go');
+    if (aiBtn) aiBtn.addEventListener('click', function () {
+      var aSt = S.tools.aicheck || (S.tools.aicheck = {});
+      aSt.file = st.file; aSt.filename = st.filename; aSt.uploadId = st.uploadId;
+      if (!st.uploadId) { res.querySelector('#ta-out').innerHTML = '<div class="tools-err" style="margin-top:10px">The photo is still being read — try again in a moment.</div>'; return; }
+      runAicheck(pane, aSt, function () { return Promise.resolve(st.uploadId); });
+    });
+    var aPrev = S.tools.aicheck;
+    if (aPrev && aPrev.result && aPrev.uploadId === st.uploadId) renderAicheck(pane, aPrev);
     if (r.gps) {
       mountInset(res.querySelector('#tpw-inset'), r.gps.latitude, r.gps.longitude, radiusM);
       coordActions(res, { tool: 'photo', label: (st.filename || 'Photo') + ' — file GPS', lat: r.gps.latitude, lon: r.gps.longitude, radiusM: radiusM || 0 });
@@ -1542,7 +1527,7 @@
       var c = st.cleaned;
       var url = URL.createObjectURL(new Blob([st.workBytes], { type: PW_MIME[st.workKind] || 'application/octet-stream' }));
       body.innerHTML =
-        '<div class="tools-eyebrow" style="margin-top:2px">STAGE 2 · CLEAN — DONE, ON THIS DEVICE</div>' +
+        '<div class="tools-eyebrow" style="margin-top:2px">STEP 2 · STRIP LOCATION & DATA — DONE, ON THIS DEVICE</div>' +
         '<div class="tools-photo" style="max-width:420px"><img alt="cleaned photo" src="' + url + '"><span class="fn">' + esc(st.filename) + '</span></div>' +
         '<div style="margin-top:12px">' + (c.verified ? '<span class="tools-chip ok">VERIFIED CLEAN ✓</span>' : '<span class="tools-chip warn">RE-SCAN FOUND REMAINDERS</span>') + '</div>' +
         '<div class="tools-kv"><div class="row"><span class="k">Removed</span><span class="v">' + esc(c.removed.length ? c.removed.join(' · ') : 'nothing was embedded') + '</span></div>' +
@@ -1572,7 +1557,7 @@
   function pwRedactKind(st) { return st.workKind === 'png' ? 'png' : 'jpeg'; }
   function pwStageRedact(pane, st, body) {
     body.innerHTML =
-      '<div class="tools-eyebrow" style="margin-top:2px">STAGE 3 · REDACT — DRAG BOXES OVER WHAT MUST NOT TRAVEL</div>' +
+      '<div class="tools-eyebrow" style="margin-top:2px">STEP 3 · COVER FACES & PLATES — DRAG BOXES OVER WHAT MUST NOT TRAVEL</div>' +
       '<p class="tools-note">Runs <b>entirely on this device</b>. Treatments are <b>baked into the pixels</b> — no layers, nothing a recipient can peel back. You draw every box: this build has no face or plate detection, and won\u2019t pretend to. The export is released only after it is re-read and verified — regions obscured, metadata re-scanned.</p>' +
       '<div id="tpw-redact-body"><p class="tools-busy">Decoding the ' + (st.cleaned ? 'cleaned' : 'inspected') + ' file…</p></div>';
     pwDecodeRedactSource(pane, st, body);
@@ -1580,7 +1565,14 @@
   function pwDecodeRedactSource(pane, st, body) {
     if (st.redact && st.redact.srcBytes === st.workBytes) { pwRenderRedact(pane, st, body); return; }
     if (!st.workBytes || !window.CIRedact) {
-      body.innerHTML = '<div class="tools-err">' + (!window.CIRedact ? 'The redaction core (tools-redact-core.js) did not load — this stage cannot run, and will not fake it.' : 'The file bytes are not ready yet.') + '</div>';
+      if (!window.CIRedact) {
+        body.innerHTML = '<div class="tools-err">The redaction core (tools-redact-core.js) did not load — this stage cannot run, and will not fake it.</div>';
+        return;
+      }
+      /* Bytes still in flight (drop made while standing on this stage):
+         pwLoadFile re-renders the stage the moment they land — show the
+         decoding state, not a dead-end error (TL-3, FIX-2). */
+      body.innerHTML = '<div id="tpw-redact-body"><p class="tools-busy">Decoding the ' + (st.cleaned ? 'cleaned' : 'inspected') + ' file…</p></div>';
       return;
     }
     var url = URL.createObjectURL(new Blob([st.workBytes], { type: PW_MIME[st.workKind] || 'application/octet-stream' }));
@@ -1826,7 +1818,7 @@
   }
 
   /* ---------- Lookup workspace (Lookup A — the operator's pick, 2027-01-01) ----------
-   * ONE pane replacing the six separate lookup panes. Six type chips
+   * ONE pane replacing the separate lookup panes. Type chips
    * across the top; the user declares the type — there is no guessing
    * bar. The one input under the chips reshapes per type because each
    * type renders its OWN tool form (its own prompt + validation) and
@@ -1843,6 +1835,7 @@
     { id: 'username', label: 'USERNAME', dot: 'limited', hint: 'One exact handle. Each site is asked directly: found, not there, or honestly “could not say” where a site walls the check.' },
     { id: 'email', label: 'EMAIL', dot: 'limited', hint: 'An email address. The public registries that publish it answer here; breach history needs your own Have I Been Pwned key on the server.' },
     { id: 'people', label: 'PERSON', dot: 'limited', hint: 'A name — or a single username. Public indexes only: address history and relatives are licensed broker data and are not faked here.' },
+    { id: 'car', label: 'CAR · VIN', dot: 'live', hint: 'A vehicle VIN — the 17-character code on the dashboard plate or door sticker. The code itself decodes offline (year, make, country, check digit); NHTSA vPIC adds model, engine and plant when the network answers.' },
   ];
   function paneLookupWs(pane) {
     var st = S.tools.lookup || (S.tools.lookup = { type: 'ip' });
@@ -1865,6 +1858,7 @@
     else if (st.type === 'username') paneUsername(body);
     else if (st.type === 'email') paneEmail(body);
     else if (st.type === 'people') panePeople(body);
+    else if (st.type === 'car') paneCar(body);
     else if (st.type === 'domainwhois') {
       body.innerHTML = '<div id="lk-dom"></div>' +
         '<div class="tools-eyebrow" style="margin-top:20px">REGISTRATION · WHOIS — THE SAME DOMAIN, ASKED OF THE REGISTRY</div>' +

@@ -252,6 +252,7 @@
                 '<span class="cff-rh-signal"></span>' +
                 '<span class="cff-alert-mount" data-alert-mount="region"></span>' +
                 '<button type="button" class="cff-rh-btn" data-rh-detail="1">REGION DETAIL →</button>' +
+                '<button type="button" class="cff-rh-btn" data-rh-debrief="1">DEBRIEF THIS WATCH →</button>' +
                 '<button type="button" class="cff-rh-btn" data-rh-clear="1">✕ ALL</button>';
               /* A1 ALERTS HOOK: [data-alert-mount="region"] above is the
                  clean mount point for lane A1's "Alert on this region"
@@ -260,11 +261,32 @@
               rhead.querySelector('[data-rh-detail]').addEventListener('click', function () {
                 if (window.CIFeedRegions) window.CIFeedRegions.showRegionView();
               });
+              /* DEBRIEF, IN CONTEXT (lane MERGE-BRIEF-FEED, MG-8): the
+                 watch debrief lives HERE now — in the slim header of the
+                 region you are actually looking at — not as a stray
+                 button at the foot of the whole Feed. You finish
+                 watching a region, you debrief that watch. */
+              rhead.querySelector('[data-rh-debrief]').addEventListener('click', function () {
+                if (window.CIDebriefC) window.CIDebriefC.open();
+              });
               rhead.querySelector('[data-rh-clear]').addEventListener('click', function () {
                 if (window.CIRegions) window.CIRegions.exit();
               });
               slot.feed.appendChild(rhead);
             }
+            /* MERGED BRIEF (lane MERGE-BRIEF-FEED, MG-1/MG-2): Brief's
+               home inside the one FEED tab. The container is built FIRST
+               so it files into the first section; buildMergedBrief()
+               fills it with Brief's own surfaces, unchanged in shape,
+               under Brief's own sub-tab bar (see below). */
+            var lede = document.createElement('div');
+            lede.id = 'ci-feed-lede'; lede.className = 'ci-feed-lede';
+            lede.textContent = 'START HERE — THE BRIEF FIRST, THEN THE LIVE STREAM, REGIONS AND LOCAL.';
+            slot.feed.appendChild(lede);
+            var briefBox = document.createElement('div');
+            briefBox.id = 'ci-merged-brief'; briefBox.className = 'ci-merged-brief';
+            slot.feed.appendChild(briefBox);
+            buildMergedBrief(briefBox);
             move($('feed-col'), slot.feed);
             if (PAGE === 'board') {
               move($('region-panel'), slot.feed);        // picker: full list + draw + boards (REGION section)
@@ -272,11 +294,17 @@
               move($('risk-col'), slot.feed);            // Region at Risk (§5, now the REGION section)
               move($('ground-watch-col'), slot.feed);    // Watchlist + GROUND Δ (§5, now the REGION section)
               move($('inbound-wrap'), slot.feed);   // inbound strip is summoned with the feed (§2)
-              var foot = document.createElement('div'); foot.className = 'rh-foot';
-              var db = document.createElement('button');
-              db.type = 'button'; db.className = 'rh-door'; db.textContent = 'REPLAY THIS WATCH — DEBRIEF C';
-              db.addEventListener('click', function () { if (window.CIDebriefC) window.CIDebriefC.open(); });
-              foot.appendChild(db); slot.feed.appendChild(foot);   // Debrief C at the FEED foot (§2)
+              /* DEBRIEF, IN CONTEXT (MG-8): a second in-context home,
+                 inside the REGION section itself — the place screen you
+                 are already reading. The stray FEED-foot debrief button
+                 is GONE (MG-7); the capability (CIDebriefC) is untouched
+                 and also lives in the slim region header above. */
+              var dctx = document.createElement('div'); dctx.className = 'ci-debrief-context';
+              dctx.innerHTML = '<div class="ci-dctx-line">Finished with this region? Replay everything this watch collected, as a timeline you curate.</div>';
+              var dcb = document.createElement('button');
+              dcb.type = 'button'; dcb.className = 'rh-door'; dcb.textContent = 'REPLAY THIS WATCH — DEBRIEF';
+              dcb.addEventListener('click', function () { if (window.CIDebriefC) window.CIDebriefC.open(); });
+              dctx.appendChild(dcb); slot.feed.appendChild(dctx);
             }
             feedNews = panelSection(slot.feed, 'regions', 'REGIONAL NEWS');
           }
@@ -296,6 +324,10 @@
             updateRegionHead();
           }
           renderPanel(feedNews);
+          /* Brief panels refresh on every FEED open, exactly as they
+             did on every BRIEF open before the merge. */
+          if (briefRecs) briefRecs.forEach(renderPanel);
+          var bb = $('ci-merged-brief'); if (bb) briefSectionize(bb);
           sectionize('feed', SEC_DEFS.feed);
         },
         close: function () {
@@ -317,39 +349,55 @@
       };
     })();
 
-    /* ================= BRIEF ================= */
-    (function () {
-      var recs = null;
-      R.registerPanel('brief', {
-        open: function () {
-          if (PAGE === 'home') {
-            var pills = document.querySelector('.tb-pills');   // DIRECTION / SIGNAL readouts at the panel head (§3)
-            if (pills) { move(pills, slot.brief); pills.classList.add('rh-readouts'); }
-            move($('today-panel'), slot.brief);   // node stays addressable for panels-loader/layouts writers; kept hidden — the stack's content renders as the sections below
-            var tp = $('today-panel'); if (tp) tp.hidden = true;
-          }
-          if (!recs) { recs = BRIEF_PANELS.map(function (p) { return panelSection(slot.brief, p[0], p[1]); }); }
-          recs.forEach(renderPanel);
-          /* Brief as-of (fix lane 1, T-5): the Brief slot itself carried
-             no as-of — only the per-panel stamps inside it. One small
-             line at the slot head, from the risk payload's own asOf,
-             pinned above the tab bar like the readout pills. */
-          if (!document.getElementById('ci-brief-asof')) {
-            var asof = document.createElement('div');
-            asof.id = 'ci-brief-asof'; asof.className = 'ci-brief-asof';
-            asof.textContent = 'BRIEF DATA AS OF —';
-            slot.brief.insertBefore(asof, slot.brief.firstChild);
-            fetch('/api/panels/risk-overview').then(function (r) { return r.json(); }).then(function (p) {
-              var t = p && (p.asOf || (p.body && p.body.asOf));
-              var d = t ? new Date(t) : null;
-              if (d && !isNaN(d)) asof.textContent = 'BRIEF DATA AS OF ' + d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase();
-            }).catch(function () { /* the per-panel stamps still carry their own as-of */ });
-          }
-          sectionize('brief', SEC_DEFS.brief);
-        },
-        close: function () {},
-      });
-    })();
+    /* ================= BRIEF — now the spine of FEED =================
+       (lane MERGE-BRIEF-FEED, MG-2): there is no brief category any
+       more. buildMergedBrief fills the #ci-merged-brief container
+       inside the FEED slot with EXACTLY what the BRIEF panel carried —
+       same readout pills, same as-of line, same seven analytic panel
+       sections in the same order, same hidden #today-panel node for
+       its writers — filed under Brief's own sub-tab bar (SEC_DEFS.brief)
+       by briefSectionize(), so Brief's interior shape does not change;
+       only its address does (FEED → BRIEF). Panel ids, panelSection
+       hosts and every id-addressed writer are untouched. */
+    var briefRecs = null;
+    function buildMergedBrief(box) {
+      if (PAGE === 'home') {
+        var pills = document.querySelector('.tb-pills');   // DIRECTION / SIGNAL readouts at the Brief head (§3)
+        if (pills) { move(pills, box); pills.classList.add('rh-readouts'); }
+        move($('today-panel'), box);   // node stays addressable for panels-loader/layouts writers; kept hidden — the stack's content renders as the sections below
+        var tp = $('today-panel'); if (tp) tp.hidden = true;
+      }
+      if (!briefRecs) { briefRecs = BRIEF_PANELS.map(function (p) { return panelSection(box, p[0], p[1]); }); }
+      briefRecs.forEach(renderPanel);
+      /* Brief as-of (fix lane 1, T-5) — preserved verbatim, now pinned
+         at the Brief container's head inside FEED. */
+      if (!document.getElementById('ci-brief-asof')) {
+        var asof = document.createElement('div');
+        asof.id = 'ci-brief-asof'; asof.className = 'ci-brief-asof';
+        asof.textContent = 'BRIEF DATA AS OF —';
+        box.insertBefore(asof, box.firstChild);
+        fetch('/api/panels/risk-overview').then(function (r) { return r.json(); }).then(function (p) {
+          var t = p && (p.asOf || (p.body && p.body.asOf));
+          var d = t ? new Date(t) : null;
+          if (d && !isNaN(d)) asof.textContent = 'BRIEF DATA AS OF ' + d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).toUpperCase();
+        }).catch(function () { /* the per-panel stamps still carry their own as-of */ });
+      }
+      briefSectionize(box);
+    }
+    /* Doors that used to open the BRIEF category now land on the Brief
+       section inside FEED: CIRail's 'brief' alias fires this event, and
+       the system menu's Sources door calls CIMergedBrief.showData(). */
+    window.CIMergedBrief = {
+      show: function () { activateSection('feed', SEC_DEFS.feed, 'brief'); },
+      showData: function () {
+        activateSection('feed', SEC_DEFS.feed, 'brief');
+        var box = $('ci-merged-brief');
+        if (box) briefActivate(box, 'data');
+      },
+    };
+    document.addEventListener('ci:open-brief-section', function () {
+      if (window.CIMergedBrief) window.CIMergedBrief.show();
+    });
 
     /* ================= MEDIA ================= */
     (function () {
@@ -358,12 +406,24 @@
         open: function () {
           if (!built) {
             built = true;
-            if (PAGE === 'board') move($('media-col'), slot.media);   // counts + LISTEN/WATCH-in-view (§4)
+            if (PAGE === 'board') move($('media-col'), slot.media);   // counts + LISTEN-in-view (§4)
             else {
-              doorBtn(slot.media, 'LISTEN — LIVE RADIO', function () { if (window.CIBroadcast) window.CIBroadcast.openListen(); });
-              doorBtn(slot.media, 'WATCH — LIVE TV', function () { if (window.CIBroadcast) window.CIBroadcast.openWatch(); });
+              var listenDoor = doorBtn(slot.media, 'LISTEN — LIVE RADIO', function () { if (window.CIBroadcast) window.CIBroadcast.openListen(); });
+              listenDoor.dataset.mediaTab = 'listen';
+              var watchDoor = doorBtn(slot.media, 'WATCH — LIVE TV', function () { if (window.CIBroadcast) window.CIBroadcast.openWatch(); });
+              watchDoor.dataset.mediaTab = 'livenews';
             }
             live = panelSection(slot.media, 'livenews', 'LIVE NEWS');
+            /* MEDIA SPLIT (verdict round, 2027-01-01 — the operator's order):
+               the WATCH HERE scroll section leaves the Listen tab and
+               moves INTO Live News, BELOW the panel's featured/suggested
+               block (the panel host renders first; the wrap is appended
+               after it inside the same section, so the order inside the
+               tab is: featured/suggested, then WATCH HERE, then the
+               rest). Node move only — board.js keeps rendering into
+               #bc-board-tv by id. */
+            var watchWrap = $('media-watch-wrap');
+            if (watchWrap && live && live.wrap) live.wrap.appendChild(watchWrap);
           }
           renderPanel(live);
           sectionize('media', SEC_DEFS.media);
@@ -493,9 +553,17 @@
              surfaces still ride along exactly as before — the mesh
              panel exists only when a node is present (presence rule). */
           if (window.CITeam) window.CITeam.mount(slot.team);
-          var mp = $('mesh-panel');
-          if (mp) { move(mp, slot.team); if (window.MeshPanel) window.MeshPanel.toggle(true); mp.hidden = false; }
-          var mb = $('mesh-open-btn'); if (mb) move(mb, slot.team);
+          /* T-7 (verdict round, cross-lane fix, 2027-01-02): the legacy
+             standalone mesh panel NO LONGER auto-opens here. TEAM-MESH
+             restored the operator's picked Mesh section INSIDE Team (team.js
+             mounts it as part of CITeam.mount), and the old auto-open
+             duplicated it — two mesh surfaces in one panel. The in-Team
+             Mesh section is the one mesh surface now. The standalone
+             module's code is untouched; only this auto-open is gone.
+             The mesh-open-btn door node is likewise no longer moved
+             into the slot — it stays wherever it lives, unmoved, so
+             no second door to the duplicate rides inside Team. */
+          /* (mesh-open-btn intentionally not moved — see T-7 above) */
         },
         close: function () { if (window.MeshPanel) window.MeshPanel.toggle(false); },
       });
@@ -598,23 +666,101 @@
         tb.classList.toggle('on', tb.dataset.rhSec === key);
       });
     }
+    /* ---------- nested Brief sections (lane MERGE-BRIEF-FEED) -------
+       Brief keeps its OWN tab bar inside the merged container — the
+       same sectionize pattern (one section open, scroll inside it),
+       scoped to the container instead of a rail slot. SEC_DEFS.brief
+       is reused unchanged: same groups, same order, same pin/ignore. */
+    function briefSectionize(box) {
+      var def = SEC_DEFS.brief;
+      var bar = box.querySelector(':scope > .rh-tabs');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'rh-tabs'; bar.setAttribute('role', 'tablist');
+        var anchor = null;
+        Array.prototype.forEach.call(box.children, function (ch) {
+          if (def.pin && def.pin(ch)) anchor = ch;
+        });
+        if (anchor && anchor.nextSibling) box.insertBefore(bar, anchor.nextSibling);
+        else if (anchor) box.appendChild(bar);
+        else box.insertBefore(bar, box.firstChild);
+        def.groups.forEach(function (g) {
+          if (g.key === 'data' && !document.getElementById('data-col')) return;
+          var sec = document.createElement('div');
+          sec.className = 'rh-sec'; sec.dataset.rhSec = g.key; sec.hidden = true;
+          box.appendChild(sec);
+          var tb = document.createElement('button');
+          tb.type = 'button'; tb.className = 'rh-tab'; tb.dataset.rhSec = g.key;
+          tb.setAttribute('role', 'tab'); tb.textContent = g.label;
+          tb.addEventListener('click', function () { briefActivate(box, g.key); });
+          bar.appendChild(tb);
+        });
+      }
+      Array.prototype.slice.call(box.children).forEach(function (ch) {
+        if (ch === bar || ch.classList.contains('rh-sec')) return;
+        if (def.pin && def.pin(ch)) return;
+        if (def.ignore && def.ignore(ch)) return;
+        var g = null;
+        for (var i = 0; i < def.groups.length; i++) {
+          if (def.groups[i].test(ch)) { g = def.groups[i]; break; }
+        }
+        if (!g) g = def.groups[def.groups.length - 1];
+        var sec = box.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        if (sec && ch.parentNode !== sec) sec.appendChild(ch);
+      });
+      /* tab visibility mirrors the outer rule: a tab shows only when
+         its section carries visible content */
+      var visible = [];
+      def.groups.forEach(function (g) {
+        var sec = box.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        var tb = bar.querySelector('.rh-tab[data-rh-sec="' + g.key + '"]');
+        var has = sectionHasContent(sec);
+        if (tb) tb.hidden = !has;
+        if (has) visible.push(g.key);
+      });
+      bar.hidden = visible.length < 2;
+      var cur = box.dataset.rhActive;
+      if (!cur || visible.indexOf(cur) === -1) cur = visible[0];
+      if (cur) briefActivate(box, cur);
+    }
+    function briefActivate(box, key) {
+      box.dataset.rhActive = key;
+      SEC_DEFS.brief.groups.forEach(function (g) {
+        var sec = box.querySelector(':scope > .rh-sec[data-rh-sec="' + g.key + '"]');
+        if (sec) sec.hidden = g.key !== key;
+      });
+      var bar = box.querySelector(':scope > .rh-tabs');
+      if (bar) bar.querySelectorAll('.rh-tab').forEach(function (tb) {
+        tb.classList.toggle('on', tb.dataset.rhSec === key);
+      });
+    }
     function byId(id) { return function (el) { return el.id === id; }; }
     function byPanel(id) { return function (el) { return el.dataset && el.dataset.panelId === id; }; }
     function byClass(cls) { return function (el) { return el.classList && el.classList.contains(cls); }; }
     var SEC_DEFS = {
       feed: {
-        /* pinned heads: home time chips + board jump, board regions
-           strip + slim region header (F1) — all stay above the tabs */
+        /* MERGED FEED (lane MERGE-BRIEF-FEED, MG-4): Brief core FIRST —
+           the BRIEF section is group #1 and the default landing — then
+           Feed's own sections folded in after it: the live STREAM (the
+           board's local feed lives inside #feed-col: board.js renders
+           the viewport-scoped local items there, falling back to the
+           wider stream under its honest label), REGIONAL NEWS, REGION,
+           INBOUND. The DEBRIEF group is GONE (MG-7): no rh-foot exists
+           in this panel any more; the debrief lives in context (MG-8).
+           Pinned heads: home time chips + board jump, board regions
+           strip + slim region header (F1), and the merged lede — all
+           stay above the tabs. */
         pin: function (el) {
           return el.id === 'time-chips' || el.id === 'ci-feed-regions' || el.id === 'ci-feed-region-head' ||
+            el.id === 'ci-feed-lede' ||
             (el.classList && el.classList.contains('view-tabs'));
         },
         groups: [
+          { key: 'brief', label: 'BRIEF', test: byId('ci-merged-brief') },
           { key: 'stream', label: 'STREAM', test: byId('feed-col') },
           { key: 'news', label: 'REGIONAL NEWS', test: byPanel('regions') },
-          { key: 'region', label: 'REGION', test: function (el) { return el.id === 'region-panel' || el.id === 'region-col' || el.id === 'risk-col' || el.id === 'ground-watch-col'; } },
+          { key: 'region', label: 'REGION', test: function (el) { return el.id === 'region-panel' || el.id === 'region-col' || el.id === 'risk-col' || el.id === 'ground-watch-col' || (el.classList && el.classList.contains('ci-debrief-context')); } },
           { key: 'inbound', label: 'INBOUND', test: byId('inbound-wrap') },
-          { key: 'debrief', label: 'DEBRIEF', test: byClass('rh-foot') },
         ],
       },
       brief: {
@@ -632,9 +778,14 @@
         ],
       },
       media: {
+        /* MEDIA SPLIT (verdict round, 2027-01-01 — the operator's order):
+           Tab 1 = LISTEN only (radio: #media-col now carries only the
+           listen wrap; the watch wrap moved into the livenews section).
+           Tab 2 = LIVE NEWS (the livenews panel — featured/suggested
+           first — with WATCH HERE below it inside the same section). */
         groups: [
-          { key: 'watch', label: 'WATCH & LISTEN', test: function (el) { return el.id === 'media-col' || (el.classList && el.classList.contains('rh-door')); } },
-          { key: 'livenews', label: 'LIVE NEWS', test: byPanel('livenews') },
+          { key: 'listen', label: 'LISTEN', test: function (el) { return el.id === 'media-col' || (el.dataset && el.dataset.mediaTab === 'listen'); } },
+          { key: 'livenews', label: 'LIVE NEWS', test: function (el) { return (el.dataset && el.dataset.panelId === 'livenews') || (el.dataset && el.dataset.mediaTab === 'livenews'); } },
         ],
       },
     };
@@ -702,7 +853,15 @@
     document.addEventListener('ci:system-action', function (ev) {
       var a = ev && ev.detail && ev.detail.action;
       if (a === 'sources') {
-        if (PAGE === 'home') { move($('data-col'), slot.brief); R.open('brief'); sectionize('brief', SEC_DEFS.brief); }
+        if (PAGE === 'home') {
+          /* Sources & Data's home column rode in the old BRIEF slot;
+             it now rides in the Brief container's DATA section inside
+             the merged FEED (the 'brief' alias opens FEED, the event
+             lands us on BRIEF, then DATA). */
+          R.open('brief');
+          var box = $('ci-merged-brief');
+          if (box) { move($('data-col'), box); briefSectionize(box); if (window.CIMergedBrief) window.CIMergedBrief.showData(); }
+        }
         else if (window.CIHood) { /* board: hood strip carries source state */ }
       }
     });

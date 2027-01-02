@@ -461,6 +461,12 @@
   var delivery = { loaded: false, prefs: null, deliveries: [], error: null };
   var drones = { loaded: false, fleet: null, error: null };
   var fenceRows = {};   // regionId -> region record from /api/regions
+  /* Verdict round (2027-01-01, lane TEAM-MESH): section navigation —
+     one section open at a time, Mesh first; TAK section hosts the TAK
+     Tech Bridge module (moved out of Tools) at #ci-tak-mount. */
+  var activeSection = 'mesh';
+  var meshDetail = { loaded: false, node: null, neighbors: [], messages: [], reports: [], tags: null, family: null, swept: null, sensors: [], inferences: [], tab: 'public', dmPeer: null, drawKind: null, drawPts: null, status: '' };
+  var takMounted = false;
   var audioUrls = {};    // voice entry id -> object URL (this session only)
   var speakOn = false, voicePaused = false;
   var talkAudience = 'all';
@@ -588,8 +594,8 @@
     body.appendChild(meshBox);
 
     var takRow = document.createElement('div'); takRow.className = 'tm-form';
-    takRow.appendChild(line('TAK BRIDGE — lives in the Tools workspace.', 'tm-dim'));
-    takRow.appendChild(btn('OPEN TOOLS', function () { if (window.CIRail) window.CIRail.open('tools'); }));
+    takRow.appendChild(line('TAK BRIDGE — lives in the TAK section of this panel.', 'tm-dim'));
+    takRow.appendChild(btn('GO TO TAK', function () { showSection('tak'); }));
     body.appendChild(takRow);
 
     /* notify roster + delivery rows (sweep fold-in, kept in Session) */
@@ -1056,16 +1062,319 @@
     body.appendChild(msg);
   }
 
-  /* ---------- assembly: Option B — one panel, one scroll column ------ */
+  /* ---------- MESH (verdict round): the dedicated Meshtastic panel,
+     restored INSIDE Team at the top, in its own picked form — the old
+     standalone panel (mesh-panel.js/css): dark glass, mesh violet
+     #B388FF with the pink #FF2E8F accent, node tile, markup-first
+     reporting, chat tabs, reports with confirm/deny, position sharing,
+     Bridge Sweep. Same APIs (/api/mesh/*), same locked feature set.
+     Presence rule kept: with no node the section shows the panel shell
+     and one honest line — no invented nodes, messages or reports. --- */
+  function meshPost(path, bodyObj) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyObj || {}) });
+  }
+  function meshAgo(ts) { var m = Math.max(0, Math.round((Date.now() - ts) / 60000)); return m < 1 ? 'now' : m < 60 ? m + 'm' : Math.round(m / 60) + 'h'; }
+  function renderMesh(body) {
+    body.innerHTML = '';
+    var wrap = document.createElement('div'); wrap.className = 'tm-mesh';
+    var st = (mesh.status || {});
+    var tile = meshDetail.node || {};
+    var head = document.createElement('div'); head.className = 'tm-mesh-head';
+    head.innerHTML = '<b>MESH</b><span class="tm-mesh-sub">MESHTASTIC · LoRa · ' + esc(tile.name || st.self && st.self.name || '—') + '</span>' +
+      (st.simulated ? '<span class="tm-mesh-sim">SIMULATED</span>' : '');
+    wrap.appendChild(head);
+    if (!mesh.loaded) {
+      wrap.appendChild(line('Checking for a mesh node…', 'tm-dim'));
+      body.appendChild(wrap); return;
+    }
+    if (!mesh.present) {
+      var tileRow0 = document.createElement('div'); tileRow0.className = 'tm-mesh-tile';
+      tileRow0.innerHTML = '<span>signal —</span><span>battery —</span><span>heard 0 nodes</span><span>not relaying</span>';
+      wrap.appendChild(tileRow0);
+      wrap.appendChild(line('No mesh node detected. Plug in a LoRa node and this panel lights up — node, messages, reports and Bridge Sweep, all here at the top of Team.', ''));
+      var rf = document.createElement('div'); rf.className = 'tm-form';
+      rf.appendChild(btn('RE-CHECK FOR A NODE', function () { mesh.loaded = false; renderAll(); loadMesh(); }));
+      wrap.appendChild(rf);
+      body.appendChild(wrap); return;
+    }
+    var tileRow = document.createElement('div'); tileRow.className = 'tm-mesh-tile';
+    tileRow.innerHTML = '<span>signal ' + (tile.bestSnr != null ? tile.bestSnr + ' dB' : '—') + '</span>' +
+      '<span>battery ' + (tile.batteryPct != null ? tile.batteryPct + '%' : '—') + '</span>' +
+      '<span>heard ' + (tile.heard != null ? tile.heard : meshDetail.neighbors.length) + ' nodes</span>' +
+      '<span>' + (tile.relaying ? 'relaying' : 'not relaying') + '</span>';
+    wrap.appendChild(tileRow);
+    var statusLine = line('', 'tm-msg tm-mesh-status');
+    function note(t) { statusLine.textContent = t; }
+
+    /* MARKUP — draw it, tag it (primary input path) */
+    var mk = document.createElement('div'); mk.className = 'tm-mesh-sec';
+    mk.appendChild(line('MARKUP — draw it, tag it (no typing)', 'tm-mesh-h'));
+    var mkRow = document.createElement('div'); mkRow.className = 'tm-form tm-wrap';
+    mkRow.appendChild(btn('✎ DRAW STRETCH', function () { armMeshDraw('segment'); }));
+    mkRow.appendChild(btn('✎ CIRCLE AREA', function () { armMeshDraw('area'); }));
+    mkRow.appendChild(btn('FINISH', function () {
+      if (!window.BoardMesh) { note('Drawing lives on the flat board.'); return; }
+      var pts = window.BoardMesh.finishDraw();
+      meshDetail.drawPts = pts;
+      note(pts.length + ' points captured — pick a tag and SEND MARKUP');
+    }));
+    mkRow.appendChild(btn('CLEAR', function () { meshDetail.drawPts = null; if (window.BoardMesh) window.BoardMesh.setDrawMode(null); note(''); }));
+    mk.appendChild(mkRow);
+    var tagRow = document.createElement('div'); tagRow.className = 'tm-form';
+    var tagSel = document.createElement('select'); tagSel.className = 'tm-in'; tagSel.setAttribute('aria-label', 'Markup tag');
+    if (meshDetail.tags && meshDetail.tags.tags) Object.keys(meshDetail.tags.tags).forEach(function (code) {
+      var o = document.createElement('option'); o.value = code; o.textContent = meshDetail.tags.tags[code].label; tagSel.appendChild(o);
+    });
+    tagRow.appendChild(line('TAG', 'tm-k')); tagRow.appendChild(tagSel);
+    mk.appendChild(tagRow);
+    var qualsBox = document.createElement('div');
+    function renderQuals() {
+      qualsBox.innerHTML = '';
+      if (!meshDetail.tags || !tagSel.value) return;
+      var def = meshDetail.tags.tags[tagSel.value];
+      (def.qualifiers || []).forEach(function (g) {
+        var grp = meshDetail.tags.qualifiers[g];
+        var row = document.createElement('div'); row.className = 'tm-form';
+        var sel = document.createElement('select'); sel.className = 'tm-in'; sel.dataset.qual = g; sel.setAttribute('aria-label', grp.label);
+        var none = document.createElement('option'); none.value = ''; none.textContent = '—'; sel.appendChild(none);
+        grp.values.forEach(function (v) { var o = document.createElement('option'); o.value = v.code; o.textContent = v.label; sel.appendChild(o); });
+        row.appendChild(line(grp.label.toUpperCase(), 'tm-k')); row.appendChild(sel);
+        qualsBox.appendChild(row);
+      });
+    }
+    tagSel.addEventListener('change', renderQuals);
+    mk.appendChild(qualsBox); renderQuals();
+    var noteIn = document.createElement('input'); noteIn.className = 'tm-in'; noteIn.placeholder = 'optional note (not required)'; noteIn.maxLength = 200;
+    mk.appendChild(noteIn);
+    var sendRow = document.createElement('div'); sendRow.className = 'tm-form';
+    sendRow.appendChild(btn('SEND MARKUP', function () {
+      var pts = meshDetail.drawPts || [];
+      var quals = {};
+      qualsBox.querySelectorAll('[data-qual]').forEach(function (s2) { if (s2.value) quals[s2.dataset.qual] = s2.value; });
+      var payload = { tag: tagSel.value, qualifiers: quals, label: noteIn.value || '' };
+      if (meshDetail.drawKind === 'area') payload.polygon = pts; else payload.line = pts;
+      meshPost('/api/mesh/markup', payload).then(function (r) {
+        note(r.j && r.j.ok ? 'Sent: ' + ((r.j.report && r.j.report.placeLabel) || 'markup') : 'Error: ' + ((r.j && r.j.error) || ('HTTP ' + r.status)));
+        meshDetail.drawPts = null; loadMeshDetail();
+      }).catch(function () { note('Mesh unreachable — markup not sent.'); });
+    }, 'tm-on'));
+    mk.appendChild(sendRow);
+    wrap.appendChild(mk);
+    function armMeshDraw(kind) {
+      if (!window.BoardMesh) { note('Drawing lives on the flat board.'); return; }
+      meshDetail.drawKind = kind;
+      window.BoardMesh.setDrawMode(kind, null);
+      note('Click points on the map, then tap FINISH here.');
+    }
+
+    /* CHAT — public / family / dm tabs */
+    var chat = document.createElement('div'); chat.className = 'tm-mesh-sec';
+    var tabs = document.createElement('div'); tabs.className = 'tm-form';
+    ['public', 'family', 'dm'].forEach(function (t) {
+      tabs.appendChild(btn(t.toUpperCase(), function () { meshDetail.tab = t; loadMeshDetail(); }, meshDetail.tab === t ? 'tm-on' : ''));
+    });
+    chat.appendChild(tabs);
+    if (meshDetail.tab === 'dm') {
+      var peerSel = document.createElement('select'); peerSel.className = 'tm-in'; peerSel.setAttribute('aria-label', 'DM peer');
+      meshDetail.neighbors.forEach(function (n) { var o = document.createElement('option'); o.value = n.id; o.textContent = n.name; if (meshDetail.dmPeer === n.id) o.selected = true; peerSel.appendChild(o); });
+      peerSel.addEventListener('change', function () { meshDetail.dmPeer = peerSel.value; loadMeshDetail(); });
+      chat.appendChild(peerSel);
+    }
+    var msgs = document.createElement('div'); msgs.className = 'tm-log';
+    if (!meshDetail.messages.length) msgs.appendChild(line('No messages yet.', 'tm-dim'));
+    meshDetail.messages.forEach(function (m) {
+      var d = document.createElement('div'); d.className = 'tm-mesh-msg' + (m.mine ? ' mine' : '') + (m.officialAlert ? ' official' : '');
+      d.innerHTML = '<div class="tm-mesh-msg-head"><b>' + esc(m.fromName || m.from) + '</b><span>' + (m.hops ? m.hops + ' hop' + (m.hops > 1 ? 's' : '') + ' · ' : '') + meshAgo(m.at) + '</span></div>' +
+        '<div>' + esc(m.text) + (m.reportId ? ' <span class="tm-mesh-tag">report</span>' : '') + (m.checkin ? ' <span class="tm-mesh-tag ok">check-in</span>' : '') + '</div>';
+      msgs.appendChild(d);
+    });
+    chat.appendChild(msgs);
+    var compose = document.createElement('div'); compose.className = 'tm-form';
+    var inp = document.createElement('input'); inp.className = 'tm-in tm-grow'; inp.placeholder = 'message…'; inp.maxLength = 500; inp.setAttribute('aria-label', 'Mesh message');
+    compose.appendChild(inp);
+    compose.appendChild(btn('SEND', function () {
+      var to = meshDetail.tab === 'dm' ? (meshDetail.dmPeer || undefined) : undefined;
+      meshPost('/api/mesh/send', { channel: meshDetail.tab, text: inp.value, to: to }).then(function () { loadMeshDetail(); });
+    }, 'tm-on'));
+    chat.appendChild(compose);
+    var quick = document.createElement('div'); quick.className = 'tm-form tm-wrap';
+    quick.appendChild(line('QUICK:', 'tm-k'));
+    [['road_blocked', 'road blocked'], ['water', 'water'], ['power', 'power down'], ['fire', 'fire'], ['help', 'help needed']].forEach(function (q) {
+      quick.appendChild(btn(q[1], function () { meshPost('/api/mesh/quick-report', { kind: q[0] }).then(function () { note('Quick report sent: ' + q[1]); loadMeshDetail(); }); }));
+    });
+    chat.appendChild(quick);
+    wrap.appendChild(chat);
+
+    /* REPORTS — confirm / deny lifecycle */
+    var reps = document.createElement('div'); reps.className = 'tm-mesh-sec';
+    reps.appendChild(line('REPORTS', 'tm-mesh-h'));
+    if (!meshDetail.reports.length) reps.appendChild(line('No reports.', 'tm-dim'));
+    meshDetail.reports.forEach(function (r) {
+      var card = document.createElement('div'); card.className = 'tm-mesh-report st-' + r.state + (r.faded ? ' faded' : '');
+      var main = document.createElement('div');
+      main.innerHTML = '<b>' + esc(r.placeLabel || r.kind || 'report') + '</b> <span class="tm-mesh-state">' + esc(r.state) + '</span>' +
+        (r.needsPrompt ? ' <span class="tm-mesh-prompt">still there?</span>' : '') + (r.viaBridge ? ' <span class="tm-mesh-via">via bridge</span>' : '') +
+        '<div class="tm-dim">' + (r.text ? esc(r.text) + ' · ' : '') + (r.confirmations || 0) + ' confirm · ' + (r.denials || 0) + ' deny · ' + meshAgo(r.createdAt) + ' · ' + esc(r.fromName || '') + '</div>';
+      card.appendChild(main);
+      var acts = document.createElement('div'); acts.className = 'tm-form';
+      if (r.anchor || r.geometry) {
+        acts.appendChild(btn('✓ CONFIRM', function () { meshPost('/api/mesh/reports/' + encodeURIComponent(r.id) + '/corroborate', { verdict: 'confirm' }).then(loadMeshDetail); }));
+        acts.appendChild(btn('✗ DENY', function () { meshPost('/api/mesh/reports/' + encodeURIComponent(r.id) + '/corroborate', { verdict: 'deny' }).then(loadMeshDetail); }));
+      } else {
+        acts.appendChild(btn('PLACE ON MAP', function () {
+          if (!window.BoardMesh) { note('Placing lives on the flat board.'); return; }
+          note('Tap the board to place this report.');
+          window.BoardMesh.setDrawMode('point', function (pt) {
+            meshPost('/api/mesh/reports/' + encodeURIComponent(r.id) + '/place', { lat: pt[0], lon: pt[1] }).then(loadMeshDetail);
+          });
+        }));
+      }
+      card.appendChild(acts);
+      reps.appendChild(card);
+    });
+    wrap.appendChild(reps);
+
+    /* POSITION SHARING + I'M OK + family channel */
+    var pos = document.createElement('div'); pos.className = 'tm-mesh-sec';
+    pos.appendChild(line('POSITION SHARING', 'tm-mesh-h'));
+    var posRow = document.createElement('div'); posRow.className = 'tm-form';
+    [['off', 'OFF'], ['fuzz', 'FUZZED AREA'], ['exact', 'EXACT']].forEach(function (p) {
+      posRow.appendChild(btn(p[1], function () { meshPost('/api/mesh/settings', { positionSharing: p[0] }).then(function () { loadMesh(); }); }, st.positionSharing === p[0] ? 'tm-on' : ''));
+    });
+    pos.appendChild(posRow);
+    pos.appendChild(line('Off = no position in any packet · fuzzed = offset within ' + (st.fuzzRadiusM || 800) + ' m before anything leaves the node', 'tm-dim'));
+    var okRow = document.createElement('div'); okRow.className = 'tm-form';
+    okRow.appendChild(btn("✓ I'M OK (FAMILY ONLY)", function () { meshPost('/api/mesh/ok', {}).then(function () { note('Check-in sent to the family channel.'); loadMeshDetail(); }); }, 'tm-on'));
+    pos.appendChild(okRow);
+    if (meshDetail.family) pos.appendChild(line('Family: ' + (meshDetail.family.name || '') + ' · invite ' + (meshDetail.family.invite || ''), 'tm-dim'));
+    else {
+      var fcRow = document.createElement('div'); fcRow.className = 'tm-form';
+      fcRow.appendChild(btn('CREATE FAMILY CHANNEL', function () { meshPost('/api/mesh/family', { name: 'Family' }).then(loadMeshDetail); }));
+      pos.appendChild(fcRow);
+    }
+    wrap.appendChild(pos);
+
+    /* SENSORS + inferences (only when heard) */
+    if (meshDetail.sensors.length || meshDetail.inferences.length) {
+      var sen = document.createElement('div'); sen.className = 'tm-mesh-sec';
+      sen.appendChild(line('SENSORS — hyperlocal weather, node provenance', 'tm-mesh-h'));
+      meshDetail.sensors.forEach(function (o) {
+        sen.appendChild(line((o.name || o.nodeId) + ' — ' + (o.tempC != null ? o.tempC + '°C · ' : '') + (o.humidity != null ? o.humidity + '% RH · ' : '') + (o.pressureHpa != null ? o.pressureHpa + ' hPa · ' : '') + 'via mesh node ' + (o.nodeId || '') + ' · ' + meshAgo(o.at), 'tm-dim'));
+      });
+      meshDetail.inferences.forEach(function (inf) {
+        sen.appendChild(line('INFERRED power outage — ' + (inf.nodes || []).map(function (n) { return n.name; }).join(', ') + ' quiet together', 'tm-mesh-prompt'));
+      });
+      wrap.appendChild(sen);
+    }
+
+    /* BRIDGE SWEEP */
+    var sweep = document.createElement('div'); sweep.className = 'tm-mesh-sec';
+    sweep.appendChild(line('BRIDGE SWEEP — signed digest, button only', 'tm-mesh-h'));
+    var swRow = document.createElement('div'); swRow.className = 'tm-form';
+    swRow.appendChild(btn('PRESS TO BROADCAST SWEEP', function () {
+      meshPost('/api/mesh/sweep/press', {}).then(function () { note('Sweep broadcast pressed.'); setTimeout(loadMeshDetail, 600); });
+    }, 'tm-on'));
+    sweep.appendChild(swRow);
+    var sw = meshDetail.swept;
+    if (sw && sw.active) {
+      [1, 2, 3].forEach(function (pk) {
+        var pack = sw.packs && sw.packs[pk];
+        if (pack) sweep.appendChild(line('PACK ' + pk + ' · ' + ({ 1: 'LOCAL', 2: 'REGIONAL', 3: 'GLOBAL' })[pk] + ' — ' + pack.count + ' received', 'tm-dim'));
+      });
+      if (sw.lastPress) sweep.appendChild(line('Last press: ' + sw.lastPress.mode, 'tm-dim'));
+    } else sweep.appendChild(line('No sweep receiver configured.', 'tm-dim'));
+    wrap.appendChild(sweep);
+
+    var full = document.createElement('div'); full.className = 'tm-form';
+    if (window.MeshPanel) full.appendChild(btn('OPEN FULL MESH PANEL', function () { window.MeshPanel.toggle(true); var p = document.getElementById('mesh-panel'); if (p) p.hidden = false; }));
+    wrap.appendChild(full);
+    wrap.appendChild(statusLine);
+    body.appendChild(wrap);
+  }
+  function loadMeshDetail() {
+    if (!mesh.present) { meshDetail.loaded = true; if (root) renderAll(); return; }
+    Promise.all([
+      api('/api/mesh/node'), api('/api/mesh/neighbors'), api('/api/mesh/reports'), api('/api/mesh/family'), api('/api/mesh/swept'),
+      api('/api/mesh/messages?channel=' + meshDetail.tab + (meshDetail.tab === 'dm' && meshDetail.dmPeer ? '&peer=' + encodeURIComponent(meshDetail.dmPeer) : '')),
+      meshDetail.tags ? Promise.resolve(null) : api('/api/mesh/tags'),
+      api('/api/mesh/sensors'), api('/api/mesh/inferences'),
+    ]).then(function (rs) {
+      meshDetail.loaded = true;
+      meshDetail.node = (rs[0].j && rs[0].j.tile) || null;
+      meshDetail.neighbors = (rs[1].j && rs[1].j.neighbors) || [];
+      meshDetail.reports = (rs[2].j && rs[2].j.reports) || [];
+      meshDetail.family = rs[3].j && rs[3].j.family;
+      meshDetail.swept = rs[4].j && rs[4].j.swept;
+      meshDetail.messages = (rs[5].j && rs[5].j.messages) || [];
+      if (rs[6] && rs[6].j) meshDetail.tags = rs[6].j;
+      meshDetail.sensors = (rs[7].j && rs[7].j.observations) || [];
+      meshDetail.inferences = (rs[8].j && rs[8].j.inferences) || [];
+      if (root) renderAll();
+    }).catch(function () { meshDetail.loaded = true; if (root) renderAll(); });
+  }
+
+  /* ---------- TAK (verdict round): the TAK Tech Bridge, moved out of
+     Tools into Team — it is a team-position/device bridge. Plain-
+     language explainer first; the self-contained module built by the
+     TOOLS-CONSOLIDATION lane mounts at #ci-tak-mount (window.CITakBridge
+     .mount(el) when present, MOUNT-NOTE.md in that lane). Until it
+     lands, this section is the slot: explainer + mount point. ------- */
+  function renderTak(body) {
+    body.innerHTML = '';
+    var box = document.createElement('div'); box.className = 'tm-tak';
+    box.appendChild(line('TAK BRIDGE — TEAM POSITIONS, SHARED WITH TAK APPS', 'tm-mesh-h'));
+    var mountEl = document.createElement('div');
+    mountEl.id = 'ci-tak-mount';
+    mountEl.className = 'tm-tak-mount';
+    box.appendChild(mountEl);
+    body.appendChild(box);
+    /* MOUNT POINT (TOOLS-CONSOLIDATION lane's MOUNT-NOTE.md): the
+       self-contained TAK module renders itself — explainer copy first —
+       into #ci-tak-mount via window.CITakModule.mount(el). Mounting is
+       idempotent; settings persist under localStorage 'ci-tak-v1'. */
+    if (window.CITakModule && typeof window.CITakModule.mount === 'function') {
+      try { window.CITakModule.mount(mountEl); takMounted = true; }
+      catch (e) { takMounted = false; mountEl.appendChild(line('TAK module failed to start (' + e.message + ').', 'tm-err')); }
+    } else {
+      takMounted = false;
+      mountEl.appendChild(line('TAK module not loaded on this page — the ship adds tak-module.js/css tags (see the TAK lane MOUNT-NOTE).', 'tm-dim'));
+    }
+  }
+
+  /* ---------- assembly: Option B shell, section navigation ----------
+     Verdict round: the picked sections survive intact and in order
+     (Mesh added first, TAK after Members); the endless single scroll
+     is replaced by a chip bar — one section open at a time, scrolling
+     inside the open section only. ------------------------------- */
   var SECTIONS = [
-    ['SESSION', '', renderSession], ['MEMBERS', '', renderMembers], ['MISSIONS', '', renderMissions],
-    ['TALK', '', renderTalk], ['REPORTS', '', renderReports], ['VOICE', 'VOICE ALERTS', renderVoice],
-    ['GEOFENCES', 'TEAM / SQUAD', renderGeofences],
+    ['mesh', 'MESH', 'MESHTASTIC · LoRa', renderMesh],
+    ['session', 'SESSION', '', renderSession], ['members', 'MEMBERS', '', renderMembers],
+    ['tak', 'TAK', 'TECH BRIDGE', renderTak],
+    ['missions', 'MISSIONS', '', renderMissions],
+    ['talk', 'TALK', '', renderTalk], ['reports', 'REPORTS', '', renderReports], ['voice', 'VOICE', 'VOICE ALERTS', renderVoice],
+    ['geofences', 'GEOFENCES', 'TEAM / SQUAD', renderGeofences],
   ];
   var sectionBodies = [];
+  var sectionEls = [];
+  var navEl = null;
+  function showSection(key) {
+    if (!SECTIONS.some(function (s) { return s[0] === key; })) key = 'mesh';
+    activeSection = key;
+    sectionEls.forEach(function (el, i) {
+      var on = SECTIONS[i][0] === key;
+      el.hidden = !on;
+      el.classList.toggle('tm-active', on);
+      if (on) el.scrollTop = 0;
+    });
+    if (navEl) navEl.querySelectorAll('.tm-tab').forEach(function (t) {
+      t.classList.toggle('on', t.dataset.tmSec === key);
+      t.setAttribute('aria-selected', t.dataset.tmSec === key ? 'true' : 'false');
+    });
+  }
   function renderAll() {
     if (!root) return;
-    SECTIONS.forEach(function (s, i) { s[2](sectionBodies[i]); });
+    SECTIONS.forEach(function (s, i) { s[3](sectionBodies[i]); });
+    showSection(activeSection);
     if (window.CIRail) window.CIRail.setBadge('team', S.members.length + 1 > 1 ? S.members.length + 1 : null);
   }
   /* Option B placement: the panel docks RIGHT over the board. The rail
@@ -1077,12 +1386,21 @@
   }
   document.addEventListener('ci:category', function (e) {
     var d = e && e.detail;
-    setRightDock(!!(d && d.open && d.category === 'team'));
+    var isTeam = !!(d && d.open && d.category === 'team');
+    setRightDock(isTeam);
+    setScrollLock(isTeam);
   });
+  /* Section navigation owns the scroll: the outer panel scroller locks
+     while Team is open; the open section scrolls inside itself. */
+  function setScrollLock(on) {
+    var bodies = document.querySelector('.ci-panel-bodies');
+    if (bodies) bodies.classList.toggle('tm-lock', !!on);
+  }
   function loadMesh() {
     api('/api/mesh/status').then(function (r) {
       mesh.loaded = true; mesh.present = !!(r.j && r.j.present); mesh.status = r.j || null;
       if (root) renderAll();
+      if (mesh.present) loadMeshDetail();
     }).catch(function () { mesh.loaded = true; mesh.present = false; mesh.status = null; if (root) renderAll(); });
   }
   function loadDelivery() {
@@ -1118,14 +1436,31 @@
   function mount(slotEl) {
     if (!slotEl) return;
     setRightDock(true);
+    setScrollLock(true);
     if (built && root && root.parentNode === slotEl) { renderAll(); loadMesh(); loadDelivery(); loadDrones(); loadFences(); return; }
     root = document.createElement('div'); root.className = 'tm-root'; root.id = 'ci-team-panel';
+    setScrollLock(true);
     var head = document.createElement('div'); head.className = 'tm-panel-head';
     head.innerHTML = '<span class="tm-panel-title">TEAM</span><span class="tm-panel-sub">EVERYTHING TEAM · ONE COLUMN · FLIP THROUGH</span>';
     root.appendChild(head);
+    var glance = document.createElement('div'); glance.className = 'tm-glance';
+    glance.textContent = 'Your team in one place — mesh radio, session, roster, TAK bridge, missions, talk, reports, voice, fences. One tap per section, below.';
+    root.appendChild(glance);
+    navEl = document.createElement('div'); navEl.className = 'tm-nav'; navEl.setAttribute('role', 'tablist'); navEl.setAttribute('aria-label', 'Team sections');
+    SECTIONS.forEach(function (s) {
+      var t = document.createElement('button');
+      t.type = 'button'; t.className = 'tm-tab' + (s[0] === 'mesh' ? ' tm-tab-mesh' : ''); t.dataset.tmSec = s[0];
+      t.setAttribute('role', 'tab'); t.textContent = s[1];
+      t.addEventListener('click', function () { showSection(s[0]); });
+      navEl.appendChild(t);
+    });
+    root.appendChild(navEl);
+    sectionEls = [];
     sectionBodies = SECTIONS.map(function (s) {
-      var sec = section(s[0], s[1]);
+      var sec = section(s[1], s[2]);
+      sec.dataset.tmSec = s[0];
       root.appendChild(sec);
+      sectionEls.push(sec);
       return sec._body;
     });
     slotEl.appendChild(root);
@@ -1136,10 +1471,11 @@
   window.CITeam = {
     mount: mount,
     render: renderAll,
+    showSection: showSection,
     core: Core,
     store: store,
     state: function () {
-      return { members: S.members.length + 1, talk: S.talk.length, reports: S.reports.length, voice: S.voice.length, fences: S.fences.length, mission: S.mission ? S.mission.name : null, session: S.session.state, code: S.session.code, meshPresent: mesh.present };
+      return { members: S.members.length + 1, talk: S.talk.length, reports: S.reports.length, voice: S.voice.length, fences: S.fences.length, mission: S.mission ? S.mission.name : null, session: S.session.state, code: S.session.code, meshPresent: mesh.present, section: activeSection, sections: SECTIONS.map(function (s) { return s[0]; }), takMounted: takMounted, meshReports: meshDetail.reports.length, meshMessages: meshDetail.messages.length };
     },
   };
 })();

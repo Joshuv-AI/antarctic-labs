@@ -104,6 +104,7 @@
       '<button type="button" class="nav-tab" data-tab="search">Search</button>' +
       '<button type="button" class="nav-tab" data-tab="directions">Directions</button>' +
       '<button type="button" class="nav-tab" data-tab="plans">Plans <span id="nav-plan-badge"></span></button>' +
+      '<button type="button" class="nav-tab" data-tab="grid">Grid</button>' +
       '<button type="button" class="nav-x" id="nav-close" aria-label="Close navigation panel">×</button></div>' +
       '<div class="nav-body" id="nav-body"></div>';
     document.body.appendChild(p);
@@ -121,6 +122,7 @@
     document.querySelectorAll('#nav-panel .nav-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     if (t === 'search') renderSearch();
     else if (t === 'directions') renderDirections();
+    else if (t === 'grid') renderGrid();
     else renderPlans();
   }
   function openPanel(tab) { $('nav-panel').hidden = false; $('nav-open').hidden = true; if (tab) setTab(tab); }
@@ -146,11 +148,33 @@
     return { lat: 20, lon: 0, label: 'world view (no home set)' };
   }
 
+  /* ---------------- POI pins (NAV-RESTORE, verdict round) -----------------
+     Category and search results land on the MAP as numbered pins as well
+     as in the list — before this, a category click produced list rows
+     only and nothing on the map, which read as "the button does nothing"
+     from the user's seat. Clicking a pin opens the same place card. */
+  let poiMarkers = [];
+  function clearPoiPins() { poiMarkers.forEach(mk => { try { mk.remove(); } catch (e) {} }); poiMarkers = []; }
+  function drawPoiPins(places) {
+    clearPoiPins();
+    const m = map(); if (!m || !window.maplibregl) return;
+    (places || []).slice(0, 30).forEach((pl, i) => {
+      if (pl.lat == null || pl.lon == null) return;
+      try {
+        const el = document.createElement('div');
+        el.className = 'nav-poi-mk'; el.textContent = String(i + 1); el.title = pl.name || '';
+        el.addEventListener('click', () => openPlace(pl));
+        poiMarkers.push(new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pl.lon, pl.lat]).addTo(m));
+      } catch (e) {}
+    });
+  }
+
   /* ---------------- search tab ------------------------------------------ */
   function renderSearch() {
     const a = currentAnchor();
     $('nav-body').innerHTML =
       '<div class="nav-searchbox"><input id="nav-q" type="search" placeholder="Search address, place, or our records…" autocomplete="off" value="' + esc(S.q) + '">' +
+      '<button type="button" class="nav-clear" id="nav-q-clear" aria-label="Clear search">×</button>' +
       '<button type="button" class="nav-btn" id="nav-q-go">Search</button></div>' +
       '<div class="nav-scope" id="nav-cats">' + CAT_CHIPS.map(c => '<button type="button" class="nav-chip" data-cat="' + c[1] + '">' + c[0] + ' ' + c[1] + '</button>').join('') + '</div>' +
       '<label class="nav-check" id="nav-along-wrap" ' + (S.routes.length ? '' : 'hidden') + '><input type="checkbox" id="nav-along" ' + (S.alongRoute ? 'checked' : '') + '> Along this route <span class="why">search the corridor of the selected route, with detour cost</span></label>' +
@@ -161,6 +185,7 @@
     inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => runSuggest(inp.value), 220); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); runSuggest(inp.value, true); } });
     $('nav-q-go').onclick = () => runSuggest(inp.value, true);
+    $('nav-q-clear').onclick = () => { inp.value = ''; S.q = ''; clearPoiPins(); const b = $('nav-results'); if (b) b.innerHTML = ''; inp.focus(); };
     $('nav-cats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => runNearby(b.dataset.cat));
     const al = $('nav-along'); if (al) al.onchange = () => { S.alongRoute = al.checked; if (S.q) runSuggest(S.q, true); };
     inp.focus();
@@ -202,6 +227,7 @@
       }
       liveBox._places = places;
       liveBox.innerHTML = html;
+      drawPoiPins(places);
       wireResultRows(liveBox);
     } catch (e) { if (seq === S.suggestSeq && $('nav-results')) $('nav-results').innerHTML = '<div class="nav-empty">Search unavailable.</div>'; }
   }
@@ -231,6 +257,8 @@
       if (j.error) { liveBox.innerHTML = '<div class="nav-empty">' + esc(j.error) + (j.knownCategories ? ' Known: ' + esc(j.knownCategories.join(', ')) : '') + '</div>'; return; }
       const res = j.results || [];
       liveBox._places = res;
+      drawPoiPins(res);
+      document.querySelectorAll('#nav-cats [data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
       liveBox.innerHTML = '<div class="nav-group"><h4>' + esc(cat.toUpperCase()) + ' NEAR ' + esc(a.label.toUpperCase()) + ' · nearest first</h4>' +
         (res.length ? res.map((pl, i) => rowHtml(pl, 'place', i)).join('') : '<div class="nav-empty">None found within 15 km in OpenStreetMap or our catalogs. Coverage is thin in some regions — absence here is a data limit, not proof none exist.</div>') + '</div>';
       wireResultRows(liveBox);
@@ -347,7 +375,8 @@
     const o = S.opts;
     $('nav-body').innerHTML =
       '<div id="nav-stops">' + S.stops.map((s, i) => stopFieldHtml(s, i)).join('') + '</div>' +
-      '<div class="nav-inline"><button type="button" class="nav-btn" id="nav-addstop">＋ Add stop</button>' +
+      '<div class="nav-inline"><button type="button" class="nav-btn" id="nav-swap">⇅ Swap start &amp; destination</button>' +
+      '<button type="button" class="nav-btn" id="nav-addstop">＋ Add stop</button>' +
       '<button type="button" class="nav-btn" id="nav-bulk-btn">Paste list / CSV</button>' +
       '<button type="button" class="nav-btn" id="nav-myloc">◎ My location as start</button></div>' +
       '<div class="nav-bulk" id="nav-bulk" hidden><textarea id="nav-bulk-text" placeholder="One address or place per line (max 26 stops)…"></textarea>' +
@@ -416,6 +445,7 @@
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.stops.splice(+b.dataset.rm, 1); renderDirections(); });
     document.querySelectorAll('[data-mvup]').forEach(b => b.onclick = () => { const i = +b.dataset.mvup; if (i > 0) { [S.stops[i - 1], S.stops[i]] = [S.stops[i], S.stops[i - 1]]; renderDirections(); } });
     document.querySelectorAll('[data-mvdn]').forEach(b => b.onclick = () => { const i = +b.dataset.mvdn; if (i < S.stops.length - 1) { [S.stops[i + 1], S.stops[i]] = [S.stops[i], S.stops[i + 1]]; renderDirections(); } });
+    const sw = $('nav-swap'); if (sw) sw.onclick = () => { if (S.stops.length >= 2) { S.stops.reverse(); S.routes = []; renderDirections(); } };
     $('nav-addstop').onclick = () => { if (S.stops.length >= 26) return; S.stops.splice(Math.max(1, S.stops.length - 1), 0, { name: '', lat: null, lon: null }); renderDirections(); };
     $('nav-bulk-btn').onclick = () => { $('nav-bulk').hidden = !$('nav-bulk').hidden; };
     $('nav-bulk-go').onclick = resolveBulk;
@@ -756,6 +786,45 @@
       a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
       a.download = 'crucix-route.gpx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) {}
+  }
+
+  /* ---------------- grid converter (NAV-RESTORE item 7, 2027-01-01) -------
+     The Grid Converter MOVED here from Tools (the operator: it belongs with the
+     map visible). Function is unchanged: this mounts the SAME pane
+     (window.CIToolsGrid, public/tools-grid.js) on the SAME core
+     (window.CIGrid, src/tools/grid-core.js) — same detect/convert/leg
+     math, nothing re-implemented. Plain-language framing added around
+     it: what to type, what you get. SHOW ON MAP flies the board (still
+     visible beside the panel) and drops a pin, panel stays open. */
+  function renderGrid() {
+    $('nav-body').innerHTML =
+      '<p class="nav-grid-intro"><b>Type a point in any format you have it</b> — decimal coordinates ' +
+      '(40.7128, -74.0060), degrees/minutes/seconds, an MGRS grid reference, a Maidenhead radio locator, ' +
+      'or a Plus Code. <b>You get that same point back in every format</b>, and when you enter two points, ' +
+      'the distance and bearing between them. <span class="dim">Conversions run on this device. ' +
+      'SHOW ON MAP flies the map beside this panel to the point and drops a pin.</span></p>' +
+      '<div id="nav-grid-host"></div>';
+    const host = $('nav-grid-host');
+    if (window.CIToolsGrid && window.CIGrid) {
+      window.CIToolsGrid.pane(host, {
+        showOnMap: (pt) => {
+          try { if (window.BoardPins && BoardPins.addAt) BoardPins.addAt(pt.lat, pt.lon, { name: pt.label }); } catch (e) {}
+          if (map()) jumpFly({ center: [pt.lon, pt.lat], zoom: Math.max(map().getZoom(), 13), essential: true });
+        },
+      });
+      /* Plain labels (item N-10): rename the pane's jargon caps in place. */
+      host.querySelectorAll('.tzg-cap').forEach(c => {
+        const t = c.textContent.trim();
+        if (t === 'POINT A') c.textContent = 'FIRST POINT — TYPE ITS COORDINATES OR GRID REFERENCE';
+        else if (t === 'POINT B') c.textContent = 'SECOND POINT — THE PLACE YOU WANT TO COMPARE IT WITH';
+        else if (t === 'A → B') c.textContent = 'BETWEEN THE TWO POINTS';
+        else if (t === 'BOTH POINTS · EVERY SYSTEM') c.textContent = 'YOUR POINTS, IN EVERY FORMAT';
+      });
+      const note = host.querySelector('.tools-note');
+      if (note) note.innerHTML = 'Each box reads what you type <b>on its own</b> — the two points can be in different formats. The label beside a box names the format it detected.';
+    } else {
+      host.innerHTML = '<div class="nav-empty">The converter core (tools-grid-core.js) did not load — conversions are unavailable rather than faked.</div>';
+    }
   }
 
   /* ---------------- plans -------------------------------------------------- */

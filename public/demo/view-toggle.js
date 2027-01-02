@@ -85,7 +85,14 @@
          of the demo entirely. 'index.html' is the globe surface beside
          this page in every serving layout (production root and /demo/),
          so the flip now switches views in place. */
-      location.href = 'index.html';
+      /* MAP-WORLD M-7 ROOT CAUSE (2027-01-02): in the DEMO bundle the
+         globe surface is NOT index.html — the bundle's index.html is
+         the marketing landing page, and the globe page ships as
+         canvas.html. The flip therefore landed the visitor on the
+         landing page (which routes away), reading as a dead button.
+         In demo mode the globe page is canvas.html; production keeps
+         index.html, where the globe actually lives. */
+      location.href = window.__CRUCIX_DEMO__ ? 'canvas.html' : 'index.html';
     });
     cluster.appendChild(b);
     return true;

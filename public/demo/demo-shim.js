@@ -664,7 +664,18 @@
       var p = realFetch(target).then(function (r) {
         if (!r.ok) throw new Error('archive HTTP ' + r.status);
         var etag = r.headers.get('ETag');
-        return r.arrayBuffer().then(function (buf) { return { buf: buf, etag: etag }; });
+        return r.arrayBuffer().then(function (buf) {
+          /* M-13 hardening (FIX-2, 2027-01-02): the bundle host answers a
+             missing .pmtiles path with its SPA fallback page — HTTP 200
+             and an HTML body. Slicing ranges out of that page fed the
+             PMTiles reader garbage and got real archives session-marked
+             dead. A staged body that does not start with the PMTiles
+             magic is not an archive: fail with a marked error so the
+             caller answers an honest 404 instead. */
+          var head = new TextDecoder().decode(buf.slice(0, 7));
+          if (head !== 'PMTiles') { var e = new Error('staged body is not a PMTiles archive'); e.notArchive = true; throw e; }
+          return { buf: buf, etag: etag };
+        });
       });
       p.catch(function () { delete archiveCache[target]; });
       archiveCache[target] = p;
@@ -699,7 +710,13 @@
         };
         if (a.etag) headers['ETag'] = a.etag;
         return new Response(a.buf.slice(start, end + 1), { status: 206, headers: headers });
-      }).catch(function () { return realFetch(input, init); });
+      }).catch(function (e) {
+        /* Not-an-archive (SPA fallback body): answer a clean 404 so the
+           reader marks the archive missing once, instead of handing it
+           the fallback page as if it were archive bytes (M-13, FIX-2). */
+        if (e && e.notArchive) return new Response('no such archive', { status: 404 });
+        return realFetch(input, init);
+      });
     };
     var hosted = tileHostServe(target, range);
     return hosted ? hosted.catch(staged) : staged();

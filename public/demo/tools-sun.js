@@ -417,7 +417,80 @@ if (typeof window !== 'undefined') window.CISunCore = CISunCore;
  * board's own sun section uses the same convention — and the pane
  * says so on its face. */
 
-var sunState = { place: null, placeSource: '', view: 'week', selKey: null, places: null, placesTried: false };
+/* TL-8 (FIX-2): the shipped gazetteer (/api/places) carries countries and
+   regions only — no cities at all — so the place search could never match
+   the very example its placeholder promises ("e.g. Lisbon" returned zero
+   rows; the filter itself was fine, the data had nothing to match).
+   National capitals (GeoNames cities15000, fcode PPLC — the same import
+   the nav layer uses, src/data via scripts/import-geonames-cities.mjs)
+   are therefore shipped with this pane as a search index: real city
+   coordinates, pickable exactly like gazetteer rows. Non-capital cities
+   are layered in from /api/nav/suggest where that route exists. */
+var SUN_CAPITALS = [
+    ["Abu Dhabi",24.4512,54.397,"United Arab Emirates"],["Abuja",9.0579,7.4951,"Nigeria"],["Accra",5.556,-0.1969,"Ghana"],["Adamstown",-25.066,-130.1015,"Pitcairn"],
+    ["Addis Ababa",9.025,38.7469,"Ethiopia"],["Algiers",36.7323,3.0875,"Algeria"],["Alofi",-19.0529,-169.9196,"Niue"],["Amman",31.9552,35.945,"Jordan"],
+    ["Amsterdam",52.374,4.8897,"The Netherlands"],["Andorra la Vella",42.5078,1.5211,"Andorra"],["Ankara",39.9199,32.8543,"Turkey"],["Antananarivo",-18.9137,47.5361,"Madagascar"],
+    ["Apia",-13.8333,-171.7667,"Samoa"],["Ashgabat",37.95,58.3833,"Turkmenistan"],["Asmara",15.3381,38.9318,"Eritrea"],["Astana",51.1801,71.446,"Kazakhstan"],
+    ["Asunción",-25.2865,-57.647,"Paraguay"],["Athens",37.9838,23.7278,"Greece"],["Avarua",-21.2075,-159.7755,"Cook Islands"],["Baghdad",33.3406,44.4009,"Iraq"],
+    ["Baku",40.3777,49.892,"Azerbaijan"],["Bamako",12.6091,-7.9752,"Mali"],["Bandar Seri Begawan",4.8903,114.9401,"Brunei"],["Bangkok",13.754,100.5014,"Thailand"],
+    ["Bangui",4.3612,18.555,"Central African Republic"],["Banjul",13.4527,-16.578,"Gambia"],["Basse-Terre",15.9971,-61.7321,"Guadeloupe"],["Basseterre",17.2955,-62.725,"Saint Kitts and Nevis"],
+    ["Beijing",39.9075,116.3972,"China"],["Beirut",33.8933,35.5016,"Lebanon"],["Belgrade",44.804,20.4651,"Serbia"],["Belmopan",17.2538,-88.764,"Belize"],
+    ["Berlin",52.5244,13.4105,"Germany"],["Bern",46.9481,7.4474,"Switzerland"],["Bishkek",42.87,74.59,"Kyrgyzstan"],["Bissau",11.8636,-15.5977,"Guinea-Bissau"],
+    ["Bogotá",4.6097,-74.0817,"Colombia"],["Brasília",-15.7797,-47.9297,"Brazil"],["Bratislava",48.1482,17.1067,"Slovakia"],["Brazzaville",-4.2661,15.2832,"Republic of the Congo"],
+    ["Bridgetown",13.1073,-59.6202,"Barbados"],["Brussels",50.8505,4.3488,"Belgium"],["Bucharest",44.4323,26.1063,"Romania"],["Budapest",47.4984,19.0404,"Hungary"],
+    ["Buenos Aires",-34.6131,-58.3772,"Argentina"],["Cairo",30.0626,31.2497,"Egypt"],["Canberra",-35.2835,149.1281,"Australia"],["Caracas",10.488,-66.8792,"Venezuela"],
+    ["Castries",13.9957,-61.0061,"Saint Lucia"],["Cayenne",4.9381,-52.3346,"French Guiana"],["Charlotte Amalie",18.3419,-64.9307,"U.S. Virgin Islands"],["Chisinau",47.009,28.8594,"Moldova"],
+    ["Ciudad de la Paz",1.5925,10.8236,"Equatorial Guinea"],["Cockburn Town",21.4612,-71.1419,"Turks and Caicos Islands"],["Colombo",6.9355,79.8487,"Sri Lanka"],["Conakry",9.538,-13.6773,"Guinea"],
+    ["Copenhagen",55.6759,12.5655,"Denmark"],["Dakar",14.6937,-17.4441,"Senegal"],["Damascus",33.5102,36.2913,"Syria"],["Dhaka",23.7104,90.4074,"Bangladesh"],
+    ["Dili",-8.5586,125.5736,"Timor Leste"],["Djibouti",11.589,43.145,"Djibouti"],["Dodoma",-6.1722,35.7395,"Tanzania"],["Doha",25.2855,51.531,"Qatar"],
+    ["Douglas",54.15,-4.4833,"Isle of Man"],["Dublin",53.3331,-6.2489,"Ireland"],["Dushanbe",38.5358,68.779,"Tajikistan"],["Flying Fish Cove",-10.4217,105.6791,"Christmas Island"],
+    ["Fort-de-France",14.6037,-61.0742,"Martinique"],["Freetown",8.4871,-13.2356,"Sierra Leone"],["Funafuti",-8.5243,179.1942,"Tuvalu"],["Gaborone",-24.6545,25.9086,"Botswana"],
+    ["George Town",19.2866,-81.3744,"Cayman Islands"],["Georgetown",6.8045,-58.1553,"Guyana"],["Gibraltar",36.1447,-5.3526,"Gibraltar"],["Gitega",-3.4271,29.9246,"Burundi"],
+    ["Grytviken",-54.2811,-36.5092,"South Georgia and the South Sandwich Islands"],["Guatemala City",14.6407,-90.5133,"Guatemala"],["Gustavia",17.895,-62.851,"Saint Barthelemy"],["Hagåtña",13.4757,144.7489,"Guam"],
+    ["Hamilton",32.2949,-64.783,"Bermuda"],["Hanoi",21.0245,105.8412,"Vietnam"],["Harare",-17.8277,31.0534,"Zimbabwe"],["Havana",23.133,-82.383,"Cuba"],
+    ["Helsinki",60.1695,24.9354,"Finland"],["Hong Kong",22.2783,114.1747,"Hong Kong"],["Honiara",-9.4333,159.95,"Solomon Islands"],["Islamabad",33.7215,73.0433,"Pakistan"],
+    ["Jakarta",-6.2146,106.8451,"Indonesia"],["Jamestown",-15.9249,-5.7182,"Saint Helena"],["Juba",4.8517,31.5825,"South Sudan"],["Kabul",34.5281,69.1723,"Afghanistan"],
+    ["Kampala",0.3163,32.5822,"Uganda"],["Kathmandu",27.7017,85.3206,"Nepal"],["Khartoum",15.5518,32.5324,"Sudan"],["Kigali",-1.95,30.0588,"Rwanda"],
+    ["Kingston",17.997,-76.7936,"Jamaica"],["Kingston",-29.0546,167.9663,"Norfolk Island"],["Kingstown",13.1553,-61.2274,"Saint Vincent and the Grenadines"],["Kinshasa",-4.3276,15.3136,"Democratic Republic of the Congo"],
+    ["Kralendijk",12.15,-68.2667,"Bonaire, Saint Eustatius and Saba "],["Kuala Lumpur",3.1412,101.6865,"Malaysia"],["Kuwait City",29.367,47.9743,"Kuwait"],["Kyiv",50.4547,30.5238,"Ukraine"],
+    ["Libreville",0.3924,9.4536,"Gabon"],["Lilongwe",-13.9669,33.7873,"Malawi"],["Lima",-12.0432,-77.0282,"Peru"],["Lisbon",38.7251,-9.1498,"Portugal"],
+    ["Ljubljana",46.0511,14.5051,"Slovenia"],["Lomé",6.1287,1.2215,"Togo"],["London",51.5085,-0.1257,"United Kingdom"],["Longyearbyen",78.2233,15.6469,"Svalbard and Jan Mayen"],
+    ["Luanda",-8.8368,13.2343,"Angola"],["Lusaka",-15.4067,28.2871,"Zambia"],["Luxembourg",49.6098,6.1327,"Luxembourg"],["Macau",22.2006,113.5461,"Macao"],
+    ["Madrid",40.4165,-3.7026,"Spain"],["Majuro",7.0897,171.3803,"Marshall Islands"],["Male",4.1752,73.5092,"Maldives"],["Mamoudzou",-12.7823,45.2288,"Mayotte"],
+    ["Managua",12.1328,-86.2504,"Nicaragua"],["Manama",26.2279,50.5857,"Bahrain"],["Manila",14.6042,120.9822,"Philippines"],["Maputo",-25.9655,32.5832,"Mozambique"],
+    ["Mariehamn",60.0973,19.9348,"Aland Islands"],["Marigot",18.0682,-63.083,"Saint Martin"],["Maseru",-29.3167,27.4833,"Lesotho"],["Mata-Utu",-13.2816,-176.1745,"Wallis and Futuna"],
+    ["Mbabane",-26.3167,31.1333,"Eswatini"],["Mexico City",19.4285,-99.1277,"Mexico"],["Minsk",53.9002,27.5665,"Belarus"],["Mogadishu",2.0371,45.3438,"Somalia"],
+    ["Monaco",43.7372,7.4215,"Monaco"],["Monrovia",6.3005,-10.7969,"Liberia"],["Montevideo",-34.9033,-56.1882,"Uruguay"],["Moroni",-11.7022,43.2551,"Comoros"],
+    ["Moscow",55.752,37.6178,"Russia"],["Muscat",23.5841,58.4078,"Oman"],["N'Djamena",12.1067,15.0444,"Chad"],["Nairobi",-1.2833,36.8167,"Kenya"],
+    ["Nassau",25.0582,-77.3431,"Bahamas"],["Nay Pyi Taw",19.745,96.1297,"Myanmar"],["New Delhi",28.6214,77.2148,"India"],["Ngerulmud",7.5008,134.6238,"Palau"],
+    ["Niamey",13.5137,2.1098,"Niger"],["Nicosia",35.1728,33.354,"Cyprus"],["Nouakchott",18.0858,-15.9785,"Mauritania"],["Nouméa",-22.2741,166.4488,"New Caledonia"],
+    ["Nuku‘alofa",-21.1368,-175.2011,"Tonga"],["Nuuk",64.1835,-51.7216,"Greenland"],["Oranjestad",12.524,-70.027,"Aruba"],["Oslo",59.9127,10.7461,"Norway"],
+    ["Ottawa",45.4112,-75.6981,"Canada"],["Ouagadougou",12.3657,-1.5339,"Burkina Faso"],["Pago Pago",-14.2781,-170.7025,"American Samoa"],["Palikir",6.9248,158.1611,"Micronesia"],
+    ["Panama City",8.9936,-79.5197,"Panama"],["Papeete",-17.5347,-149.5684,"French Polynesia"],["Paramaribo",5.8664,-55.1668,"Suriname"],["Paris",48.8534,2.3488,"France"],
+    ["Philipsburg",18.026,-63.0458,"Sint Maarten"],["Phnom Penh",11.5625,104.916,"Cambodia"],["Plymouth",16.7055,-62.2129,"Montserrat"],["Podgorica",42.4412,19.2631,"Montenegro"],
+    ["Port Louis",-20.1619,57.4989,"Mauritius"],["Port Moresby",-9.4772,147.1509,"Papua New Guinea"],["Port of Spain",10.6667,-61.5189,"Trinidad and Tobago"],["Port-Vila",-17.7365,168.3137,"Vanuatu"],
+    ["Port-au-Prince",18.5435,-72.3388,"Haiti"],["Port-aux-Français",-49.3492,70.2194,"French Southern Territories"],["Porto-Novo",6.4965,2.6036,"Benin"],["Prague",50.088,14.4208,"Czechia"],
+    ["Praia",14.9315,-23.5125,"Cabo Verde"],["Pretoria",-25.7449,28.1878,"South Africa"],["Pristina",42.6727,21.1669,"Kosovo"],["Pyongyang",39.0339,125.7543,"North Korea"],
+    ["Quito",-0.2298,-78.525,"Ecuador"],["Rabat",34.0132,-6.8326,"Morocco"],["Reykjavík",64.1355,-21.8954,"Iceland"],["Riga",56.946,24.1059,"Latvia"],
+    ["Riyadh",24.6877,46.7219,"Saudi Arabia"],["Road Town",18.4269,-64.6208,"British Virgin Islands"],["Rome",41.8919,12.5113,"Italy"],["Roseau",15.3017,-61.3881,"Dominica"],
+    ["Saint George's",12.0529,-61.7523,"Grenada"],["Saint Helier",49.188,-2.1049,"Jersey"],["Saint John’s",17.121,-61.8433,"Antigua and Barbuda"],["Saint Peter Port",49.4598,-2.5353,"Guernsey"],
+    ["Saint-Denis",-20.8823,55.4504,"Reunion"],["Saint-Pierre",46.7791,-56.1773,"Saint Pierre and Miquelon"],["Saipan",15.2123,145.7545,"Northern Mariana Islands"],["San José",9.9339,-84.0849,"Costa Rica"],
+    ["San Juan",18.4663,-66.1057,"Puerto Rico"],["San Marino",43.9367,12.4464,"San Marino"],["San Salvador",13.6893,-89.1872,"El Salvador"],["Sanaa",15.3545,44.2065,"Yemen"],
+    ["Santiago",-33.4569,-70.6483,"Chile"],["Santo Domingo",18.4719,-69.8923,"Dominican Republic"],["Sarajevo",43.8486,18.3564,"Bosnia and Herzegovina"],["Seoul",37.566,126.9784,"South Korea"],
+    ["Singapore",1.2897,103.8501,"Singapore"],["Skopje",41.9965,21.4314,"North Macedonia"],["Sofia",42.6975,23.3241,"Bulgaria"],["Stanley",-51.6938,-57.857,"Falkland Islands"],
+    ["Stockholm",59.3294,18.0687,"Sweden"],["Sucre",-19.0333,-65.2627,"Bolivia"],["Suva",-18.1368,178.4253,"Fiji"],["São Tomé",0.3376,6.7299,"Sao Tome and Principe"],
+    ["Taipei",25.0531,121.5264,"Taiwan"],["Tallinn",59.437,24.7535,"Estonia"],["Tarawa",1.3278,172.977,"Kiribati"],["Tashkent",41.2647,69.2163,"Uzbekistan"],
+    ["Tbilisi",41.6914,44.8341,"Georgia"],["Tegucigalpa",14.0818,-87.2068,"Honduras"],["Tehran",35.6944,51.4215,"Iran"],["The Valley",18.217,-63.0578,"Anguilla"],
+    ["Thimphu",27.4661,89.6419,"Bhutan"],["Tirana",41.3274,19.8187,"Albania"],["Tokyo",35.6895,139.6917,"Japan"],["Tripoli",32.8874,13.1873,"Libya"],
+    ["Tunis",36.819,10.1658,"Tunisia"],["Tórshavn",62.0097,-6.7716,"Faroe Islands"],["Ulan Bator",47.9077,106.8832,"Mongolia"],["Vaduz",47.1415,9.5215,"Liechtenstein"],
+    ["Valletta",35.8997,14.5148,"Malta"],["Vatican City",41.9027,12.4541,"Vatican"],["Victoria",-4.62,55.455,"Seychelles"],["Vienna",48.2085,16.3721,"Austria"],
+    ["Vientiane",17.9667,102.6,"Laos"],["Vilnius",54.6892,25.2798,"Lithuania"],["Warsaw",52.2298,21.0118,"Poland"],["Washington",38.8951,-77.0364,"United States"],
+    ["Wellington",-41.2866,174.7756,"New Zealand"],["West Island",-12.1568,96.8225,"Cocos Islands"],["Willemstad",12.1225,-68.8864,"Curacao"],["Windhoek",-22.5594,17.0832,"Namibia"],
+    ["Yamoussoukro",6.8205,-5.2767,"Ivory Coast"],["Yaoundé",3.8667,11.5167,"Cameroon"],["Yaren",-0.5508,166.9252,"Nauru"],["Yerevan",40.1776,44.5126,"Armenia"],
+    ["Zagreb",45.8144,15.978,"Croatia"]
+].map(function (r) { return { name: r[0], lat: r[1], lon: r[2], kind: 'capital', country: r[3] }; });
+
+var sunState = { place: null, placeSource: '', view: 'week', selKey: null, places: null, placesTried: false, suggestFor: '', suggest: [], suggestTimer: 0 };
 
 function sunEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -484,11 +557,14 @@ function paneSun(pane, t) {
 
   function renderPicker() {
     var rows = '';
+    var curPlace = st.homePlace || st.viewPlace;
+    var curSrc = st.homePlace ? 'your home setting' : 'the centre of the board behind this tile';
+    rows += '<button type="button" class="tzs-pick tzs-current" data-pick="current"' + (curPlace ? '' : ' disabled') + '><span>◎ CURRENT LOCATION — USE WHERE I AM</span><span class="tzs-pick-meta">' + (curPlace ? sunEsc(curSrc) : 'no location is set on this board yet') + '</span></button>';
+    rows += '<div class="tzs-searchrow"><input class="tools-input tzs-search" id="tzs-search" type="text" placeholder="Type to find a place — e.g. Lisbon" value="' + sunEsc(st.pickQuery || '') + '" aria-label="Search places"></div>';
     if (st.homePlace) rows += '<button type="button" class="tzs-pick" data-pick="home"><span>HOME — ' + sunEsc(st.homePlace.name || 'Home') + '</span><span class="tzs-pick-meta">your home setting</span></button>';
     if (st.viewPlace) rows += '<button type="button" class="tzs-pick" data-pick="view"><span>BOARD VIEW CENTRE</span><span class="tzs-pick-meta">the middle of the board behind this tile</span></button>';
     if (st.places === null && !st.placesTried) {
       rows += '<div class="tzs-pick-note">Loading the gazetteer\u2026</div>';
-      pickEl.innerHTML = rows;
       st.placesTried = true;
       fetch('/api/places').then(function (r) { return r.json(); }).then(function (j) {
         st.places = (j.places || []).filter(function (p) { return isFinite(Number(p.lat)) && isFinite(Number(p.lon)); });
@@ -497,30 +573,73 @@ function paneSun(pane, t) {
         st.places = [];
         if (!pickEl.hidden) renderPicker();
       });
-      return;
     }
-    if (st.places && st.places.length) {
-      var sorted = st.places.slice().sort(function (a, b) {
+    var q = String(st.pickQuery || '').trim().toLowerCase();
+    var allPlaces = (st.places && st.places.length) ? st.places.concat(SUN_CAPITALS) : SUN_CAPITALS;
+    if (allPlaces.length) {
+      var sorted = allPlaces.slice().sort(function (a, b) {
         var ka = a.kind === 'country' ? 0 : 1, kb = b.kind === 'country' ? 0 : 1;
         return ka - kb || String(a.name).localeCompare(String(b.name));
-      }).slice(0, 160);
+      }).filter(function (pl) { return !q || String(pl.name).toLowerCase().indexOf(q) >= 0; }).slice(0, 160);
+      var sug = (q.length >= 3 && st.suggestFor === q) ? (st.suggest || []) : [];
+      if (q && !sorted.length && !sug.length) rows += '<div class="tzs-pick-note">No shipped place matches “' + sunEsc(st.pickQuery) + '”.</div>';
       rows += sorted.map(function (p, i) {
+        var meta = p.kind === 'capital' ? 'capital · ' + (p.country || '') : (p.kind || '');
         return '<button type="button" class="tzs-pick" data-pick="place" data-idx="' + i + '"><span>' + sunEsc(p.name) + '</span>' +
-          '<span class="tzs-pick-meta">' + sunEsc(p.kind || '') + '</span></button>';
+          '<span class="tzs-pick-meta">' + sunEsc(meta) + '</span></button>';
       }).join('');
       pickEl._sorted = sorted;
+      if (sug.length) {
+        rows += '<div class="tzs-pick-note">FROM PLACE SEARCH</div>' + sug.map(function (p, i) {
+          return '<button type="button" class="tzs-pick" data-pick="suggest" data-idx="' + i + '"><span>' + sunEsc(p.name) + '</span>' +
+            '<span class="tzs-pick-meta">' + sunEsc(p.addressLine || p.category || 'place') + '</span></button>';
+        }).join('');
+        pickEl._suggest = sug;
+      }
     } else if (st.places) {
       rows += '<div class="tzs-pick-note">The gazetteer could not be loaded, so there are no shipped places to offer right now.</div>';
     }
     pickEl.innerHTML = rows || '<div class="tzs-pick-note">No places available.</div>';
+    var searchEl = pickEl.querySelector('#tzs-search');
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        st.pickQuery = searchEl.value;
+        var pos = searchEl.selectionStart;
+        renderPicker();
+        var again = pickEl.querySelector('#tzs-search');
+        if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+        /* TL-8: layer live place search (GeoNames cities via the nav
+           layer) over the shipped lists — debounced, race-guarded by the
+           query string, and silently absent where the route does not
+           exist (e.g. the static demo snapshot). */
+        var qv = String(st.pickQuery || '').trim().toLowerCase();
+        if (qv.length >= 3 && st.suggestFor !== qv) {
+          clearTimeout(st.suggestTimer);
+          st.suggestTimer = setTimeout(function () {
+            fetch('/api/nav/suggest?q=' + encodeURIComponent(qv) + '&limit=6').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+              if (!j || !Array.isArray(j.results)) return;
+              if (String(st.pickQuery || '').trim().toLowerCase() !== qv) return; // query moved on
+              st.suggestFor = qv;
+              st.suggest = j.results.filter(function (x) { return isFinite(Number(x.lat)) && isFinite(Number(x.lon)); }).slice(0, 6);
+              if (!pickEl.hidden) renderPicker();
+            }).catch(function () {});
+          }, 300);
+        }
+      });
+    }
     pickEl.querySelectorAll('[data-pick]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.getAttribute('data-pick');
-        if (k === 'home' && st.homePlace) setPlace(st.homePlace, 'your home setting');
+        if (k === 'current') { if (st.homePlace) setPlace(st.homePlace, 'current location — your home setting'); else if (st.viewPlace) setPlace(st.viewPlace, 'current location — board view centre'); }
+        else if (k === 'home' && st.homePlace) setPlace(st.homePlace, 'your home setting');
         else if (k === 'view' && st.viewPlace) setPlace(st.viewPlace, 'board view centre');
         else if (k === 'place') {
           var p = (pickEl._sorted || [])[Number(b.getAttribute('data-idx'))];
           if (p) setPlace({ lat: Number(p.lat), lon: Number(p.lon), name: p.name }, 'from the shipped gazetteer');
+        }
+        else if (k === 'suggest') {
+          var sp = (pickEl._suggest || [])[Number(b.getAttribute('data-idx'))];
+          if (sp) setPlace({ lat: Number(sp.lat), lon: Number(sp.lon), name: sp.name }, 'from place search');
         }
         pickEl.hidden = true;
       });
