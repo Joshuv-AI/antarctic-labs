@@ -1016,15 +1016,16 @@
   async function startRoute(idx) {
     const r = S.routes[idx]; if (!r) return;
     S.sel = idx; drawRoutes();
-    /* the active route becomes a saved, watched plan */
-    let planId = null;
-    try {
-      const j = await fetch('/api/nav/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'To ' + ((S.stops[S.stops.length - 1] || {}).name || 'destination'), stops: S.stops, routeIdx: idx, geometry: downsample(r.geometry, 500), threshold: 'high', durationS: r.durationS, distanceKm: r.distanceKm }) }).then(x => x.json());
-      if (j && j.plan) { planId = j.plan.id; S.plans.unshift(j.plan); }
-    } catch (e) {}
+    /* FIX-4 (2027-01-02): the HUD comes up FIRST, synchronously. The
+       save-as-plan POST below is best-effort bookkeeping, but it used to
+       be awaited BEFORE S.active was set and the HUD unhidden — on the
+       loaded production server that POST takes seconds (measured
+       2.8 s; the fetch has no timeout, so a hung POST stranded the HUD
+       indefinitely), and Start read as dead on every real route even
+       though the route itself was fine. Guidance feedback must never
+       wait on a network round-trip that has nothing to do with it. */
     S.active = {
-      route: r, planId, startedAt: Date.now(), alongKm: 0, maneuverIdx: 0,
+      route: r, planId: null, startedAt: Date.now(), alongKm: 0, maneuverIdx: 0,
       mode: 'manual', watchId: null, offStreak: 0, arrived: false,
       hazardsAhead: (r.strip && r.strip.items ? r.strip.items : []).filter(it => it.type === 'incident'),
     };
@@ -1038,6 +1039,17 @@
     renderHud();
     /* position: only with the operator's standing permission */
     if (localStorage.getItem('ci.nav.position') === 'on') startPositionWatch();
+    /* the active route becomes a saved, watched plan — in the
+       background; when the save lands, backfill the plan id onto the
+       still-active route so watch alerts attach to it as before */
+    try {
+      const j = await fetch('/api/nav/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'To ' + ((S.stops[S.stops.length - 1] || {}).name || 'destination'), stops: S.stops, routeIdx: idx, geometry: downsample(r.geometry, 500), threshold: 'high', durationS: r.durationS, distanceKm: r.distanceKm }) }).then(x => x.json());
+      if (j && j.plan) {
+        S.plans.unshift(j.plan);
+        if (S.active && S.active.route === r) S.active.planId = j.plan.id;
+      }
+    } catch (e) {}
   }
   function endRoute() {
     const A = S.active; if (!A) return;
