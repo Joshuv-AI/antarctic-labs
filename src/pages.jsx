@@ -11330,9 +11330,9 @@ export function DownloadPage({ go }) {
       <section className="trust-block section reveal">
         <span className="section-index">THE FILE</span>
         <div>
-          <p className="body-copy">Antarctic Labs Desktop, version 1.1.0 — released December 31, 2026. One zip for Windows, 430,654,197 bytes (430.7 MB). Free — the same free tier as the web demo.</p>
+          <p className="body-copy">Antarctic Labs Desktop, version 1.1.0 — released January 2, 2027. One zip for Windows, 430,820,609 bytes (430.8 MB). Free — the same free tier as the web demo.</p>
           <p className="body-copy"><a className="tower-access-btn" href={DOWNLOAD_FILE_URL}>Download for Windows — Free</a></p>
-          <p className="body-copy">SHA-256: <code className="claim-key">50b4f95848610edcce37b99636753da2cabbaafba8ccd62de0d2e6e69dfaeabb</code></p>
+          <p className="body-copy">SHA-256: <code className="claim-key">48804389e86c9356f2a293f8398baa239a2c82bbfcb357c16fd428a05fbeb8a4</code></p>
           <p className="body-copy">That is the same hash printed in the app's update manifest. If the file you downloaded hashes to anything else, it is not the file we published.</p>
         </div>
       </section>
